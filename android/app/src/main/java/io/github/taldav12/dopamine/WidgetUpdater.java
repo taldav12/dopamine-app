@@ -35,7 +35,7 @@ final class WidgetUpdater {
         if (art != null) v.setImageViewBitmap(R.id.w_art, art);
         else v.setImageViewResource(R.id.w_art, R.drawable.ic_w_music);
         v.setImageViewResource(R.id.w_play, s.isPlaying ? R.drawable.ic_w_pause : R.drawable.ic_w_play);
-        v.setOnClickPendingIntent(R.id.w_play, WidgetActions.pending(c, WidgetActions.PLAY_PAUSE));
+        v.setOnClickPendingIntent(R.id.w_play, WidgetActions.button(c, WidgetActions.PLAY_PAUSE));
         v.setOnClickPendingIntent(R.id.w_art, WidgetActions.openApp(c));
         v.setOnClickPendingIntent(R.id.w_title, WidgetActions.openApp(c));
     }
@@ -72,10 +72,10 @@ final class WidgetUpdater {
         v.setInt(R.id.w_previous, "setColorFilter", ICON);
         v.setInt(R.id.w_next, "setColorFilter", ICON);
 
-        v.setOnClickPendingIntent(R.id.w_love, WidgetActions.pending(c, WidgetActions.LOVE));
-        v.setOnClickPendingIntent(R.id.w_shuffle, WidgetActions.pending(c, WidgetActions.SHUFFLE));
-        v.setOnClickPendingIntent(R.id.w_previous, WidgetActions.pending(c, WidgetActions.PREVIOUS));
-        v.setOnClickPendingIntent(R.id.w_next, WidgetActions.pending(c, WidgetActions.NEXT));
+        v.setOnClickPendingIntent(R.id.w_love, WidgetActions.button(c, WidgetActions.LOVE));
+        v.setOnClickPendingIntent(R.id.w_shuffle, WidgetActions.button(c, WidgetActions.SHUFFLE));
+        v.setOnClickPendingIntent(R.id.w_previous, WidgetActions.button(c, WidgetActions.PREVIOUS));
+        v.setOnClickPendingIntent(R.id.w_next, WidgetActions.button(c, WidgetActions.NEXT));
         m.updateAppWidget(id, v);
     }
 

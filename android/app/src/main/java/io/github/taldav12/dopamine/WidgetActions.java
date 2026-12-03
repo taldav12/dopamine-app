@@ -24,6 +24,33 @@ public class WidgetActions extends BroadcastReceiver {
         return PendingIntent.getBroadcast(c, action.hashCode(), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
+    /**
+     * Button that opens the app and then carries out the action. Used when nothing is playing,
+     * because Android doesn't let a background receiver open the app by itself.
+     */
+    static PendingIntent openAppWith(Context c, String action) {
+        Intent i = new Intent(c, MainActivity.class);
+        i.setAction("io.github.taldav12.dopamine.OPEN_" + action);
+        i.putExtra(EXTRA_ACTION, action);
+        i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(c, 100 + action.hashCode(), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    /** Called by MainActivity for intents created by openAppWith(). */
+    static void takeFromIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getStringExtra(EXTRA_ACTION);
+        if (action != null) {
+            pendingLaunchAction = action;
+            intent.removeExtra(EXTRA_ACTION);
+        }
+    }
+
+    /** Widget button: handled in the background while music is loaded, otherwise opens the app. */
+    static PendingIntent button(Context c, String action) {
+        return PlaybackService.getInstance() != null || PlaybackService.hasAppListener() ? pending(c, action) : openAppWith(c, action);
+    }
+
     static PendingIntent openApp(Context c) {
         Intent i = new Intent(c, MainActivity.class);
         i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);

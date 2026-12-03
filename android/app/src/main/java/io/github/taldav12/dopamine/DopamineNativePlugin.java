@@ -68,11 +68,13 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
     @Override
     public void load() {
         PlaybackService.setAppListener(this);
+        WidgetUpdater.updateAll(getContext());
     }
 
     @Override
     protected void handleOnDestroy() {
         PlaybackService.setAppListener(null);
+        WidgetUpdater.updateAll(getContext());
         if (controllerFuture != null) MediaController.releaseFuture(controllerFuture);
         controller = null;
     }

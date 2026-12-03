@@ -6,6 +6,12 @@
         "backgroundColor": "#1a1a1a"
     },
     "plugins": {
-        "CapacitorHttp": { "enabled": true }
+        "CapacitorHttp": {
+            "enabled": true
+        },
+        "SystemBars": {
+            "insetsHandling": "native",
+            "style": "DARK"
+        }
     }
 }

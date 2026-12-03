@@ -267,7 +267,7 @@
 
     <!-- Mini player -->
     @if (playback.currentTrack; as t) {
-        <div class="m-mini" (click)="nowPlayingOpen = true">
+        <div class="m-mini" role="button" aria-label="Open now playing" (click)="nowPlayingOpen = true">
             <div class="m-mini__progress"><div [style.width.%]="progressPercent"></div></div>
             <app-mobile-album-art class="m-mini__art" [track]="t"></app-mobile-album-art>
             <div class="m-mini__text">

@@ -1,0 +1,81 @@
+#!/bin/bash
+# Clicks through the app on the emulator. Taps are given in dp and converted to pixels.
+set -x
+PKG=io.github.taldav12.dopamine
+OUT=out
+mkdir -p $OUT
+
+SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+W=${SIZE%x*}; H=${SIZE#*x}
+DENSITY=$(adb shell wm density | grep -oE '[0-9]+' | tail -1)
+echo "screen ${W}x${H} @ ${DENSITY}dpi" | tee $OUT/screen.txt
+px() { echo $(( $1 * DENSITY / 160 )); }
+tap() { adb shell input tap $(px $1) $(px $2); sleep ${3:-2}; }
+tapx() { adb shell input tap $1 $2; sleep ${3:-2}; }
+shot() { adb exec-out screencap -p > $OUT/$1.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml $OUT/$1.xml >/dev/null 2>&1; }
+# Tap the center of the first on-screen element whose text matches
+tapText() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+  B=$(python3 - "$1" <<'PY'
+import re, sys
+x = open('/tmp/ui.xml', encoding='utf-8').read()
+for m in re.finditer(r'<node [^>]*?(?:text|content-desc)="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x):
+    if m.group(1).strip().lower() == sys.argv[1].lower():
+        a, b, c, d = map(int, m.groups()[1:]); print((a + c) // 2, (b + d) // 2); break
+PY
+)
+  if [ -n "$B" ]; then adb shell input tap $B; sleep ${2:-2}; echo "tapped '$1' at $B"; else echo "NOT FOUND: '$1'"; fi
+}
+
+adb install -r Dopamine.apk
+adb shell mkdir -p /sdcard/Music/Test
+for f in songs/*.mp3; do adb push "$f" /sdcard/Music/Test/ >/dev/null; done
+adb shell content call --uri content://media --method scan_volume --arg external_primary
+sleep 5
+adb shell pm grant $PKG android.permission.READ_MEDIA_AUDIO
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+adb logcat -c
+
+adb shell am start -n $PKG/.MainActivity
+sleep 30
+shot 01-library
+
+tapText "Shrek" 3
+shot 02-album
+
+tapText "Im a Believer" 5
+shot 03-playing
+
+sleep 65
+tapText "Open now playing" 3
+shot 04-now-playing
+adb shell input keyevent KEYCODE_BACK; sleep 2
+
+adb shell cmd statusbar expand-notifications; sleep 3
+shot 05-notification
+adb shell cmd statusbar collapse; sleep 2
+
+tapText "Most played" 3
+shot 06-stats
+
+tapText "artists" 2
+shot 07-stats-artists
+
+tapText "Settings" 3
+shot 08-settings
+
+# Screen off and on: playback should keep going
+adb shell input keyevent KEYCODE_HOME; sleep 2
+adb shell input keyevent KEYCODE_POWER; sleep 20
+adb shell input keyevent KEYCODE_WAKEUP; sleep 3
+shot 09-lockscreen
+adb shell input keyevent KEYCODE_MENU; sleep 2
+adb shell dumpsys media_session | grep -E "state=|description=" | head -10 > $OUT/media-session.txt
+
+adb shell am start -n $PKG/.MainActivity; sleep 4
+tapText "Folders" 3
+shot 10-folders
+
+adb logcat -d > $OUT/logcat-full.txt
+grep -iE "Capacitor|chromium|AndroidRuntime|FATAL|ExoPlayer|PlaybackService|MediaSession|Dopamine|console" $OUT/logcat-full.txt | grep -v "OnlineAlbumArtworkGetter" | tail -400 > $OUT/logcat.txt
+exit 0
