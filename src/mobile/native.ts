@@ -71,6 +71,9 @@ export interface DopamineNativePlugin {
     addListener(event: 'mediaButton', fn: (e: { button: MediaButton }) => void): Promise<PluginListenerHandle>;
 }
 
+// One shared browser stand-in (Capacitor may ask for it several times while it loads).
+let webInstance: Promise<unknown> | undefined;
+
 export const DopamineNative = registerPlugin<DopamineNativePlugin>('DopamineNative', {
-    web: () => import('./native-web').then((m) => new m.DopamineNativeWeb()),
+    web: () => (webInstance ??= import('./native-web').then((m) => new m.DopamineNativeWeb())),
 });

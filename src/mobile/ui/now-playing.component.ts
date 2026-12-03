@@ -1,0 +1,189 @@
+import { Component, EventEmitter, OnDestroy, OnInit, Output } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { PlaybackService } from '../../app/services/playback/playback.service';
+import { PlaybackProgress } from '../../app/services/playback/playback-progress';
+import { LoopMode } from '../../app/services/playback/loop-mode';
+import { TrackModel } from '../../app/services/track/track-model';
+import { LyricsServiceBase } from '../../app/services/lyrics/lyrics.service.base';
+import { MobileAlbumArtComponent } from './album-art.component';
+import { MobileBridgeService } from './mobile-bridge.service';
+import { MobileLibraryService } from './mobile-library.service';
+
+/** Full-screen player: cover, progress, controls, lyrics and the queue. */
+@Component({
+    selector: 'app-mobile-now-playing',
+    standalone: true,
+    imports: [MobileAlbumArtComponent],
+    template: `
+        <div class="m-np">
+            <div class="m-np__top">
+                <button class="m-iconbtn" aria-label="Close" (click)="close.emit()"><i class="las la-angle-down"></i></button>
+                <span class="m-np__label">{{ panel === 'cover' ? 'now playing' : panel }}</span>
+                <button class="m-iconbtn" aria-label="Add to playlist" (click)="track && addToPlaylist.emit(track)"><i class="las la-plus"></i></button>
+            </div>
+
+            @if (track; as t) {
+                <div class="m-np__body">
+                    @switch (panel) {
+                        @case ('cover') {
+                            <app-mobile-album-art class="m-np__art" [track]="t" [size]="800"></app-mobile-album-art>
+                        }
+                        @case ('lyrics') {
+                            <div class="m-np__lyrics">
+                                @if (lyricsLoading) {
+                                    <div class="m-empty">Looking for lyrics…</div>
+                                } @else if (lyrics) {
+                                    <pre>{{ lyrics }}</pre>
+                                } @else {
+                                    <div class="m-empty">No lyrics found for this song.</div>
+                                }
+                            </div>
+                        }
+                        @case ('queue') {
+                            <div class="m-np__queue">
+                                @for (q of playback.playbackQueue.tracks; track q.path + $index; let i = $index) {
+                                    <div class="m-track" [class.m-track--playing]="q.path === t.path" (click)="playback.playQueuedTrackAsync(q)">
+                                        <div class="m-track__lead">{{ i + 1 }}</div>
+                                        <div class="m-track__text">
+                                            <div class="m-track__title">{{ q.title }}</div>
+                                            <div class="m-track__sub">{{ library.performerOf(q) }}</div>
+                                        </div>
+                                        <button class="m-iconbtn" aria-label="Remove from queue" (click)="$event.stopPropagation(); playback.removeFromQueue([q])">
+                                            <i class="las la-times"></i>
+                                        </button>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+
+                <div class="m-np__info">
+                    <div class="m-np__text">
+                        <div class="m-np__title">{{ t.title }}</div>
+                        <div class="m-np__sub">{{ library.performerOf(t) }} · {{ t.albumTitle }}</div>
+                    </div>
+                    <button class="m-iconbtn m-iconbtn--accent" [attr.aria-label]="t.love === 1 ? 'Remove from favorites' : 'Add to favorites'" (click)="bridge.toggleLove(t)">
+                        <i class="la-heart" [class.las]="t.love === 1" [class.lar]="t.love !== 1"></i>
+                    </button>
+                </div>
+
+                <div class="m-np__progress">
+                    <input
+                        type="range"
+                        min="0"
+                        max="1000"
+                        [value]="seeking ?? sliderValue"
+                        (input)="seeking = +$any($event.target).value"
+                        (change)="seekAsync(+$any($event.target).value)"
+                        aria-label="Position"
+                    />
+                    <div class="m-np__times">
+                        <span>{{ time(seeking !== undefined ? (seeking / 1000) * progress.totalSeconds : progress.progressSeconds) }}</span>
+                        <span>{{ time(progress.totalSeconds) }}</span>
+                    </div>
+                </div>
+
+                <div class="m-np__controls">
+                    <button class="m-iconbtn" [class.is-on]="playback.isShuffled" aria-label="Shuffle" (click)="playback.toggleIsShuffled()"><i class="las la-random"></i></button>
+                    <button class="m-iconbtn m-iconbtn--big" aria-label="Previous" (click)="playback.playPreviousAsync()"><i class="las la-step-backward"></i></button>
+                    <button class="m-play" [attr.aria-label]="playback.canPause ? 'Pause' : 'Play'" (click)="playback.togglePlaybackAsync()">
+                        <i class="las" [class.la-pause]="playback.canPause" [class.la-play]="!playback.canPause"></i>
+                    </button>
+                    <button class="m-iconbtn m-iconbtn--big" aria-label="Next" (click)="playback.playNextAsync()"><i class="las la-step-forward"></i></button>
+                    <button class="m-iconbtn" [class.is-on]="playback.loopMode !== loopNone" aria-label="Repeat" (click)="playback.toggleLoopMode()">
+                        <i class="las la-redo-alt"></i>@if (playback.loopMode === loopOne) {<sup>1</sup>}
+                    </button>
+                </div>
+
+                <div class="m-np__panels">
+                    <button [class.is-on]="panel === 'lyrics'" (click)="togglePanel('lyrics')"><i class="las la-microphone-alt"></i> lyrics</button>
+                    <button [class.is-on]="panel === 'queue'" (click)="togglePanel('queue')"><i class="las la-stream"></i> queue</button>
+                </div>
+            }
+        </div>
+    `,
+})
+export class MobileNowPlayingComponent implements OnInit, OnDestroy {
+    @Output() public close: EventEmitter<void> = new EventEmitter();
+    @Output() public addToPlaylist: EventEmitter<TrackModel> = new EventEmitter();
+
+    public panel: 'cover' | 'lyrics' | 'queue' = 'cover';
+    public progress: PlaybackProgress = new PlaybackProgress(0, 0);
+    public seeking?: number;
+    public lyrics: string = '';
+    public lyricsLoading: boolean = false;
+    public readonly loopNone = LoopMode.None;
+    public readonly loopOne = LoopMode.One;
+    private lyricsFor: string = '';
+    private subscriptions: Subscription = new Subscription();
+    private removeBack?: () => void;
+
+    public constructor(
+        public playback: PlaybackService,
+        public library: MobileLibraryService,
+        public bridge: MobileBridgeService,
+        private lyricsService: LyricsServiceBase,
+    ) {}
+
+    public get track(): TrackModel | undefined {
+        return this.playback.currentTrack;
+    }
+
+    public get sliderValue(): number {
+        return this.progress.totalSeconds > 0 ? Math.round((1000 * this.progress.progressSeconds) / this.progress.totalSeconds) : 0;
+    }
+
+    public ngOnInit(): void {
+        this.progress = this.playback.progress ?? this.progress;
+        this.subscriptions.add(this.playback.progressChanged$.subscribe((p) => (this.progress = p)));
+        this.subscriptions.add(
+            this.playback.playbackStarted$.subscribe(() => {
+                if (this.panel === 'lyrics') void this.loadLyricsAsync();
+            }),
+        );
+        this.removeBack = this.bridge.pushBackHandler(() => {
+            if (this.panel !== 'cover') {
+                this.panel = 'cover';
+                return true;
+            }
+            return false;
+        });
+    }
+
+    public ngOnDestroy(): void {
+        this.subscriptions.unsubscribe();
+        this.removeBack?.();
+    }
+
+    public togglePanel(p: 'lyrics' | 'queue'): void {
+        this.panel = this.panel === p ? 'cover' : p;
+        if (this.panel === 'lyrics') void this.loadLyricsAsync();
+    }
+
+    private async loadLyricsAsync(): Promise<void> {
+        const t = this.track;
+        if (!t || this.lyricsFor === t.path) return;
+        this.lyricsFor = t.path;
+        this.lyricsLoading = true;
+        this.lyrics = '';
+        try {
+            const result = await this.lyricsService.getLyricsAsync(t);
+            if (this.lyricsFor === t.path) this.lyrics = result?.plainText || (result?.textLines ?? []).join('\n');
+        } catch {
+            this.lyrics = '';
+        } finally {
+            this.lyricsLoading = false;
+        }
+    }
+
+    public async seekAsync(value: number): Promise<void> {
+        this.seeking = undefined;
+        await this.playback.skipByFractionOfTotalSecondsAsync(value / 1000);
+    }
+
+    public time(seconds: number): string {
+        const s = Math.max(0, Math.floor(seconds || 0));
+        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    }
+}

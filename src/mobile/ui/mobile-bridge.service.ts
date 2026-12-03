@@ -1,0 +1,139 @@
+import { Injectable, NgZone } from '@angular/core';
+import { App } from '@capacitor/app';
+import { Subscription } from 'rxjs';
+import { PlaybackService } from '../../app/services/playback/playback.service';
+import { MetadataService } from '../../app/services/metadata/metadata.service';
+import { TrackModel } from '../../app/services/track/track-model';
+import { DopamineNative, MediaButton } from '../native';
+import { Constants } from '../../app/common/application/constants';
+// eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
+const vfs = require('../shims/vfs');
+
+/**
+ * Connects Dopamine's playback to the Android side: buttons pressed in the notification, on
+ * the lock screen or on a widget, and keeping the home screen widgets up to date.
+ */
+@Injectable({ providedIn: 'root' })
+export class MobileBridgeService {
+    private started: boolean = false;
+    private subscriptions: Subscription = new Subscription();
+    private artworkFor: string = '';
+    private artworkBase64: string | undefined;
+    private backHandlers: Array<() => boolean> = [];
+
+    public constructor(
+        private playback: PlaybackService,
+        private metadata: MetadataService,
+        private zone: NgZone,
+    ) {}
+
+    public async startAsync(): Promise<void> {
+        if (this.started) return;
+        this.started = true;
+
+        await DopamineNative.addListener('mediaButton', (e) => this.zone.run(() => void this.handleButtonAsync(e.button)));
+
+        this.subscriptions.add(this.playback.playbackStarted$.subscribe(() => void this.updateWidgetsAsync()));
+        this.subscriptions.add(this.playback.playbackPaused$.subscribe(() => void this.updateWidgetsAsync()));
+        this.subscriptions.add(this.playback.playbackResumed$.subscribe(() => void this.updateWidgetsAsync()));
+        this.subscriptions.add(this.playback.playbackStopped$.subscribe(() => void this.updateWidgetsAsync()));
+        this.subscriptions.add(this.playback.playbackSkipped$.subscribe(() => void this.updateWidgetsAsync()));
+        this.subscriptions.add(this.metadata.loveSaved$.subscribe(() => void this.updateWidgetsAsync()));
+
+        try {
+            await App.addListener('backButton', () => this.zone.run(() => this.handleBack()));
+            await App.addListener('resume', () => this.zone.run(() => void this.runPendingLaunchActionAsync()));
+        } catch {
+            // Not running on Android (browser preview)
+        }
+
+        await this.runPendingLaunchActionAsync();
+        await this.updateWidgetsAsync();
+    }
+
+    /** Screens register a handler; the latest one that returns true consumes the back press. */
+    public pushBackHandler(handler: () => boolean): () => void {
+        this.backHandlers.push(handler);
+        return () => (this.backHandlers = this.backHandlers.filter((h) => h !== handler));
+    }
+
+    private handleBack(): void {
+        for (let i = this.backHandlers.length - 1; i >= 0; i--) {
+            if (this.backHandlers[i]()) return;
+        }
+        void App.minimizeApp();
+    }
+
+    private async runPendingLaunchActionAsync(): Promise<void> {
+        const { action } = await DopamineNative.getPendingLaunchAction();
+        if (action) await this.handleButtonAsync(action as MediaButton);
+    }
+
+    public async handleButtonAsync(button: MediaButton | string): Promise<void> {
+        switch (button) {
+            case 'next':
+                await this.playback.playNextAsync();
+                break;
+            case 'previous':
+                await this.playback.playPreviousAsync();
+                break;
+            case 'playPause':
+                await this.playback.togglePlaybackAsync();
+                break;
+            case 'toggleShuffle':
+                this.playback.toggleIsShuffled();
+                await this.updateWidgetsAsync();
+                break;
+            case 'toggleLove':
+                this.toggleLove(this.playback.currentTrack);
+                break;
+        }
+    }
+
+    public toggleLove(track: TrackModel | undefined): void {
+        if (track == undefined) return;
+        track.love = track.love === 1 ? 0 : 1;
+        this.metadata.saveTrackLove(track);
+    }
+
+    public async updateWidgetsAsync(): Promise<void> {
+        const track = this.playback.currentTrack;
+        try {
+            if (track && this.artworkFor !== track.path) {
+                this.artworkFor = track.path;
+                this.artworkBase64 = await this.artworkBase64Async(track);
+            }
+            await DopamineNative.updateWidgets({
+                title: track?.title ?? '',
+                artist: track ? track.artists || track.albumArtists : '',
+                album: track?.albumTitle ?? '',
+                artworkBase64: track ? this.artworkBase64 : undefined,
+                isPlaying: this.playback.isPlaying && this.playback.canPause,
+                isLoved: track?.love === 1,
+                isShuffle: this.playback.isShuffled,
+                positionMs: Math.round(this.playback.audioPlayer.progressSeconds * 1000),
+                durationMs: track?.durationInMilliseconds ?? 0,
+            });
+        } catch {
+            // Widgets are best effort
+        }
+    }
+
+    private async artworkBase64Async(track: TrackModel): Promise<string | undefined> {
+        // The cached cover (already small) is read straight from the app's storage.
+        const cached = this.metadata.getAlbumArtworkPath(track.albumKey);
+        const bytes: Uint8Array | undefined = cached ? vfs.getFileBytes(cached) : undefined;
+        if (bytes) return this.bytesToBase64(bytes);
+        const url = await this.metadata.createAlbumImageUrlAsync(track, 300);
+        if (url.startsWith('data:') && url !== Constants.emptyImage) return url.substring(url.indexOf(',') + 1);
+        return undefined;
+    }
+
+    private bytesToBase64(bytes: Uint8Array): string {
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+            binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        }
+        return btoa(binary);
+    }
+}

@@ -4,7 +4,8 @@ import { DesktopBase } from '../app/common/io/desktop.base';
 import { DopamineNative } from './native';
 
 export const MOBILE_APP_DATA = '/dopamine';
-export const MOBILE_MUSIC_DIR = '/storage/emulated/0/Music';
+// Empty on purpose: Dopamine then keeps playlists in the app's own storage, a stable place.
+export const MOBILE_MUSIC_DIR = '';
 
 @Injectable()
 export class MobileDesktop implements DesktopBase {

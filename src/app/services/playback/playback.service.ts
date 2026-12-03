@@ -588,10 +588,17 @@ export class PlaybackService {
      */
     private settleCurrentTrack(completed: boolean): void {
         if (this.currentTrack == undefined || this.playCounter.currentPath !== this.currentTrack.path) {
+            this.logger.info(`Nothing to count: current='${this.currentTrack?.path}' counter='${this.playCounter.currentPath}'`, 'PlaybackService', 'settleCurrentTrack');
             return;
         }
 
+        const listened = this.playCounter.listenedMilliseconds;
         const outcome = this.playCounter.finish(completed);
+        this.logger.info(
+            `'${this.currentTrack.path}' stopped (completed=${completed}) after ${Math.round(listened / 1000)}s of listening: ${outcome}`,
+            'PlaybackService',
+            'settleCurrentTrack',
+        );
 
         if (outcome === 'played') {
             this.recordPlayForCurrentTrack();

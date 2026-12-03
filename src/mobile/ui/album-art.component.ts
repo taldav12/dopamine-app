@@ -1,0 +1,108 @@
+import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, Input, OnChanges, OnDestroy } from '@angular/core';
+import { TrackModel } from '../../app/services/track/track-model';
+import { MetadataService } from '../../app/services/metadata/metadata.service';
+import { Constants } from '../../app/common/application/constants';
+import { toFileUrl } from '../../app/common/utils/file-url';
+
+const PALETTE = ['#534AB7', '#0F6E56', '#993C1D', '#185FA5', '#72243E', '#3B6D11', '#854F0B', '#444441'];
+
+/** Album cover that loads when it scrolls into view, with a colored placeholder until then. */
+@Component({
+    selector: 'app-mobile-album-art',
+    standalone: true,
+    template: `
+        <div class="m-art" [style.background]="url ? 'transparent' : color">
+            @if (url) {
+                <img [src]="url" alt="" loading="lazy" (error)="url = ''" />
+            } @else {
+                <i class="las la-music"></i>
+            }
+        </div>
+    `,
+    styles: [
+        `
+            :host {
+                display: block;
+                aspect-ratio: 1;
+            }
+            .m-art {
+                width: 100%;
+                height: 100%;
+                border-radius: inherit;
+                overflow: hidden;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: rgba(255, 255, 255, 0.55);
+                font-size: 2em;
+            }
+            img {
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                display: block;
+            }
+        `,
+    ],
+})
+export class MobileAlbumArtComponent implements OnChanges, AfterViewInit, OnDestroy {
+    @Input() public path?: string;
+    @Input() public track?: TrackModel;
+    @Input() public label?: string;
+    @Input() public size: number = 400;
+
+    public url: string = '';
+    public color: string = PALETTE[0];
+    private visible: boolean = false;
+    private observer?: IntersectionObserver;
+    private loadedFor: string = '';
+
+    public constructor(
+        private el: ElementRef<HTMLElement>,
+        private metadata: MetadataService,
+        private cd: ChangeDetectorRef,
+    ) {}
+
+    public ngOnChanges(): void {
+        const key = this.label ?? this.track?.albumTitle ?? this.path ?? '';
+        let h = 0;
+        for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
+        this.color = PALETTE[Math.abs(h) % PALETTE.length];
+        if (this.visible) void this.loadAsync();
+    }
+
+    public ngAfterViewInit(): void {
+        this.observer = new IntersectionObserver(
+            (entries) => {
+                if (entries.some((e) => e.isIntersecting)) {
+                    this.visible = true;
+                    this.observer?.disconnect();
+                    void this.loadAsync();
+                }
+            },
+            { rootMargin: '300px' },
+        );
+        this.observer.observe(this.el.nativeElement);
+    }
+
+    public ngOnDestroy(): void {
+        this.observer?.disconnect();
+    }
+
+    private async loadAsync(): Promise<void> {
+        const key = this.track?.path ?? this.path ?? '';
+        if (key === this.loadedFor) return;
+        this.loadedFor = key;
+        let url = '';
+        if (this.track) {
+            // The cached cover is quickest; reading the cover embedded in the file is the fallback.
+            const cached = this.metadata.getAlbumArtworkPath(this.track.albumKey);
+            url = cached ? toFileUrl(cached) : '';
+            if (!url) url = await this.metadata.createAlbumImageUrlAsync(this.track, this.size);
+        } else {
+            url = this.path ?? '';
+        }
+        this.url = url === Constants.emptyImage ? '' : url;
+        this.cd.markForCheck();
+    }
+}

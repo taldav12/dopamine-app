@@ -1,3 +1,4 @@
+import { AppConfig } from '../../../environments/environment';
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, Subject } from 'rxjs';
@@ -22,7 +23,7 @@ export class NavigationService implements NavigationServiceBase {
     }
 
     public async navigateToCollectionAsync(): Promise<void> {
-        await this.router.navigate(['/collection']);
+        await this.router.navigate([AppConfig.mobile ? '/mobile' : '/collection']);
         this.appearanceService.applyMargins(true);
     }
 

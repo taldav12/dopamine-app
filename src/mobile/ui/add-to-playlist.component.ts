@@ -1,0 +1,146 @@
+import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
+import { PlaylistServiceBase } from '../../app/services/playlist/playlist.service.base';
+import { PlaylistModel } from '../../app/services/playlist/playlist-model';
+import { TrackModel } from '../../app/services/track/track-model';
+import { FileAccessBase } from '../../app/common/io/file-access.base';
+
+interface Choice {
+    playlist: PlaylistModel;
+    count: number;
+    alreadyIn: boolean;
+    checked: boolean;
+}
+
+/** Bottom sheet for putting songs into one or more playlists at once. */
+@Component({
+    selector: 'app-mobile-add-to-playlist',
+    standalone: true,
+    template: `
+        <div class="m-sheet-backdrop" (click)="cancel.emit()"></div>
+        <div class="m-sheet m-sheet--tall">
+            <div class="m-sheet__handle"></div>
+            <div class="m-sheet__header">
+                <span>Add to playlist</span>
+                <button class="m-textbtn" (click)="saveAsync()">{{ anyChecked ? 'Done' : 'Close' }}</button>
+            </div>
+            @if (creating) {
+                <div class="m-newpl">
+                    <input
+                        #name
+                        type="text"
+                        placeholder="Playlist name"
+                        [value]="newName"
+                        (input)="newName = $any($event.target).value; error = ''"
+                        (keyup.enter)="createAsync()"
+                        autofocus
+                    />
+                    <button class="m-pill m-pill--accent" (click)="createAsync()">create</button>
+                </div>
+                @if (error) {
+                    <div class="m-error">{{ error }}</div>
+                }
+            } @else {
+                <button class="m-sheet__item m-sheet__item--accent" (click)="creating = true"><i class="las la-plus"></i> new playlist</button>
+            }
+            <div class="m-sheet__list">
+                @for (c of choices; track c.playlist.path) {
+                    <label class="m-check" [class.is-disabled]="c.alreadyIn">
+                        <input type="checkbox" [checked]="c.checked || c.alreadyIn" [disabled]="c.alreadyIn" (change)="c.checked = $any($event.target).checked" />
+                        <span class="m-check__box"><i class="las la-check"></i></span>
+                        <span class="m-check__name">{{ c.playlist.name }}</span>
+                        <span class="m-check__count">{{ c.alreadyIn ? 'already in' : c.count }}</span>
+                    </label>
+                }
+                @if (!loading && choices.length === 0) {
+                    <div class="m-empty">No playlists yet. Create your first one above.</div>
+                }
+                @for (s of smart; track s.path) {
+                    <div class="m-check is-disabled">
+                        <span class="m-check__box m-check__box--smart"><i class="las la-magic"></i></span>
+                        <span class="m-check__name">{{ s.name }}</span>
+                        <span class="m-check__count">smart, automatic</span>
+                    </div>
+                }
+            </div>
+        </div>
+    `,
+})
+export class MobileAddToPlaylistComponent implements OnInit {
+    @Input() public tracks: TrackModel[] = [];
+    @Output() public done: EventEmitter<string[]> = new EventEmitter();
+    @Output() public cancel: EventEmitter<void> = new EventEmitter();
+
+    public choices: Choice[] = [];
+    public smart: PlaylistModel[] = [];
+    public loading: boolean = true;
+    public creating: boolean = false;
+    public newName: string = '';
+    public error: string = '';
+
+    public constructor(
+        private playlistService: PlaylistServiceBase,
+        private fileAccess: FileAccessBase,
+    ) {}
+
+    public get anyChecked(): boolean {
+        return this.choices.some((c) => c.checked);
+    }
+
+    public async ngOnInit(): Promise<void> {
+        await this.loadAsync();
+    }
+
+    private async loadAsync(): Promise<void> {
+        this.loading = true;
+        const keep = new Set(this.choices.filter((c) => c.checked).map((c) => c.playlist.path));
+        const all = (await this.playlistService.getPlaylistsInParentFolder()).filter((p) => !p.isDefault);
+        all.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+        const paths = new Set(this.tracks.map((t) => t.path));
+        const choices: Choice[] = [];
+        for (const p of all.filter((x) => !x.isSmartPlaylist)) {
+            const inPlaylist = (await this.playlistService.getTracksAsync([p])).tracks;
+            const present = new Set(inPlaylist.map((t) => t.path));
+            const alreadyIn = paths.size > 0 && [...paths].every((x) => present.has(x));
+            choices.push({ playlist: p, count: inPlaylist.length, alreadyIn, checked: keep.has(p.path) });
+        }
+        this.choices = choices;
+        this.smart = all.filter((x) => x.isSmartPlaylist);
+        this.loading = false;
+    }
+
+    public async createAsync(): Promise<void> {
+        const name = this.newName.trim().replace(/[\\/:*?"<>|]/g, '');
+        if (!name) {
+            this.error = 'Enter a name';
+            return;
+        }
+        const folder = this.playlistService.playlistsParentFolderPath;
+        const path = this.fileAccess.combinePath([folder, `${name}.m3u`]);
+        if (this.fileAccess.pathExists(path)) {
+            this.error = 'A playlist with that name already exists';
+            return;
+        }
+        this.fileAccess.createFullDirectoryPathIfDoesNotExist(folder);
+        this.fileAccess.createFile(path);
+        this.playlistService.notifyPlaylistsChanged();
+        this.creating = false;
+        this.newName = '';
+        await this.loadAsync();
+        const created = this.choices.find((c) => c.playlist.path === path);
+        if (created) created.checked = true;
+    }
+
+    public async saveAsync(): Promise<void> {
+        const added: string[] = [];
+        for (const c of this.choices.filter((x) => x.checked && !x.alreadyIn)) {
+            const existing = new Set((await this.playlistService.getTracksAsync([c.playlist])).tracks.map((t) => t.path));
+            const toAdd = this.tracks.filter((t) => !existing.has(t.path));
+            if (toAdd.length > 0) {
+                await this.playlistService.addTracksToPlaylistAsync(c.playlist.path, c.playlist.name, toAdd);
+            }
+            added.push(c.playlist.name);
+        }
+        if (added.length > 0) this.playlistService.notifyPlaylistTracksChanged();
+        this.done.emit(added);
+    }
+}

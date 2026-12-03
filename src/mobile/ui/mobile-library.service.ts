@@ -1,0 +1,181 @@
+import { Injectable } from '@angular/core';
+import { AlbumServiceBase } from '../../app/services/album/album-service.base';
+import { AlbumModel } from '../../app/services/album/album-model';
+import { TrackServiceBase } from '../../app/services/track/track.service.base';
+import { TrackModel } from '../../app/services/track/track-model';
+import { GenreServiceBase } from '../../app/services/genre/genre.service.base';
+import { GenreModel } from '../../app/services/genre/genre-model';
+import { displayAlbumArtist } from '../../app/services/play-history/play-stats';
+
+export interface MobileArtist {
+    name: string;
+    trackCount: number;
+    albumCount: number;
+    tracks: TrackModel[];
+}
+
+export interface MobileFolder {
+    path: string;
+    name: string;
+    folders: MobileFolder[];
+    tracks: TrackModel[];
+    trackCount: number;
+}
+
+function sortKey(s: string): string {
+    return s
+        .replace(/^(the|a|an)\s+/i, '')
+        .trim()
+        .toLocaleLowerCase();
+}
+
+/** Library data for the phone screens, built from Dopamine's own services. */
+@Injectable({ providedIn: 'root' })
+export class MobileLibraryService {
+    private _tracks: TrackModel[] = [];
+    private _albums: AlbumModel[] = [];
+    private _artists: MobileArtist[] = [];
+    private _genres: GenreModel[] = [];
+    private _rootFolder?: MobileFolder;
+
+    public constructor(
+        private albumService: AlbumServiceBase,
+        private trackService: TrackServiceBase,
+        private genreService: GenreServiceBase,
+    ) {}
+
+    public get tracks(): TrackModel[] {
+        return this._tracks;
+    }
+
+    public get albums(): AlbumModel[] {
+        return this._albums;
+    }
+
+    public get artists(): MobileArtist[] {
+        return this._artists;
+    }
+
+    public get genres(): GenreModel[] {
+        return this._genres;
+    }
+
+    public get rootFolder(): MobileFolder | undefined {
+        return this._rootFolder;
+    }
+
+    public reload(): void {
+        this._tracks = [...this.trackService.getVisibleTracks().tracks].sort(
+            (a, b) => sortKey(a.title).localeCompare(sortKey(b.title)) || a.path.localeCompare(b.path),
+        );
+        this._albums = [...this.albumService.getAllAlbums()].sort(
+            (a, b) => sortKey(a.albumTitle).localeCompare(sortKey(b.albumTitle)) || a.albumArtist.localeCompare(b.albumArtist),
+        );
+        this._genres = [...this.genreService.getGenres()].sort((a, b) => sortKey(a.displayName).localeCompare(sortKey(b.displayName)));
+        this._artists = this.buildArtists(this._tracks);
+        this._rootFolder = this.buildFolders(this._tracks);
+    }
+
+    public artistOf(track: TrackModel): string {
+        const raw = track as unknown as { track: { albumArtists?: string; artists?: string } };
+        return displayAlbumArtist({ albumArtists: raw.track.albumArtists ?? '', artists: raw.track.artists ?? '' });
+    }
+
+    /** Who performs the song: its own artist tag, then the album artist. */
+    public performerOf(track: TrackModel): string {
+        const raw = track as unknown as { track: { albumArtists?: string; artists?: string } };
+        return displayAlbumArtist({ albumArtists: raw.track.artists ?? '', artists: raw.track.albumArtists ?? '' });
+    }
+
+    private buildArtists(tracks: TrackModel[]): MobileArtist[] {
+        const map = new Map<string, MobileArtist>();
+        for (const t of tracks) {
+            const name = this.artistOf(t);
+            const key = name.toLocaleLowerCase();
+            let a = map.get(key);
+            if (!a) {
+                a = { name, trackCount: 0, albumCount: 0, tracks: [] };
+                map.set(key, a);
+            }
+            a.tracks.push(t);
+            a.trackCount++;
+        }
+        for (const a of map.values()) {
+            a.albumCount = new Set(a.tracks.map((t) => t.albumKey)).size;
+            a.tracks = this.sortByAlbum(a.tracks);
+        }
+        return [...map.values()].sort((a, b) => {
+            const au = a.name === 'Unknown' ? 1 : 0;
+            const bu = b.name === 'Unknown' ? 1 : 0;
+            return au - bu || sortKey(a.name).localeCompare(sortKey(b.name));
+        });
+    }
+
+    public sortByAlbum(tracks: TrackModel[]): TrackModel[] {
+        return [...tracks].sort(
+            (a, b) =>
+                (b.year || 0) - (a.year || 0) ||
+                sortKey(a.albumTitle).localeCompare(sortKey(b.albumTitle)) ||
+                (a.discNumber || 0) - (b.discNumber || 0) ||
+                (a.number || 0) - (b.number || 0) ||
+                a.path.localeCompare(b.path),
+        );
+    }
+
+    public tracksForAlbum(album: AlbumModel): TrackModel[] {
+        return [...this.trackService.getTracksForAlbums([album.albumKey]).tracks].sort(
+            (a, b) => (a.discNumber || 0) - (b.discNumber || 0) || (a.number || 0) - (b.number || 0) || a.path.localeCompare(b.path),
+        );
+    }
+
+    public tracksForGenre(genre: GenreModel): TrackModel[] {
+        return this.sortByAlbum(this.trackService.getTracksForGenres([genre.name]).tracks);
+    }
+
+    public albumsForArtist(artist: MobileArtist): AlbumModel[] {
+        const keys = new Set(artist.tracks.map((t) => t.albumKey));
+        return this._albums.filter((a) => keys.has(a.albumKey));
+    }
+
+    private buildFolders(tracks: TrackModel[]): MobileFolder | undefined {
+        if (tracks.length === 0) return undefined;
+        const root: MobileFolder = { path: '', name: 'Music', folders: [], tracks: [], trackCount: 0 };
+        const index = new Map<string, MobileFolder>();
+        // Start below the common prefix (e.g. /storage/emulated/0) so the first screen is useful.
+        const dirs = tracks.map((t) => t.path.substring(0, t.path.lastIndexOf('/')));
+        let prefix = dirs[0];
+        for (const d of dirs) {
+            while (prefix && !(d === prefix || d.startsWith(prefix + '/'))) {
+                prefix = prefix.substring(0, prefix.lastIndexOf('/'));
+            }
+        }
+        const top = /^\/storage\/(emulated\/\d+|[^/]+)$/.test(prefix) ? prefix : /^(\/storage\/emulated\/\d+|\/storage\/[^/]+)/.exec(prefix)?.[1] ?? prefix;
+        root.path = top;
+        index.set(top, root);
+        const folderFor = (dir: string): MobileFolder => {
+            const existing = index.get(dir);
+            if (existing) return existing;
+            const parent = folderFor(dir.substring(0, dir.lastIndexOf('/')) || top);
+            const f: MobileFolder = { path: dir, name: dir.substring(dir.lastIndexOf('/') + 1), folders: [], tracks: [], trackCount: 0 };
+            parent.folders.push(f);
+            index.set(dir, f);
+            return f;
+        };
+        for (const t of tracks) {
+            const dir = t.path.substring(0, t.path.lastIndexOf('/'));
+            folderFor(dir.length >= top.length ? dir : top).tracks.push(t);
+        }
+        const finish = (f: MobileFolder): number => {
+            f.folders.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+            f.tracks.sort((a, b) => a.fileName.localeCompare(b.fileName, undefined, { numeric: true }));
+            f.trackCount = f.tracks.length + f.folders.reduce((n, c) => n + finish(c), 0);
+            return f.trackCount;
+        };
+        finish(root);
+        return root;
+    }
+
+    public allTracksIn(folder: MobileFolder): TrackModel[] {
+        return [...folder.tracks, ...folder.folders.flatMap((f) => this.allTracksIn(f))];
+    }
+}
