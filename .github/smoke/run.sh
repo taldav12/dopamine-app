@@ -36,8 +36,11 @@ adb shell pm grant $PKG android.permission.READ_MEDIA_AUDIO
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
 adb logcat -c
 
+# Let the emulator finish its own start-up work first.
+sleep 30
 adb shell am start -n $PKG/.MainActivity
 sleep 30
+adb shell dumpsys window | grep -E "mCurrentFocus" | tee $OUT/focus.txt
 shot 01-library
 
 tapText "Shrek" 3
