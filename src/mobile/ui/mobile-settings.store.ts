@@ -2,18 +2,22 @@ import { Injectable } from '@angular/core';
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
 const vfs = require('../shims/vfs');
 
-const FILE = '/dopamine/mobile-settings.json';
+export const MOBILE_SETTINGS_FILE = '/dopamine/mobile-settings.json';
+const FILE = MOBILE_SETTINGS_FILE;
 
 interface MobileSettingsData {
     fillMissingAlbumArtists: boolean;
     fillMissingYearAndGenre: boolean;
     onlineWifiOnly: boolean;
+    // Folders to take music from. Empty means all music on the phone.
+    musicFolders: string[];
 }
 
 const DEFAULTS: MobileSettingsData = {
     fillMissingAlbumArtists: true,
     fillMissingYearAndGenre: false,
     onlineWifiOnly: true,
+    musicFolders: [],
 };
 
 /** Settings that only exist in the Android version. */
@@ -48,6 +52,15 @@ export class MobileSettingsStore {
 
     public set fillMissingYearAndGenre(v: boolean) {
         this.data.fillMissingYearAndGenre = v;
+        this.save();
+    }
+
+    public get musicFolders(): string[] {
+        return [...(this.data.musicFolders ?? [])];
+    }
+
+    public set musicFolders(v: string[]) {
+        this.data.musicFolders = [...v];
         this.save();
     }
 

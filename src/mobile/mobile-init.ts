@@ -58,13 +58,33 @@ function storageRoot(path: string): string {
     return m ? m[1] : path.substring(0, path.lastIndexOf('/')) || '/';
 }
 
+function chosenMusicFolders(): string[] {
+    try {
+        const file = `${MOBILE_APP_DATA}/mobile-settings.json`;
+        if (!vfs.exists(file)) return [];
+        const folders = JSON.parse(vfs.readFile(file, 'utf-8')).musicFolders;
+        return Array.isArray(folders) ? folders.filter((f: unknown) => typeof f === 'string' && f.length > 0) : [];
+    } catch {
+        return [];
+    }
+}
+
+// Tells Dopamine which folders to index: the ones chosen in settings, or else every storage
+// area that has music (internal storage, SD card). Songs outside them drop out of the library
+// at the next indexing run; play history is kept.
 function ensureFolders(tracks: MediaTrack[]): void {
     const db = new Database(`${MOBILE_APP_DATA}/Dopamine.db`);
-    const roots = new Set(tracks.map((t) => storageRoot(t.path)));
-    if (roots.size === 0) roots.add('/storage/emulated/0');
-    for (const root of roots) {
-        const found = db.prepare('SELECT FolderID FROM Folder WHERE Path = ?').get(root);
-        if (!found) db.prepare('INSERT INTO Folder (Path, SafePath, ShowInCollection) VALUES (?, ?, 1)').run(root, root.toLowerCase());
+    const chosen = chosenMusicFolders();
+    const wanted = new Set(chosen.length > 0 ? chosen : tracks.map((t) => storageRoot(t.path)));
+    if (wanted.size === 0) wanted.add('/storage/emulated/0');
+    const existing = db.prepare('SELECT FolderID, Path FROM Folder').all() as Array<{ FolderID: number; Path: string }>;
+    for (const f of existing) {
+        if (!wanted.has(f.Path)) db.prepare('DELETE FROM Folder WHERE FolderID = ?').run(f.FolderID);
+    }
+    for (const path of wanted) {
+        if (!existing.some((f) => f.Path === path)) {
+            db.prepare('INSERT INTO Folder (Path, SafePath, ShowInCollection) VALUES (?, ?, 1)').run(path, path.toLowerCase());
+        }
     }
 }
 

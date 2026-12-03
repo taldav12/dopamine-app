@@ -6,10 +6,13 @@ import { MobileSettingsStore } from './mobile-settings.store';
 import { MetadataLookupService } from './metadata-lookup.service';
 import { MobileLibraryService } from './mobile-library.service';
 import { DopamineNative } from '../native';
+import { MobileFolderPickerComponent } from './folder-picker.component';
+import { MobileBridgeService } from './mobile-bridge.service';
 
 @Component({
     selector: 'app-mobile-settings',
     standalone: true,
+    imports: [MobileFolderPickerComponent],
     template: `
         <div class="m-scroll m-settings">
             <h2>library</h2>
@@ -22,6 +25,15 @@ import { DopamineNative } from '../native';
                     <i class="las la-sync" [class.m-spin]="indexing.isIndexingCollection"></i> {{ indexing.isIndexingCollection ? 'scanning' : 'rescan' }}
                 </button>
             </div>
+
+            <button class="m-set m-set--action" (click)="openFolders()">
+                <i class="las la-folder-open"></i>
+                <div class="m-set__text">
+                    <div>Music folders</div>
+                    <div class="m-set__sub">{{ foldersSummary }}</div>
+                </div>
+                <i class="las la-angle-right m-set__chevron"></i>
+            </button>
 
             <h2>online</h2>
             <label class="m-set">
@@ -80,12 +92,18 @@ import { DopamineNative } from '../native';
             </button>
             <div class="m-list-spacer"></div>
         </div>
+        @if (pickingFolders) {
+            <app-mobile-folder-picker [initial]="folderSnapshot" (saved)="saveFoldersAsync($event)" (cancel)="closeFolders()"></app-mobile-folder-picker>
+        }
     `,
 })
 export class MobileSettingsComponent implements OnInit, OnDestroy {
     @Output() public toast: EventEmitter<string> = new EventEmitter();
 
     public pending: number = 0;
+    public pickingFolders: boolean = false;
+    public folderSnapshot: string[] = [];
+    private removeBack?: () => void;
     public missing: number = 0;
     public lookupStatus: string = '';
     private subscriptions: Subscription = new Subscription();
@@ -96,6 +114,7 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
         public lookup: MetadataLookupService,
         public indexing: IndexingService,
         public library: MobileLibraryService,
+        private bridge: MobileBridgeService,
     ) {}
 
     public ngOnInit(): void {
@@ -107,6 +126,7 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
 
     public ngOnDestroy(): void {
         this.subscriptions.unsubscribe();
+        this.removeBack?.();
     }
 
     private refreshPending(): void {
@@ -117,6 +137,37 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
             this.pending = 0;
             this.missing = 0;
         }
+    }
+
+    public get foldersSummary(): string {
+        const folders = this.mobile.musicFolders;
+        if (folders.length === 0) return 'All music on this phone';
+        const names = folders.map((f) => f.replace(/^\/storage\/emulated\/0\//, '').replace(/^\/storage\//, 'SD card: '));
+        return names.join(', ');
+    }
+
+    public openFolders(): void {
+        this.folderSnapshot = this.mobile.musicFolders;
+        this.pickingFolders = true;
+        this.removeBack = this.bridge.pushBackHandler(() => {
+            this.closeFolders();
+            return true;
+        });
+    }
+
+    public closeFolders(): void {
+        this.pickingFolders = false;
+        this.removeBack?.();
+        this.removeBack = undefined;
+    }
+
+    public async saveFoldersAsync(folders: string[]): Promise<void> {
+        this.closeFolders();
+        const before = this.mobile.musicFolders.join('|');
+        if (before === folders.join('|')) return;
+        this.mobile.musicFolders = folders;
+        this.toast.emit('Updating your library…');
+        await this.indexing.indexCollectionAlwaysAsync();
     }
 
     public get lookupSummary(): string {

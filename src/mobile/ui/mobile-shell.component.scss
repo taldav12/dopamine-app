@@ -469,11 +469,11 @@
         text-overflow: ellipsis;
     }
 
-    // Bottom navigation
+    // Bottom navigation. The open tab gets the accent color and a pill behind its icon.
     .m-nav {
         display: flex;
         justify-content: space-around;
-        padding: 6px 0 calc(6px + var(--m-safe-bottom));
+        padding: 8px 0 calc(6px + var(--m-safe-bottom));
         background: var(--m-raised);
         border-top: 1px solid var(--m-line);
         button {
@@ -481,15 +481,36 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 1px;
-            color: var(--m-text2);
-            font-size: 11px;
-            padding: 2px 0;
+            gap: 3px;
+            padding: 0;
+            i,
+            span {
+                color: var(--m-text2);
+                transition: color 0.15s;
+            }
             i {
                 font-size: 24px;
+                width: 56px;
+                height: 30px;
+                line-height: 30px;
+                text-align: center;
+                border-radius: 15px;
+                transition: background 0.15s;
+            }
+            span {
+                font-size: 11px;
             }
             &.is-on {
-                color: var(--m-accent);
+                i,
+                span {
+                    color: var(--m-accent);
+                }
+                i {
+                    background: rgba(var(--theme-rgb-accent, 59, 155, 234), 0.18);
+                }
+                span {
+                    font-weight: 500;
+                }
             }
         }
     }
@@ -632,10 +653,18 @@
             font-size: 18px;
         }
     }
+    .m-check__box i {
+        color: transparent;
+    }
     .m-check input:checked + .m-check__box {
         background: var(--m-accent);
         border-color: var(--m-accent);
-        color: #fff;
+        i {
+            color: #fff;
+        }
+    }
+    .m-check__box--smart i {
+        color: var(--m-accent);
     }
     .m-check__name {
         flex: 1;
@@ -643,6 +672,52 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+    }
+    .m-check--folder {
+        padding: 0 8px 0 18px;
+        gap: 4px;
+    }
+    .m-check__tap {
+        display: flex;
+        align-items: center;
+        padding: 11px 10px 11px 0;
+    }
+    .m-check__open {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 11px 0 !important;
+        text-align: left;
+        > i {
+            color: var(--m-text2);
+            font-size: 18px;
+        }
+        .la-folder {
+            color: var(--m-accent);
+            margin-right: 4px;
+        }
+    }
+    .m-crumb--picker {
+        direction: ltr;
+        justify-content: flex-start;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 16px 4px 8px;
+        border-top: 1px solid var(--m-line);
+        min-height: 44px;
+        span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+    }
+    .m-picker__foot {
+        padding: 10px 16px 0;
+        font-size: 12px;
+        color: var(--m-text2);
+        border-top: 1px solid var(--m-line);
     }
     .m-check__count {
         font-size: 12px;
@@ -915,6 +990,11 @@
     .m-set__text {
         flex: 1;
         min-width: 0;
+    }
+    .m-set__chevron {
+        font-size: 18px !important;
+        color: var(--m-text2) !important;
+        width: auto !important;
     }
     .m-set__sub {
         font-size: 12px;
