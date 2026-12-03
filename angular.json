@@ -1,0 +1,200 @@
+{
+    "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+    "version": 1,
+    "newProjectRoot": "projects",
+    "projects": {
+        "dopamine": {
+            "root": "",
+            "sourceRoot": "src",
+            "projectType": "application",
+            "architect": {
+                "build": {
+                    "builder": "@angular-builders/custom-webpack:browser",
+                    "options": {
+                        "customWebpackConfig": {
+                            "path": "./angular.webpack.js",
+                            "mergeStrategies": {
+                                "externals": "append"
+                            }
+                        },
+                        "outputPath": "dist",
+                        "index": "src/index.html",
+                        "main": "src/main.ts",
+                        "tsConfig": "tsconfig.app.json",
+                        "polyfills": "src/polyfills.ts",
+                        "assets": [
+                            "src/assets"
+                        ],
+                        "styles": [
+                            "src/styles.scss",
+                            "./node_modules/line-awesome/dist/line-awesome/css/line-awesome.css",
+                            "./node_modules/@fortawesome/fontawesome-free/css/all.css"
+                        ],
+                        "stylePreprocessorOptions": {
+                            "includePaths": [
+                                "src/css"
+                            ]
+                        }
+                    },
+                    "configurations": {
+                        "dev": {
+                            "optimization": false,
+                            "outputHashing": "all",
+                            "sourceMap": true,
+                            "namedChunks": false,
+                            "aot": false,
+                            "extractLicenses": true,
+                            "vendorChunk": false,
+                            "buildOptimizer": false,
+                            "fileReplacements": [
+                                {
+                                    "replace": "src/environments/environment.ts",
+                                    "with": "src/environments/environment.dev.ts"
+                                }
+                            ]
+                        },
+                        "production": {
+                            "optimization": true,
+                            "outputHashing": "all",
+                            "sourceMap": false,
+                            "namedChunks": false,
+                            "aot": true,
+                            "extractLicenses": true,
+                            "vendorChunk": false,
+                            "buildOptimizer": true,
+                            "fileReplacements": [
+                                {
+                                    "replace": "src/environments/environment.ts",
+                                    "with": "src/environments/environment.prod.ts"
+                                }
+                            ]
+                        },
+                        "mobile": {
+                            "customWebpackConfig": {
+                                "path": "./angular.webpack.mobile.js"
+                            },
+                            "outputPath": "dist-mobile",
+                            "optimization": true,
+                            "outputHashing": "all",
+                            "sourceMap": false,
+                            "namedChunks": false,
+                            "aot": true,
+                            "extractLicenses": true,
+                            "vendorChunk": false,
+                            "buildOptimizer": true,
+                            "budgets": [],
+                            "assets": [
+                                "src/assets",
+                                {
+                                    "glob": "{sql-wasm,sql-wasm-browser}.wasm",
+                                    "input": "node_modules/sql.js/dist",
+                                    "output": "assets/sqljs"
+                                }
+                            ],
+                            "fileReplacements": [
+                                {
+                                    "replace": "src/environments/environment.ts",
+                                    "with": "src/environments/environment.mobile.ts"
+                                }
+                            ]
+                        },
+                        "mobile-dev": {
+                            "customWebpackConfig": {
+                                "path": "./angular.webpack.mobile.js"
+                            },
+                            "outputPath": "dist-mobile",
+                            "optimization": false,
+                            "outputHashing": "all",
+                            "sourceMap": true,
+                            "namedChunks": false,
+                            "aot": true,
+                            "extractLicenses": true,
+                            "vendorChunk": false,
+                            "buildOptimizer": false,
+                            "budgets": [],
+                            "assets": [
+                                "src/assets",
+                                {
+                                    "glob": "{sql-wasm,sql-wasm-browser}.wasm",
+                                    "input": "node_modules/sql.js/dist",
+                                    "output": "assets/sqljs"
+                                }
+                            ],
+                            "fileReplacements": [
+                                {
+                                    "replace": "src/environments/environment.ts",
+                                    "with": "src/environments/environment.mobile.ts"
+                                }
+                            ]
+                        }
+                    }
+                },
+                "serve": {
+                    "builder": "@angular-builders/custom-webpack:dev-server",
+                    "options": {
+                        "buildTarget": "dopamine:build"
+                    },
+                    "configurations": {
+                        "dev": {
+                            "buildTarget": "dopamine:build:dev"
+                        },
+                        "production": {
+                            "buildTarget": "dopamine:build:production"
+                        }
+                    },
+                    "defaultConfiguration": "dev"
+                },
+                "extract-i18n": {
+                    "builder": "@angular/build:extract-i18n",
+                    "options": {
+                        "buildTarget": "dopamine:build"
+                    }
+                },
+                "lint": {
+                    "builder": "@angular-eslint/builder:lint",
+                    "options": {
+                        "lintFilePatterns": [
+                            "src/**/*.ts",
+                            "src/**/*.html"
+                        ]
+                    }
+                }
+            }
+        }
+    },
+    "schematics": {
+        "@schematics/angular:component": {
+            "prefix": "app",
+            "style": "scss",
+            "type": "component"
+        },
+        "@schematics/angular:directive": {
+            "prefix": "app",
+            "type": "directive"
+        },
+        "@schematics/angular:service": {
+            "type": "service"
+        },
+        "@schematics/angular:guard": {
+            "typeSeparator": "."
+        },
+        "@schematics/angular:interceptor": {
+            "typeSeparator": "."
+        },
+        "@schematics/angular:module": {
+            "typeSeparator": "."
+        },
+        "@schematics/angular:pipe": {
+            "typeSeparator": "."
+        },
+        "@schematics/angular:resolver": {
+            "typeSeparator": "."
+        }
+    },
+    "cli": {
+        "analytics": false,
+        "schematicCollections": [
+            "@angular-eslint/schematics"
+        ]
+    }
+}

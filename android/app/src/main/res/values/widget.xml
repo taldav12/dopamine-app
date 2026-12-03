@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_accent">#FF3B9BEA</color>
+    <color name="widget_text">#FFEEEEEE</color>
+    <color name="widget_text_secondary">#FF999999</color>
+    <color name="widget_icon">#FFBBBBBB</color>
+    <string name="widget_small_label">Dopamine (small)</string>
+    <string name="widget_player_label">Dopamine player</string>
+    <string name="widget_small_description">Album cover with play and pause</string>
+    <string name="widget_player_description">Player controls. Drag taller for the large view.</string>
+    <string name="widget_nothing_playing">Tap to play</string>
+</resources>

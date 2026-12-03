@@ -1,0 +1,11 @@
+{
+    "appId": "io.github.taldav12.dopamine",
+    "appName": "Dopamine",
+    "webDir": "dist-mobile",
+    "android": {
+        "backgroundColor": "#1a1a1a"
+    },
+    "plugins": {
+        "CapacitorHttp": { "enabled": true }
+    }
+}

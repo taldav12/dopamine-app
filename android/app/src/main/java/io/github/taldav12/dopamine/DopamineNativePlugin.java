@@ -1,0 +1,402 @@
+package io.github.taldav12.dopamine;
+
+import android.Manifest;
+import android.content.ComponentName;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.database.Cursor;
+import android.media.MediaMetadataRetriever;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.MediaStore;
+import android.util.Base64;
+
+import androidx.annotation.NonNull;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.PlaybackParameters;
+import androidx.media3.common.Player;
+import androidx.media3.session.MediaController;
+import androidx.media3.session.SessionToken;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import com.google.common.util.concurrent.ListenableFuture;
+import com.google.common.util.concurrent.MoreExecutors;
+
+import java.io.File;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Bridge between the Dopamine web app and Android: music library scan (MediaStore), embedded
+ * artwork, native playback through PlaybackService, home screen widgets and file export.
+ */
+@CapacitorPlugin(
+    name = "DopamineNative",
+    permissions = {
+        @Permission(alias = "audio33", strings = { Manifest.permission.READ_MEDIA_AUDIO }),
+        @Permission(alias = "audioLegacy", strings = { Manifest.permission.READ_EXTERNAL_STORAGE }),
+        @Permission(alias = "notifications", strings = { "android.permission.POST_NOTIFICATIONS" })
+    }
+)
+public class DopamineNativePlugin extends Plugin implements PlaybackService.Listener {
+
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private ListenableFuture<MediaController> controllerFuture;
+    private MediaController controller;
+
+    private String audioAlias() {
+        return Build.VERSION.SDK_INT >= 33 ? "audio33" : "audioLegacy";
+    }
+
+    @Override
+    public void load() {
+        PlaybackService.setListener(this);
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        PlaybackService.setListener(null);
+        if (controllerFuture != null) MediaController.releaseFuture(controllerFuture);
+        controller = null;
+    }
+
+    // ---- Permissions ----
+
+    @PluginMethod
+    public void checkAudioPermission(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("granted", getPermissionState(audioAlias()) == PermissionState.GRANTED);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void requestAudioPermission(PluginCall call) {
+        if (getPermissionState(audioAlias()) == PermissionState.GRANTED) {
+            requestNotificationsThenResolve(call);
+            return;
+        }
+        requestPermissionForAlias(audioAlias(), call, "audioPermissionCallback");
+    }
+
+    @PermissionCallback
+    private void audioPermissionCallback(PluginCall call) {
+        requestNotificationsThenResolve(call);
+    }
+
+    private void requestNotificationsThenResolve(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+            requestPermissionForAlias("notifications", call, "notificationsPermissionCallback");
+            return;
+        }
+        notificationsPermissionCallback(call);
+    }
+
+    @PermissionCallback
+    private void notificationsPermissionCallback(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("granted", getPermissionState(audioAlias()) == PermissionState.GRANTED);
+        call.resolve(r);
+    }
+
+    // ---- Library ----
+
+    @PluginMethod
+    public void scanAudio(PluginCall call) {
+        io.execute(() -> {
+            try {
+                call.resolve(new JSObject().put("tracks", MediaScanner.scan(getContext())));
+            } catch (Exception e) {
+                call.reject("Scan failed: " + e.getMessage(), e);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void getEmbeddedArtwork(PluginCall call) {
+        String path = call.getString("path", "");
+        io.execute(() -> {
+            JSObject r = new JSObject();
+            MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+            try {
+                mmr.setDataSource(path);
+                byte[] pic = mmr.getEmbeddedPicture();
+                if (pic != null) r.put("base64", Base64.encodeToString(pic, Base64.NO_WRAP));
+            } catch (Exception ignored) {
+                // No artwork or unreadable file
+            } finally {
+                try {
+                    mmr.release();
+                } catch (Exception ignored) {
+                }
+            }
+            call.resolve(r);
+        });
+    }
+
+    // ---- Playback ----
+
+    private interface ControllerAction {
+        void run(MediaController c);
+    }
+
+    private void withController(PluginCall call, ControllerAction action) {
+        main.post(() -> {
+            if (controller != null && controller.isConnected()) {
+                runAction(call, action);
+                return;
+            }
+            if (controllerFuture == null) {
+                SessionToken token = new SessionToken(getContext(), new ComponentName(getContext(), PlaybackService.class));
+                controllerFuture = new MediaController.Builder(getContext(), token).buildAsync();
+            }
+            controllerFuture.addListener(() -> {
+                try {
+                    controller = controllerFuture.get();
+                    runAction(call, action);
+                } catch (Exception e) {
+                    controllerFuture = null;
+                    call.reject("Player unavailable: " + e.getMessage());
+                }
+            }, MoreExecutors.directExecutor());
+        });
+    }
+
+    private void runAction(PluginCall call, ControllerAction action) {
+        try {
+            action.run(controller);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+        }
+    }
+
+    private MediaItem toMediaItem(JSObject t) {
+        String path = t.getString("path", "");
+        MediaMetadata md = new MediaMetadata.Builder()
+            .setTitle(t.getString("title", ""))
+            .setArtist(t.getString("artist", ""))
+            .setAlbumTitle(t.getString("album", ""))
+            .setArtworkUri(null)
+            .build();
+        return new MediaItem.Builder()
+            .setMediaId(path)
+            .setUri(Uri.fromFile(new File(path)))
+            .setMediaMetadata(md)
+            .build();
+    }
+
+    @PluginMethod
+    public void playerLoad(PluginCall call) {
+        JSObject track = call.getObject("track");
+        long position = call.getLong("positionMs", 0L);
+        boolean paused = Boolean.TRUE.equals(call.getBoolean("paused", false));
+        if (track == null) {
+            call.reject("No track");
+            return;
+        }
+        MediaItem item = toMediaItem(track);
+        withController(call, c -> {
+            c.setMediaItem(item, position);
+            c.prepare();
+            c.setPlayWhenReady(!paused);
+        });
+    }
+
+    @PluginMethod
+    public void playerSetNext(PluginCall call) {
+        JSObject track = call.getObject("track");
+        withController(call, c -> {
+            // Keep exactly one item after the current one: the track Dopamine's queue says is next.
+            int current = c.getCurrentMediaItemIndex();
+            int count = c.getMediaItemCount();
+            if (count > current + 1) c.removeMediaItems(current + 1, count);
+            if (track != null && track.has("path")) c.addMediaItem(toMediaItem(track));
+        });
+    }
+
+    @PluginMethod
+    public void playerPlay(PluginCall call) {
+        withController(call, Player::play);
+    }
+
+    @PluginMethod
+    public void playerPause(PluginCall call) {
+        withController(call, Player::pause);
+    }
+
+    @PluginMethod
+    public void playerStop(PluginCall call) {
+        withController(call, c -> {
+            c.stop();
+            c.clearMediaItems();
+        });
+    }
+
+    @PluginMethod
+    public void playerSeek(PluginCall call) {
+        long position = call.getLong("positionMs", 0L);
+        withController(call, c -> c.seekTo(position));
+    }
+
+    @PluginMethod
+    public void playerSetVolume(PluginCall call) {
+        float volume = call.getFloat("volume", 1f);
+        withController(call, c -> c.setVolume(volume));
+    }
+
+    @PluginMethod
+    public void playerSetRate(PluginCall call) {
+        float rate = call.getFloat("rate", 1f);
+        withController(call, c -> c.setPlaybackParameters(new PlaybackParameters(rate)));
+    }
+
+    @PluginMethod
+    public void playerGetState(PluginCall call) {
+        main.post(() -> {
+            JSObject r = new JSObject();
+            if (controller != null && controller.isConnected()) {
+                MediaItem item = controller.getCurrentMediaItem();
+                r.put("positionMs", controller.getCurrentPosition());
+                long d = controller.getDuration();
+                r.put("durationMs", d > 0 ? d : 0);
+                r.put("isPlaying", controller.isPlaying());
+                r.put("path", item != null ? item.mediaId : "");
+            } else {
+                r.put("positionMs", 0);
+                r.put("durationMs", 0);
+                r.put("isPlaying", false);
+                r.put("path", "");
+            }
+            call.resolve(r);
+        });
+    }
+
+    // Events from PlaybackService (always on the main thread).
+
+    @Override
+    public void onEnded(String path) {
+        notifyListeners("playerEnded", new JSObject().put("path", path));
+    }
+
+    @Override
+    public void onTransitioned(String path) {
+        notifyListeners("playerTransitioned", new JSObject().put("path", path));
+    }
+
+    @Override
+    public void onError(String path, PlaybackException error) {
+        JSObject e = new JSObject();
+        e.put("path", path);
+        e.put("message", error.getMessage());
+        notifyListeners("playerError", e);
+    }
+
+    @Override
+    public void onStateChanged(boolean isPlaying, long positionMs) {
+        JSObject e = new JSObject();
+        e.put("isPlaying", isPlaying);
+        e.put("positionMs", positionMs);
+        notifyListeners("playerState", e);
+    }
+
+    @Override
+    public void onButton(String button) {
+        notifyListeners("mediaButton", new JSObject().put("button", button), true);
+    }
+
+    // ---- Widgets ----
+
+    @PluginMethod
+    public void updateWidgets(PluginCall call) {
+        WidgetState.save(getContext(), call.getData());
+        WidgetUpdater.updateAll(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void getPendingLaunchAction(PluginCall call) {
+        JSObject r = new JSObject();
+        String action = WidgetActions.takePendingLaunchAction();
+        if (action != null) r.put("action", action);
+        call.resolve(r);
+    }
+
+    // ---- Files and links ----
+
+    @PluginMethod
+    public void saveToDownloads(PluginCall call) {
+        String name = call.getString("fileName", "export.txt");
+        String mime = call.getString("mimeType", "text/plain");
+        String text = call.getString("text", "");
+        io.execute(() -> {
+            try {
+                byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+                Uri uri;
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentResolver cr = getContext().getContentResolver();
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                    v.put(MediaStore.Downloads.MIME_TYPE, mime);
+                    v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Dopamine");
+                    uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    if (uri == null) throw new IllegalStateException("Could not create file");
+                    try (OutputStream os = cr.openOutputStream(uri)) {
+                        if (os == null) throw new IllegalStateException("Could not open file");
+                        os.write(bytes);
+                    }
+                } else {
+                    File dir = new File(getContext().getExternalFilesDir(null), "exports");
+                    //noinspection ResultOfMethodCallIgnored
+                    dir.mkdirs();
+                    File f = new File(dir, name);
+                    java.nio.file.Files.write(f.toPath(), bytes);
+                    uri = Uri.fromFile(f);
+                }
+                call.resolve(new JSObject().put("uri", uri.toString()));
+            } catch (Exception e) {
+                call.reject("Export failed: " + e.getMessage(), e);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void openUrl(PluginCall call) {
+        String url = call.getString("url", "");
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(i);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("No app to open link");
+        }
+    }
+
+    @SuppressWarnings("unused")
+    static JSArray emptyArray() {
+        return new JSArray();
+    }
+
+    @NonNull
+    @Override
+    public String toString() {
+        return "DopamineNativePlugin";
+    }
+}

@@ -1,0 +1,93 @@
+name: Build Android APK
+
+on:
+    push:
+        branches: [main]
+    workflow_dispatch:
+
+permissions:
+    contents: write
+
+concurrency:
+    group: android-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+                  cache: npm
+
+            - uses: actions/setup-java@v4
+              with:
+                  distribution: temurin
+                  java-version: 21
+                  cache: gradle
+
+            - name: Install packages
+              run: npm ci --ignore-scripts --no-audit --no-fund
+              env:
+                  ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+
+            - name: Unit tests (Android features)
+              run: npx jest -w 2 --passWithNoTests src/mobile 2>&1 | tee test.log
+
+            - name: Build web app
+              run: npx ng build -c mobile 2>&1 | tee web.log
+
+            - name: Copy web app into Android project
+              run: npx cap sync android
+
+            - name: Signing key
+              env:
+                  KEY: ${{ secrets.DOPAMINE_SIGNING_KEY }}
+              run: |
+                  if [ -n "$KEY" ]; then
+                    echo "$KEY" | base64 -d > "$RUNNER_TEMP/dopamine.keystore"
+                    echo "DOPAMINE_KEYSTORE=$RUNNER_TEMP/dopamine.keystore" >> "$GITHUB_ENV"
+                  else
+                    echo "::warning::No DOPAMINE_SIGNING_KEY secret: this build is signed with a temporary key and can't update an installed copy."
+                  fi
+
+            - name: Build APK
+              working-directory: android
+              env:
+                  DOPAMINE_KEY_PASSWORD: ${{ secrets.DOPAMINE_KEY_PASSWORD }}
+              run: |
+                  chmod +x gradlew
+                  ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee ../gradle.log
+                  test ${PIPESTATUS[0]} -eq 0
+
+            - name: Report errors
+              if: failure()
+              run: |
+                  # Make the error lines visible as annotations on the run.
+                  for f in test.log web.log gradle.log; do
+                    [ -f "$f" ] || continue
+                    msg=$(grep -E "error:|Error:|ERROR|e: |FAILED|What went wrong|Could not|Cannot|cannot find symbol|symbol:|location:|✕|●" "$f" | head -60 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+                    [ -n "$msg" ] && echo "::error title=$f::$msg"
+                  done
+                  exit 0
+
+            - name: Name the APK
+              run: cp android/app/build/outputs/apk/release/app-release.apk Dopamine.apk
+
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: Dopamine-apk
+                  path: Dopamine.apk
+
+            - name: Publish to the "latest" release
+              uses: softprops/action-gh-release@v2
+              with:
+                  tag_name: latest
+                  name: Latest build
+                  body: Built from ${{ github.sha }}. Download Dopamine.apk below and open it on your phone to install or update.
+                  prerelease: false
+                  make_latest: true
+                  files: Dopamine.apk
