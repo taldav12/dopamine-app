@@ -31,8 +31,8 @@ jobs:
                   curl -sSL -o Dopamine.apk https://github.com/${{ github.repository }}/releases/download/latest/Dopamine.apk
                   sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
                   mkdir -p songs out
-                  # Test songs: tagged like real files. "Low Tide" has no album artist; "Intro" is shorter than a minute.
-                  t() { ffmpeg -loglevel error -f lavfi -i "sine=frequency=$1:duration=$2" -ac 2 -b:a 128k \
+                  # Test songs: tagged like real files, VBR without a seek table (common in real MP3s). "Low Tide" has no album artist; "Intro" is shorter than a minute.
+                  t() { ffmpeg -loglevel error -f lavfi -i "sine=frequency=$1:duration=$2" -ac 2 -c:a libmp3lame -q:a 5 -write_xing 0 \
                         -metadata title="$3" -metadata album="$4" -metadata artist="$5" -metadata album_artist="$6" \
                         -metadata track="$7" -metadata date="$8" -metadata genre="$9" "songs/$3.mp3"; }
                   t 440 185 "Im a Believer" "Shrek" "Smash Mouth" "Various Artists" 1 2001 Soundtrack

@@ -54,6 +54,9 @@ shot 03-playing
 sleep 65
 tap 180 725 3
 shot 04-now-playing
+# Seek: tap the progress slider at 80% and check the time jumps there
+tap 312 636 4
+shot 04b-seeked
 adb shell input keyevent KEYCODE_BACK; sleep 2
 
 adb shell cmd statusbar expand-notifications; sleep 3
