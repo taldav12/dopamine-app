@@ -28,6 +28,7 @@
     // shrinks icons. Inside the phone layout, sizes inherit as usual.
     .m-app * {
         font-size: inherit;
+        color: inherit;
     }
 
     button {
@@ -790,8 +791,8 @@
     .m-np__lyrics pre {
         white-space: pre-wrap;
         font: inherit;
-        font-size: 17px;
-        line-height: 1.7;
+        font-size: 20px;
+        line-height: 1.65;
         padding: 0 28px;
         margin: 0;
         user-select: text;
@@ -869,23 +870,32 @@
     .m-np__panels {
         display: flex;
         justify-content: center;
-        gap: 40px;
-        padding-top: 10px;
+        gap: 28px;
+        padding-top: 12px;
         button {
-            font-size: 13px;
+            font-size: 16px;
             color: var(--m-text2);
             display: flex;
             align-items: center;
-            gap: 6px;
-            padding: 6px 10px;
-            border-radius: 16px;
+            gap: 8px;
+            padding: 8px 16px;
+            border-radius: 20px;
             &.is-on {
                 color: var(--m-accent);
                 background: var(--m-hover);
             }
             i {
-                font-size: 18px;
+                font-size: 24px;
             }
+        }
+    }
+    .m-np__queue .m-track {
+        height: 64px;
+        .m-track__title {
+            font-size: 16px;
+        }
+        .m-track__sub {
+            font-size: 13px;
         }
     }
 
