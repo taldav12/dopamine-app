@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="dopamine_background">#FF1A1A1A</color>
     <color name="widget_accent">#FF3B9BEA</color>
     <color name="widget_text">#FFEEEEEE</color>
     <color name="widget_text_secondary">#FF999999</color>

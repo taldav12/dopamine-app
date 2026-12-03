@@ -10,7 +10,9 @@ W=${SIZE%x*}; H=${SIZE#*x}
 DENSITY=$(adb shell wm density | grep -oE '[0-9]+' | tail -1)
 echo "screen ${W}x${H} @ ${DENSITY}dpi" | tee $OUT/screen.txt
 px() { echo $(( $1 * DENSITY / 160 )); }
-tap() { adb shell input tap $(px $1) $(px $2); sleep ${3:-2}; }
+# Positions measured from the app layout (dp); TOP is the status bar above the app.
+TOP=48
+tap() { adb shell input tap $(px $1) $(px $(( $2 + TOP ))); sleep ${3:-2}; }
 tapx() { adb shell input tap $1 $2; sleep ${3:-2}; }
 shot() { adb exec-out screencap -p > $OUT/$1.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml $OUT/$1.xml >/dev/null 2>&1; }
 # Tap the center of the first on-screen element whose text matches
@@ -43,14 +45,14 @@ sleep 30
 adb shell dumpsys window | grep -E "mCurrentFocus" | tee $OUT/focus.txt
 shot 01-library
 
-tapText "Shrek" 3
+tap 303 302 3
 shot 02-album
 
-tapText "Im a Believer" 5
+tap 206 223 5
 shot 03-playing
 
 sleep 65
-tapText "Open now playing" 3
+tap 180 725 3
 shot 04-now-playing
 adb shell input keyevent KEYCODE_BACK; sleep 2
 
@@ -58,13 +60,13 @@ adb shell cmd statusbar expand-notifications; sleep 3
 shot 05-notification
 adb shell cmd statusbar collapse; sleep 2
 
-tapText "Most played" 3
+tap 288 786 3
 shot 06-stats
 
-tapText "artists" 2
+tap 299 75 2
 shot 07-stats-artists
 
-tapText "Settings" 3
+tap 370 786 3
 shot 08-settings
 
 # Screen off and on: playback should keep going
@@ -76,7 +78,7 @@ adb shell input keyevent KEYCODE_MENU; sleep 2
 adb shell dumpsys media_session | grep -E "state=|description=" | head -10 > $OUT/media-session.txt
 
 adb shell am start -n $PKG/.MainActivity; sleep 4
-tapText "Folders" 3
+tap 123 786 3
 shot 10-folders
 
 adb logcat -d > $OUT/logcat-full.txt
