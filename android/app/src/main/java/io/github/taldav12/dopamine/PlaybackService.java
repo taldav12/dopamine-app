@@ -88,10 +88,11 @@ public class PlaybackService extends MediaSessionService {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build();
         // Many MP3s have no seek table. Without these flags ExoPlayer treats them as unseekable
-        // and ignores the progress slider, in the app and in the notification.
+        // and ignores the progress slider, in the app and in the notification. Files without a
+        // table are then sought by estimating from the bitrate, which can jump anywhere at once.
         DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)
-            .setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING);
+            .setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING);
         player = new ExoPlayer.Builder(this)
             .setMediaSourceFactory(new DefaultMediaSourceFactory(this, extractors))
             .setAudioAttributes(attrs, true)

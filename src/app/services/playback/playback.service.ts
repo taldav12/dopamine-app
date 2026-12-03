@@ -622,6 +622,7 @@ export class PlaybackService {
     }
 
     private tickPlayCounter(): void {
+        this.playCounter.updateDuration(this.audioPlayer.totalSeconds * 1000);
         if (this.currentTrack != undefined && this.playCounter.currentPath === this.currentTrack.path && this.playCounter.tick()) {
             this.recordPlayForCurrentTrack();
         }

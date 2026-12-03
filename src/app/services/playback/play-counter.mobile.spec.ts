@@ -73,6 +73,15 @@ describe('PlayCounter', () => {
         expect(counter.finish(true)).toBe('played');
     });
 
+    it('uses the real length when the tagged length is wrong', () => {
+        // Tag says 31 s, the file really is 185 s: it must not be treated as a short song.
+        counter.start('a', 31_000, 0);
+        counter.updateDuration(185_000);
+        now = 40_000;
+        expect(counter.tick()).toBe(false);
+        expect(counter.finish(false)).toBe('skipped');
+    });
+
     it('starts fresh for each song', () => {
         counter.start('a', 200_000, 0);
         now = 61_000;

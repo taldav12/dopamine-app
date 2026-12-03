@@ -41,6 +41,11 @@ export class PlayCounter {
         this.playingSince = isPlaying ? this.now() : undefined;
     }
 
+    /** The player knows the real length once the song loads; tags are sometimes wrong. */
+    public updateDuration(durationMs: number): void {
+        if (this.active && durationMs > 0) this.durationMs = durationMs;
+    }
+
     public setPlaying(isPlaying: boolean): void {
         if (!this.active) return;
         if (isPlaying && this.playingSince === undefined) {
