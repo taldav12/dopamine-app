@@ -247,8 +247,8 @@ export class LastfmApi {
         return isLoveTrackSuccessful;
     }
 
-    private async getMethodUrl(method: string, isSecure: boolean): Promise<string> {
-        return `${isSecure ? 'https' : 'http'}://ws.audioscrobbler.com/2.0/?method=${method}`;
+    private async getMethodUrl(method: string, _isSecure: boolean): Promise<string> {
+        return `https://ws.audioscrobbler.com/2.0/?method=${method}`;
     }
 
     private async performGetRequestAsync(method: string, parameters: Map<string, string>, isSecure: boolean): Promise<any> {

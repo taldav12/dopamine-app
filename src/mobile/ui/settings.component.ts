@@ -63,7 +63,7 @@ import { DopamineNative } from '../native';
                 <i class="las la-search"></i>
                 <div class="m-set__text">
                     <div>Check library now</div>
-                    <div class="m-set__sub">{{ lookupStatus || (pending === 0 ? 'Nothing missing' : pending + ' albums missing info') }}</div>
+                    <div class="m-set__sub">{{ lookupStatus || lookupSummary }}</div>
                 </div>
             </button>
 
@@ -86,6 +86,7 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
     @Output() public toast: EventEmitter<string> = new EventEmitter();
 
     public pending: number = 0;
+    public missing: number = 0;
     public lookupStatus: string = '';
     private subscriptions: Subscription = new Subscription();
 
@@ -111,9 +112,18 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
     private refreshPending(): void {
         try {
             this.pending = this.lookup.pendingCount();
+            this.missing = this.lookup.findMissing().length;
         } catch {
             this.pending = 0;
+            this.missing = 0;
         }
+    }
+
+    public get lookupSummary(): string {
+        const albums = (n: number): string => (n === 1 ? '1 album' : `${n} albums`);
+        if (this.pending > 0) return `${albums(this.pending)} to look up`;
+        if (this.missing > 0) return `${albums(this.missing)} not found on MusicBrainz, shown with the song's own artist`;
+        return 'Nothing missing';
     }
 
     public setFillArtists(v: boolean): void {

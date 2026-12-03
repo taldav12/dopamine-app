@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- One lyrics service only offers plain HTTP. Everything else uses HTTPS. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">api.chartlyrics.com</domain>
+    </domain-config>
+</network-security-config>

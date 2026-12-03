@@ -24,7 +24,7 @@ export class FanartApi {
     }
 
     public async getAllArtistThumbnailsAsync(musicBrainzId: string): Promise<string[]> {
-        const url: string = `http://webservice.fanart.tv/v3/music/${musicBrainzId}?api_key=${SensitiveInformation.fanartApiKey}`;
+        const url: string = `https://webservice.fanart.tv/v3/music/${musicBrainzId}?api_key=${SensitiveInformation.fanartApiKey}`;
         const response: FanartResponse = await this.httpClient.get<any>(url).toPromise();
         return response.artistthumb?.map((value): string => value.url) ?? [];
     }
