@@ -207,7 +207,7 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
     @PluginMethod
     public void playerLoad(PluginCall call) {
         JSObject track = call.getObject("track");
-        long position = call.getLong("positionMs", 0L);
+        long position = msOf(call, "positionMs");
         boolean paused = Boolean.TRUE.equals(call.getBoolean("paused", false));
         if (track == null) {
             call.reject("No track");
@@ -251,9 +251,15 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
         });
     }
 
+    /** Milliseconds sent from the app; they may arrive as a decimal number. */
+    private static long msOf(PluginCall call, String key) {
+        double v = call.getData().optDouble(key, 0);
+        return Double.isNaN(v) ? 0L : Math.max(0L, Math.round(v));
+    }
+
     @PluginMethod
     public void playerSeek(PluginCall call) {
-        long position = call.getLong("positionMs", 0L);
+        long position = msOf(call, "positionMs");
         withController(call, c -> c.seekTo(position));
     }
 

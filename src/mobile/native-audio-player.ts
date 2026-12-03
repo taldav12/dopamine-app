@@ -148,7 +148,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
         this.durationMs = track.durationInMilliseconds;
         this._isPaused = true;
         this.setPosition(skipSeconds * 1000, false);
-        await DopamineNative.playerLoad({ track: this.info(track), positionMs: skipSeconds * 1000, paused: true });
+        await DopamineNative.playerLoad({ track: this.info(track), positionMs: Math.round(skipSeconds * 1000), paused: true });
         this.startPolling();
     }
 
@@ -185,7 +185,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
 
     public async skipToSecondsAsync(seconds: number): Promise<void> {
         this.setPosition(seconds * 1000, this._isPlaying);
-        await DopamineNative.playerSeek({ positionMs: seconds * 1000 });
+        await DopamineNative.playerSeek({ positionMs: Math.round(seconds * 1000) });
     }
 
     public preloadNext(track: TrackModel): void {
