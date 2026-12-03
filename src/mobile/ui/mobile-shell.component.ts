@@ -115,12 +115,23 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.subscriptions.add(this.playlistService.playlistTracksChanged$.subscribe(() => void this.refreshPlaylistViewAsync()));
         this.subscriptions.add(this.playback.progressChanged$.subscribe((p) => (this.progress = p)));
 
+        // Back online: fetch covers and album info that couldn't be downloaded while offline.
+        window.addEventListener('online', this.onOnline);
+
         this.removeBack = this.bridge.pushBackHandler(() => this.back());
         await this.bridge.startAsync();
         void this.lookup.runIfEnabledAsync();
     }
 
+    private onOnline = (): void => {
+        this.zone.run(() => {
+            void this.lookup.runIfEnabledAsync();
+            void this.indexingService.indexAlbumArtworkOnlyAsync(true);
+        });
+    };
+
     public ngOnDestroy(): void {
+        window.removeEventListener('online', this.onOnline);
         this.subscriptions.unsubscribe();
         this.removeBack?.();
     }

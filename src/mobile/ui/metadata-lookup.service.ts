@@ -118,7 +118,14 @@ export class MetadataLookupService {
             let done = 0;
             for (const m of todo) {
                 this.progressSubject.next(`Looking up ${++done} of ${todo.length}…`);
-                const result = await this.lookupAsync(m);
+                let result: { albumArtist: string; year: number; genre: string } | undefined;
+                try {
+                    result = await this.lookupAsync(m);
+                } catch {
+                    // No connection or MusicBrainz unavailable: stop, and try these albums again later
+                    // instead of marking them as not found.
+                    break;
+                }
                 this.db()
                     .prepare(
                         `INSERT OR REPLACE INTO MetadataLookup (AlbumTitle, TrackArtist, AlbumArtist, Year, Genre, Status, CheckedAt)
@@ -186,15 +193,10 @@ export class MetadataLookupService {
         const q = (s: string): string => `"${s.replace(/["\\]/g, ' ')}"`;
         const parts = [`release:${q(m.album)}`, `artist:${q(m.artist)}`];
         if (m.title) parts.push(`recording:${q(m.title)}`);
-        try {
-            const url = `https://musicbrainz.org/ws/2/recording/?fmt=json&limit=10&query=${encodeURIComponent(parts.join(' AND '))}`;
-            const data = (await this.getJsonAsync(url)) as { recordings?: MbRecording[] };
-            const pick = chooseRelease(data.recordings ?? [], m.album);
-            if (pick) return pick;
-        } catch {
-            return undefined;
-        }
-        return undefined;
+        // Network errors are thrown on to the caller; "not found" returns undefined.
+        const url = `https://musicbrainz.org/ws/2/recording/?fmt=json&limit=10&query=${encodeURIComponent(parts.join(' AND '))}`;
+        const data = (await this.getJsonAsync(url)) as { recordings?: MbRecording[] };
+        return chooseRelease(data.recordings ?? [], m.album);
     }
 
     public normalize(s: string): string {
