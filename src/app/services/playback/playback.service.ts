@@ -1,3 +1,5 @@
+import { PlayCounter } from './play-counter';
+import { PlayHistoryService } from '../play-history/play-history.service';
 import { Injectable } from '@angular/core';
 import { Observable, Subject, Subscription } from 'rxjs';
 import { Logger } from '../../common/logger';
@@ -67,6 +69,7 @@ export class PlaybackService {
         private mathExtensions: MathExtensions,
         private settings: SettingsBase,
         private logger: Logger,
+        private playHistory: PlayHistoryService,
     ) {
         this._audioPlayer = this.audioPlayerFactory.create();
         this.initializeSubscriptions();
@@ -136,6 +139,7 @@ export class PlaybackService {
     }
 
     public currentTrack: TrackModel | undefined;
+    private playCounter: PlayCounter = new PlayCounter();
 
     public progressChanged$: Observable<PlaybackProgress> = this.progressChanged.asObservable();
     public playbackStarted$: Observable<PlaybackStarted> = this.playbackStarted.asObservable();
@@ -309,6 +313,7 @@ export class PlaybackService {
     }
 
     private postPause() {
+        this.playCounter.setPlaying(false);
         this._canPause = false;
         this._canResume = true;
         this.pauseUpdatingProgress();
@@ -333,6 +338,7 @@ export class PlaybackService {
         }
 
         await this.audioPlayer.resumeAsync();
+        this.playCounter.setPlaying(true);
 
         this._canPause = true;
         this._canResume = false;
@@ -384,6 +390,7 @@ export class PlaybackService {
     }
 
     private async skipToSecondsAsync(seconds: number): Promise<void> {
+        this.playCounter.markSeeked();
         await this.audioPlayer.skipToSecondsAsync(seconds);
         this._progress = this.getCurrentProgress();
         this.updateMediaSessionPlaybackState();
@@ -445,6 +452,13 @@ export class PlaybackService {
 
         void this.mediaSessionService.setMetadataAsync(trackToPlay);
 
+        this.playCounter.start(
+            trackToPlay.path,
+            trackToPlay.durationInMilliseconds,
+            this.audioPlayer.progressSeconds * 1000,
+            !this.audioPlayer.isPaused,
+        );
+
         this.startUpdatingProgress();
         this.playbackStarted.next(new PlaybackStarted(trackToPlay, isPlayingPreviousTrack));
 
@@ -478,6 +492,7 @@ export class PlaybackService {
     }
 
     private stop(): void {
+        this.playCounter.setPlaying(false);
         this.audioPlayer.stop();
         this._isPlaying = false;
         this._canPause = false;
@@ -518,7 +533,7 @@ export class PlaybackService {
             this.logger.info(`Track finished: '${this.currentTrack.path}'`, 'PlaybackService', 'playbackFinishedHandler');
         }
 
-        this.increasePlayCountAndDateLastPlayedForCurrentTrack();
+        this.settleCurrentTrack(true);
 
         if (this.loopMode === LoopMode.One) {
             if (this.currentTrack != undefined) {
@@ -553,7 +568,7 @@ export class PlaybackService {
     }
 
     private async playingPreloadedTrackHandler(preloadedTrack: TrackModel): Promise<void> {
-        this.increasePlayCountAndDateLastPlayedForCurrentTrack();
+        this.settleCurrentTrack(true);
 
         if (this.loopMode === LoopMode.One && this.currentTrack != undefined) {
             await this.playAsync(this.currentTrack, false);
@@ -564,16 +579,44 @@ export class PlaybackService {
     }
 
     private increaseCountersForCurrentTrackBasedOnProgress(): void {
-        if (this.progress == undefined) {
-            this.logger.warn('Progress was undefined', 'PlaybackService', 'increaseCountersForCurrentTrackBasedOnProgress');
+        this.settleCurrentTrack(false);
+    }
 
+    /**
+     * Called when the current song stops: it finished (completed=true) or the user moved on.
+     * Counts it as played or skipped, following PlayCounter's rules.
+     */
+    private settleCurrentTrack(completed: boolean): void {
+        if (this.currentTrack == undefined || this.playCounter.currentPath !== this.currentTrack.path) {
             return;
         }
 
-        if (this.progress.progressPercent <= 80) {
+        const outcome = this.playCounter.finish(completed);
+
+        if (outcome === 'played') {
+            this.recordPlayForCurrentTrack();
+        } else if (outcome === 'skipped' && !completed) {
             this.increaseSkipCountForCurrentTrack();
-        } else {
-            this.increasePlayCountAndDateLastPlayedForCurrentTrack();
+        }
+    }
+
+    private recordPlayForCurrentTrack(): void {
+        if (this.currentTrack == undefined) {
+            return;
+        }
+
+        this.increasePlayCountAndDateLastPlayedForCurrentTrack();
+
+        try {
+            this.playHistory.recordPlay(this.currentTrack);
+        } catch (e: unknown) {
+            this.logger.error(e, 'Could not save play', 'PlaybackService', 'recordPlayForCurrentTrack');
+        }
+    }
+
+    private tickPlayCounter(): void {
+        if (this.currentTrack != undefined && this.playCounter.currentPath === this.currentTrack.path && this.playCounter.tick()) {
+            this.recordPlayForCurrentTrack();
         }
     }
 
@@ -885,6 +928,7 @@ export class PlaybackService {
 
         if (this._progressInterval === 0) {
             this._progressInterval = window.setInterval(() => {
+                this.tickPlayCounter();
                 this.reportProgress();
             }, 500);
         }

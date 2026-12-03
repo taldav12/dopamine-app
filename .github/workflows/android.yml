@@ -16,14 +16,14 @@ jobs:
     build:
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v5
 
-            - uses: actions/setup-node@v4
+            - uses: actions/setup-node@v5
               with:
                   node-version: 24
                   cache: npm
 
-            - uses: actions/setup-java@v4
+            - uses: actions/setup-java@v5
               with:
                   distribution: temurin
                   java-version: 21
@@ -35,7 +35,7 @@ jobs:
                   ELECTRON_SKIP_BINARY_DOWNLOAD: 1
 
             - name: Unit tests (Android features)
-              run: npx jest -w 2 --passWithNoTests src/mobile 2>&1 | tee test.log
+              run: npx jest -c jest.mobile.config.js --passWithNoTests 2>&1 | tee test.log
 
             - name: Build web app
               run: npx ng build -c mobile 2>&1 | tee web.log
@@ -69,7 +69,7 @@ jobs:
                   # Make the error lines visible as annotations on the run.
                   for f in test.log web.log gradle.log; do
                     [ -f "$f" ] || continue
-                    msg=$(grep -E "error:|Error:|ERROR|e: |FAILED|What went wrong|Could not|Cannot|cannot find symbol|symbol:|location:|✕|●" "$f" | head -60 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+                    msg=$(grep -E "error:|Error:|ERROR|e: |FAILED|What went wrong|Could not|Cannot|cannot find symbol|symbol:|location:|✕|●" "$f" | grep -v "For more info" | head -60 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
                     [ -n "$msg" ] && echo "::error title=$f::$msg"
                   done
                   exit 0
@@ -77,7 +77,7 @@ jobs:
             - name: Name the APK
               run: cp android/app/build/outputs/apk/release/app-release.apk Dopamine.apk
 
-            - uses: actions/upload-artifact@v4
+            - uses: actions/upload-artifact@v5
               with:
                   name: Dopamine-apk
                   path: Dopamine.apk

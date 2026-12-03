@@ -58,7 +58,7 @@ public class PlaybackService extends MediaSessionService {
     };
     private MediaSession session;
 
-    static void setListener(@Nullable Listener l) {
+    static void setAppListener(@Nullable Listener l) {
         listener = l;
     }
 
