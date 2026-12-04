@@ -85,7 +85,7 @@ tap 123 786 3
 shot 10-folders
 tap 41 786 2
 tap 41 786 2
-tap 145 50 2
+tap 167 72 2
 shot 11-songs
 
 adb logcat -d > $OUT/logcat-full.txt
