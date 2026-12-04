@@ -47,17 +47,18 @@
                     @case ('root') {
                         <nav class="m-tabs">
                             @for (t of libraryTabs; track t) {
-                                <button class="m-tabs__tab" [class.is-on]="libraryTab === t" (click)="libraryTab = t">{{ t }}</button>
+                                <button class="m-tabs__tab" [class.is-on]="libraryTab === t" (click)="selectLibraryTab(t)">{{ t }}</button>
                             }
                         </nav>
-                        <div class="m-pane">
-                            @switch (libraryTab) {
-                                @case ('albums') {
-                                    <div class="m-scroll">
-                                        <div class="m-grid">
-                                            @for (a of filteredAlbums; track a.albumKey) {
+                        <!-- All four lists stay built once opened, so switching between them is instant. -->
+                        <div class="m-pane m-pane--stack">
+                            <div class="m-layer" [class.is-on]="libraryTab === 'albums'">
+                                @if (visitedTabs.has('albums')) {
+                                    <cdk-virtual-scroll-viewport class="m-scroll" [itemSize]="albumRowHeight" [minBufferPx]="albumRowHeight * 2" [maxBufferPx]="albumRowHeight * 4">
+                                        <div *cdkVirtualFor="let row of albumRows; trackBy: trackRow" class="m-grid m-grid--row" [style.height.px]="albumRowHeight">
+                                            @for (a of row; track a.albumKey) {
                                                 <button class="m-card" (click)="openAlbum(a)">
-                                                    <app-mobile-album-art [path]="a.artworkPath" [label]="a.albumTitle"></app-mobile-album-art>
+                                                    <app-mobile-album-art [path]="library.coverForAlbum(a)" [label]="a.albumTitle"></app-mobile-album-art>
                                                     <div class="m-card__title">{{ a.albumTitle }}</div>
                                                     <div class="m-card__sub">{{ a.albumArtist }}</div>
                                                 </button>
@@ -66,31 +67,31 @@
                                         @if (filteredAlbums.length === 0) {
                                             <div class="m-empty">{{ search ? 'No albums match' : 'No albums yet. Your music will show up once the scan finishes.' }}</div>
                                         }
-                                        <div class="m-list-spacer"></div>
-                                    </div>
+                                    </cdk-virtual-scroll-viewport>
                                 }
-                                @case ('artists') {
-                                    <div class="m-scroll">
-                                        @for (a of filteredArtists; track a.name) {
-                                            <button class="m-row" (click)="openArtist(a)">
-                                                @if (library.coverForArtist(a); as cover) {
-                                    <img class="m-avatar m-avatar--img" [src]="cover" alt="" loading="lazy" />
-                                } @else {
-                                    <div class="m-avatar">{{ a.name.charAt(0).toLocaleLowerCase() }}</div>
-                                }
-                                                <div class="m-row__text">
-                                                    <div class="m-row__title">{{ a.name }}</div>
-                                                    <div class="m-row__sub">{{ a.albumCount }} {{ a.albumCount === 1 ? 'album' : 'albums' }} · {{ trackCountLabel(a.trackCount) }}</div>
-                                                </div>
-                                            </button>
-                                        }
+                            </div>
+                            <div class="m-layer" [class.is-on]="libraryTab === 'artists'">
+                                @if (visitedTabs.has('artists')) {
+                                    <cdk-virtual-scroll-viewport class="m-scroll" [itemSize]="60" [minBufferPx]="600" [maxBufferPx]="1200">
+                                        <button *cdkVirtualFor="let a of filteredArtists; trackBy: trackArtistName" class="m-row m-row--fixed" (click)="openArtist(a)">
+                                            @if (a.cover) {
+                                                <img class="m-avatar m-avatar--img" [src]="a.cover" alt="" loading="lazy" />
+                                            } @else {
+                                                <div class="m-avatar">{{ a.name.charAt(0).toLocaleLowerCase() }}</div>
+                                            }
+                                            <div class="m-row__text">
+                                                <div class="m-row__title">{{ a.name }}</div>
+                                                <div class="m-row__sub">{{ a.albumCount }} {{ a.albumCount === 1 ? 'album' : 'albums' }} · {{ trackCountLabel(a.trackCount) }}</div>
+                                            </div>
+                                        </button>
                                         @if (filteredArtists.length === 0) {
                                             <div class="m-empty">No artists</div>
                                         }
-                                        <div class="m-list-spacer"></div>
-                                    </div>
+                                    </cdk-virtual-scroll-viewport>
                                 }
-                                @case ('songs') {
+                            </div>
+                            <div class="m-layer m-layer--column" [class.is-on]="libraryTab === 'songs'">
+                                @if (visitedTabs.has('songs')) {
                                     <div class="m-actions">
                                         <span class="m-actions__count">{{ trackCountLabel(filteredTracks.length) }}</span>
                                         <button class="m-pill" (click)="shuffleAsync(filteredTracks)"><i class="las la-random"></i> shuffle</button>
@@ -103,21 +104,20 @@
                                         (menu)="openMenu($event, filteredTracks)"
                                     ></app-mobile-track-list>
                                 }
-                                @case ('genres') {
-                                    <div class="m-scroll">
-                                        @for (g of filteredGenres; track g.name) {
-                                            <button class="m-row" (click)="openGenre(g)">
-                                                <div class="m-avatar m-avatar--square"><i class="las la-guitar"></i></div>
-                                                <div class="m-row__text"><div class="m-row__title">{{ g.displayName }}</div></div>
-                                            </button>
-                                        }
+                            </div>
+                            <div class="m-layer" [class.is-on]="libraryTab === 'genres'">
+                                @if (visitedTabs.has('genres')) {
+                                    <cdk-virtual-scroll-viewport class="m-scroll" [itemSize]="60" [minBufferPx]="600" [maxBufferPx]="1200">
+                                        <button *cdkVirtualFor="let g of filteredGenres; trackBy: trackGenre" class="m-row m-row--fixed" (click)="openGenre(g)">
+                                            <div class="m-avatar m-avatar--square"><i class="las la-guitar"></i></div>
+                                            <div class="m-row__text"><div class="m-row__title">{{ g.displayName }}</div></div>
+                                        </button>
                                         @if (filteredGenres.length === 0) {
                                             <div class="m-empty">No genres</div>
                                         }
-                                        <div class="m-list-spacer"></div>
-                                    </div>
+                                    </cdk-virtual-scroll-viewport>
                                 }
-                            }
+                            </div>
                         </div>
                     }
                     @case ('album') {

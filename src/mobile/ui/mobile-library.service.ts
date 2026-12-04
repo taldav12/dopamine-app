@@ -9,6 +9,7 @@ import { displayAlbumArtist } from '../../app/services/play-history/play-stats';
 
 export interface MobileArtist {
     name: string;
+    cover: string;
     trackCount: number;
     albumCount: number;
     tracks: TrackModel[];
@@ -69,21 +70,27 @@ export class MobileLibraryService {
 
     public reload(): void {
         this._tracks = [...this.trackService.getVisibleTracks().tracks].sort(
-            (a, b) => sortKey(a.title).localeCompare(sortKey(b.title)) || a.path.localeCompare(b.path),
+            (a, b) => sortKey(a.title).localeCompare(sortKey(b.title), undefined, { numeric: true }) || a.path.localeCompare(b.path),
         );
         this._albums = [...this.albumService.getAllAlbums()].sort(
             (a, b) => sortKey(a.albumTitle).localeCompare(sortKey(b.albumTitle)) || a.albumArtist.localeCompare(b.albumArtist),
         );
         this._genres = [...this.genreService.getGenres()].sort((a, b) => sortKey(a.displayName).localeCompare(sortKey(b.displayName)));
-        this._artists = this.buildArtists(this._tracks);
-        this._rootFolder = this.buildFolders(this._tracks);
+        // Cover image URLs are worked out once per reload, not every time the screen redraws.
         this._artworkByAlbum = new Map(this._albums.filter((a) => a.artworkId).map((a) => [a.albumKey, a.artworkPath]));
+        this._artists = this.buildArtists(this._tracks);
+        for (const a of this._artists) a.cover = this.coverForArtist(a);
+        this._rootFolder = this.buildFolders(this._tracks);
         this.version++;
     }
 
     /** Stored cover for the song's album, or '' if there isn't one (yet). */
     public coverFor(track: TrackModel): string {
         return this._artworkByAlbum.get(track.albumKey) ?? '';
+    }
+
+    public coverForAlbum(album: AlbumModel): string {
+        return this._artworkByAlbum.get(album.albumKey) ?? '';
     }
 
     /** A cover to show for an artist: one of their albums'. */
@@ -113,7 +120,7 @@ export class MobileLibraryService {
             const key = name.toLocaleLowerCase();
             let a = map.get(key);
             if (!a) {
-                a = { name, trackCount: 0, albumCount: 0, tracks: [] };
+                a = { name, cover: '', trackCount: 0, albumCount: 0, tracks: [] };
                 map.set(key, a);
             }
             a.tracks.push(t);
@@ -126,7 +133,7 @@ export class MobileLibraryService {
         return [...map.values()].sort((a, b) => {
             const au = a.name === 'Unknown' ? 1 : 0;
             const bu = b.name === 'Unknown' ? 1 : 0;
-            return au - bu || sortKey(a.name).localeCompare(sortKey(b.name));
+            return au - bu || sortKey(a.name).localeCompare(sortKey(b.name), undefined, { numeric: true });
         });
     }
 

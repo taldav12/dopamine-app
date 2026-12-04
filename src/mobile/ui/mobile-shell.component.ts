@@ -22,6 +22,7 @@ import { MobileAddToPlaylistComponent } from './add-to-playlist.component';
 import { MobileNowPlayingComponent } from './now-playing.component';
 import { MobileAlbumArtComponent } from './album-art.component';
 import { MetadataLookupService } from './metadata-lookup.service';
+import { ScrollingModule } from '@angular/cdk/scrolling';
 
 type Tab = 'library' | 'folders' | 'playlists' | 'stats' | 'settings';
 type LibraryTab = 'artists' | 'albums' | 'songs' | 'genres';
@@ -44,6 +45,7 @@ type View =
         MobileAddToPlaylistComponent,
         MobileNowPlayingComponent,
         MobileAlbumArtComponent,
+        ScrollingModule,
     ],
     templateUrl: './mobile-shell.component.html',
     styleUrls: ['./mobile-shell.component.scss'],
@@ -51,6 +53,9 @@ type View =
 export class MobileShellComponent implements OnInit, OnDestroy {
     public tab: Tab = 'library';
     public libraryTab: LibraryTab = 'albums';
+    public visitedTabs: Set<LibraryTab> = new Set(['albums']);
+    // Height of one row of album covers: two per row, square covers plus title and artist.
+    public albumRowHeight: number = Math.round((Math.min(window.innerWidth, 600) - 44) / 2 + 58);
     public readonly libraryTabs: LibraryTab[] = ['artists', 'albums', 'songs', 'genres'];
     public stacks: Record<Tab, View[]> = {
         library: [{ kind: 'root' }],
@@ -423,4 +428,21 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     }
 
     public trackByKey = (_: number, a: AlbumModel): string => a.albumKey;
+    public trackRow = (_: number, row: AlbumModel[]): string => row.map((a) => a.albumKey).join('|');
+    public trackArtistName = (_: number, a: MobileArtist): string => a.name;
+    public trackGenre = (_: number, g: GenreModel): string => g.name;
+
+    public selectLibraryTab(t: LibraryTab): void {
+        this.libraryTab = t;
+        this.visitedTabs.add(t);
+    }
+
+    public get albumRows(): AlbumModel[][] {
+        return this.cached('albumRows', () => {
+            const albums = this.filteredAlbums;
+            const rows: AlbumModel[][] = [];
+            for (let i = 0; i < albums.length; i += 2) rows.push(albums.slice(i, i + 2));
+            return rows;
+        });
+    }
 }

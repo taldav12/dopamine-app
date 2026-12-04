@@ -169,6 +169,34 @@
         display: flex;
         flex-direction: column;
     }
+    .m-pane--stack {
+        position: relative;
+    }
+    // Library lists sit on top of each other; only the open one is visible. Hidden ones keep
+    // their size, so the scrolling lists don't need to re-measure when shown again.
+    .m-layer {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        visibility: hidden;
+        pointer-events: none;
+        &.is-on {
+            visibility: visible;
+            pointer-events: auto;
+        }
+    }
+    .m-grid--row {
+        grid-template-columns: 1fr 1fr;
+        padding-top: 0;
+        padding-bottom: 0;
+        box-sizing: border-box;
+        align-content: start;
+    }
+    .m-row--fixed {
+        height: 60px;
+        min-height: 0;
+    }
     .m-scroll {
         flex: 1;
         min-height: 0;

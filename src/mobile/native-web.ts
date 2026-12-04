@@ -33,7 +33,14 @@ export class DopamineNativeWeb extends WebPlugin {
     }
 
     public async scanAudio(): Promise<{ tracks: MediaTrack[] }> {
-        const tracks = DEMO.map((d, i) => {
+        // ?demo=N adds N generated songs, to try the app with a big library.
+        const extra = Number(new URLSearchParams(location.search).get('demo') ?? 0);
+        const demo = [...DEMO];
+        for (let i = 0; i < extra; i++) {
+            const artist = `Artist ${Math.floor(i / 40)}`;
+            demo.push([`Song ${i}`, `Album ${Math.floor(i / 10)}`, artist, artist, 'Rock', 2000 + (i % 20), 180 + (i % 90)]);
+        }
+        const tracks = demo.map((d, i) => {
             const [title, album, artist, albumArtist, genre, year, seconds] = d;
             const folder = albumArtist || artist;
             return {
