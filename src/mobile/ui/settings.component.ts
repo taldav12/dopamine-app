@@ -35,6 +35,30 @@ import { MobileBridgeService } from './mobile-bridge.service';
                 <i class="las la-angle-right m-set__chevron"></i>
             </button>
 
+            <h2>widgets</h2>
+            <div class="m-set m-set--slider">
+                <div class="m-set__text">
+                    <div>Widget background</div>
+                    <div class="m-set__sub">How see-through the home screen widgets are</div>
+                    <div class="m-opacity">
+                        <input
+                            type="range"
+                            min="0"
+                            max="100"
+                            step="5"
+                            [value]="opacity"
+                            (input)="opacity = +$any($event.target).value"
+                            (change)="saveOpacity(+$any($event.target).value)"
+                            aria-label="Widget background opacity"
+                        />
+                        <span class="m-opacity__value">{{ opacity }}%</span>
+                    </div>
+                    <div class="m-opacity__preview" [style.background]="'rgba(22,22,22,' + opacity / 100 + ')'">
+                        <i class="las la-music"></i><span>Song name <span class="m-opacity__dim">- Artist</span></span>
+                    </div>
+                </div>
+            </div>
+
             <h2>online</h2>
             <label class="m-set">
                 <div class="m-set__text">
@@ -102,6 +126,7 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
 
     public pending: number = 0;
     public pickingFolders: boolean = false;
+    public opacity: number = 95;
     public folderSnapshot: string[] = [];
     private removeBack?: () => void;
     public missing: number = 0;
@@ -118,6 +143,7 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
     ) {}
 
     public ngOnInit(): void {
+        this.opacity = this.mobile.widgetOpacity;
         this.refreshPending();
         this.subscriptions.add(this.lookup.progress$.subscribe((p) => (this.lookupStatus = p)));
         this.subscriptions.add(this.lookup.applied$.subscribe(() => this.refreshPending()));
@@ -144,6 +170,12 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
         if (folders.length === 0) return 'All music on this phone';
         const names = folders.map((f) => f.replace(/^\/storage\/emulated\/0\//, '').replace(/^\/storage\//, 'SD card: '));
         return names.join(', ');
+    }
+
+    public saveOpacity(value: number): void {
+        this.mobile.widgetOpacity = value;
+        this.opacity = this.mobile.widgetOpacity;
+        void this.bridge.updateWidgetsAsync();
     }
 
     public openFolders(): void {

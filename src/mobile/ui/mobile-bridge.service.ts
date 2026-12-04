@@ -5,6 +5,7 @@ import { PlaybackService } from '../../app/services/playback/playback.service';
 import { MetadataService } from '../../app/services/metadata/metadata.service';
 import { TrackModel } from '../../app/services/track/track-model';
 import { DopamineNative, MediaButton } from '../native';
+import { MobileSettingsStore } from './mobile-settings.store';
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
 const vfs = require('../shims/vfs');
 
@@ -24,6 +25,7 @@ export class MobileBridgeService {
         private playback: PlaybackService,
         private metadata: MetadataService,
         private zone: NgZone,
+        private mobileSettings: MobileSettingsStore,
     ) {}
 
     public async startAsync(): Promise<void> {
@@ -118,6 +120,7 @@ export class MobileBridgeService {
                 isShuffle: this.playback.isShuffled,
                 positionMs: Math.round(this.playback.audioPlayer.progressSeconds * 1000),
                 durationMs: track?.durationInMilliseconds ?? 0,
+                backgroundOpacity: this.mobileSettings.widgetOpacity,
             });
         } catch {
             // Widgets are best effort

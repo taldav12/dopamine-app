@@ -35,6 +35,7 @@ final class WidgetState {
     long durationMs;
     long positionAt;
     boolean hasArt;
+    int backgroundOpacity = 95;
 
     private WidgetState() {
     }
@@ -56,6 +57,7 @@ final class WidgetState {
         s.durationMs = p.getLong("durationMs", 0);
         s.positionAt = p.getLong("positionAt", 0);
         s.hasArt = p.getBoolean("hasArt", false);
+        s.backgroundOpacity = p.getInt("backgroundOpacity", 95);
         return s;
     }
 
@@ -72,6 +74,7 @@ final class WidgetState {
         SharedPreferences p = prefs(c);
         String path = data.getString("path", "");
         SharedPreferences.Editor e = p.edit()
+            .putInt("backgroundOpacity", data.optInt("backgroundOpacity", p.getInt("backgroundOpacity", 95)))
             .putBoolean("isLoved", data.optBoolean("isLoved", false))
             .putBoolean("isShuffle", data.optBoolean("isShuffle", false));
         if (path == null || path.isEmpty()) {

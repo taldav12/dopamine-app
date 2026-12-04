@@ -11,6 +11,8 @@ interface MobileSettingsData {
     onlineWifiOnly: boolean;
     // Folders to take music from. Empty means all music on the phone.
     musicFolders: string[];
+    // Home screen widget background, 0 (see-through) to 100 (solid).
+    widgetOpacity: number;
 }
 
 const DEFAULTS: MobileSettingsData = {
@@ -18,6 +20,7 @@ const DEFAULTS: MobileSettingsData = {
     fillMissingYearAndGenre: false,
     onlineWifiOnly: true,
     musicFolders: [],
+    widgetOpacity: 95,
 };
 
 /** Settings that only exist in the Android version. */
@@ -61,6 +64,15 @@ export class MobileSettingsStore {
 
     public set musicFolders(v: string[]) {
         this.data.musicFolders = [...v];
+        this.save();
+    }
+
+    public get widgetOpacity(): number {
+        return this.data.widgetOpacity ?? 95;
+    }
+
+    public set widgetOpacity(v: number) {
+        this.data.widgetOpacity = Math.max(0, Math.min(100, Math.round(v)));
         this.save();
     }
 

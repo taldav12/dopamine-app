@@ -40,6 +40,7 @@ export interface WidgetState {
     isShuffle: boolean;
     positionMs: number;
     durationMs: number;
+    backgroundOpacity: number;
 }
 
 export type MediaButton = 'next' | 'previous' | 'toggleLove' | 'toggleShuffle' | 'playPause';
