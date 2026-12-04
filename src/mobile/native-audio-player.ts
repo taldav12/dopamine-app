@@ -87,9 +87,23 @@ export class NativeAudioPlayer implements IAudioPlayer {
         );
         this.handles.push(
             await DopamineNative.addListener('playerState', (e) => {
-                this.setPosition(e.positionMs, e.isPlaying);
+                if (this.acceptReported(e.positionMs)) this.setPosition(e.positionMs, e.isPlaying);
             }),
         );
+    }
+
+    // Right after a seek the native player can still report the old position for a moment.
+    // Those stale reports are ignored so the slider doesn't jump back.
+    private seekTargetMs: number = -1;
+    private seekGuardUntil: number = 0;
+
+    private acceptReported(ms: number): boolean {
+        if (performance.now() > this.seekGuardUntil) return true;
+        if (Math.abs(ms - this.seekTargetMs) < 2000) {
+            this.seekGuardUntil = 0;
+            return true;
+        }
+        return false;
     }
 
     private setPosition(ms: number, playing: boolean): void {
@@ -115,7 +129,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
             void DopamineNative.playerGetState().then((s) => {
                 if (s.path === this.current?.path) {
                     if (s.durationMs > 0) this.durationMs = s.durationMs;
-                    this.setPosition(s.positionMs, s.isPlaying);
+                    if (this.acceptReported(s.positionMs)) this.setPosition(s.positionMs, s.isPlaying);
                 }
             });
         }, 1000);
@@ -184,6 +198,8 @@ export class NativeAudioPlayer implements IAudioPlayer {
     }
 
     public async skipToSecondsAsync(seconds: number): Promise<void> {
+        this.seekTargetMs = seconds * 1000;
+        this.seekGuardUntil = performance.now() + 2500;
         this.setPosition(seconds * 1000, this._isPlaying);
         await DopamineNative.playerSeek({ positionMs: Math.round(seconds * 1000) });
     }

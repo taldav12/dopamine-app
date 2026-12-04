@@ -73,13 +73,13 @@ import { MobileLibraryService } from './mobile-library.service';
                         type="range"
                         min="0"
                         max="1000"
-                        [value]="seeking ?? sliderValue"
+                        [value]="seeking ?? pendingSeek ?? sliderValue"
                         (input)="seeking = +$any($event.target).value"
                         (change)="seekAsync(+$any($event.target).value)"
                         aria-label="Position"
                     />
                     <div class="m-np__times">
-                        <span>{{ time(seeking !== undefined ? (seeking / 1000) * progress.totalSeconds : progress.progressSeconds) }}</span>
+                        <span>{{ elapsedLabel }}</span>
                         <span>{{ time(progress.totalSeconds) }}</span>
                     </div>
                 </div>
@@ -111,6 +111,10 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     public panel: 'cover' | 'lyrics' | 'queue' = 'cover';
     public progress: PlaybackProgress = new PlaybackProgress(0, 0);
     public seeking?: number;
+    // Where the slider was let go, held until playback reports the new position.
+    public pendingSeek?: number;
+    private pendingTarget: number = 0;
+    private pendingUntil: number = 0;
     public lyrics: string = '';
     public lyricsLoading: boolean = false;
     public readonly loopNone = LoopMode.None;
@@ -130,13 +134,25 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         return this.playback.currentTrack;
     }
 
+    public get elapsedLabel(): string {
+        const held = this.seeking ?? this.pendingSeek;
+        return this.time(held !== undefined ? (held / 1000) * this.progress.totalSeconds : this.progress.progressSeconds);
+    }
+
     public get sliderValue(): number {
         return this.progress.totalSeconds > 0 ? Math.round((1000 * this.progress.progressSeconds) / this.progress.totalSeconds) : 0;
     }
 
     public ngOnInit(): void {
         this.progress = this.playback.progress ?? this.progress;
-        this.subscriptions.add(this.playback.progressChanged$.subscribe((p) => (this.progress = p)));
+        this.subscriptions.add(
+            this.playback.progressChanged$.subscribe((p) => {
+                this.progress = p;
+                if (this.pendingSeek !== undefined && (Math.abs(p.progressSeconds - this.pendingTarget) < 2 || Date.now() > this.pendingUntil)) {
+                    this.pendingSeek = undefined;
+                }
+            }),
+        );
         this.subscriptions.add(
             this.playback.playbackStarted$.subscribe(() => {
                 if (this.panel === 'lyrics') void this.loadLyricsAsync();
@@ -178,8 +194,13 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     }
 
     public async seekAsync(value: number): Promise<void> {
+        this.pendingSeek = value;
+        this.pendingTarget = (value / 1000) * this.progress.totalSeconds;
+        this.pendingUntil = Date.now() + 2500;
         this.seeking = undefined;
         await this.playback.skipByFractionOfTotalSecondsAsync(value / 1000);
+        // Show the new position straight away rather than at the next progress update.
+        this.progress = this.playback.getCurrentProgress();
     }
 
     public time(seconds: number): string {
