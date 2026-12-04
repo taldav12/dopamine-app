@@ -13,6 +13,10 @@ import java.util.Locale;
 final class WidgetUpdater {
     private static final int ACCENT = 0xFF3B9BEA;
     private static final int ICON = 0xFFBBBBBB;
+    private static final int[] SEEK_ZONES = {
+        R.id.w_seek0, R.id.w_seek1, R.id.w_seek2, R.id.w_seek3, R.id.w_seek4,
+        R.id.w_seek5, R.id.w_seek6, R.id.w_seek7, R.id.w_seek8, R.id.w_seek9,
+    };
 
     private WidgetUpdater() {
     }
@@ -76,6 +80,9 @@ final class WidgetUpdater {
         v.setOnClickPendingIntent(R.id.w_shuffle, WidgetActions.button(c, WidgetActions.SHUFFLE));
         v.setOnClickPendingIntent(R.id.w_previous, WidgetActions.button(c, WidgetActions.PREVIOUS));
         v.setOnClickPendingIntent(R.id.w_next, WidgetActions.button(c, WidgetActions.NEXT));
+        for (int i = 0; i < SEEK_ZONES.length; i++) {
+            v.setOnClickPendingIntent(SEEK_ZONES[i], WidgetActions.button(c, WidgetActions.SEEK + i));
+        }
         m.updateAppWidget(id, v);
     }
 

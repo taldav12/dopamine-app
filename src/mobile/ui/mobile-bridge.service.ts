@@ -86,6 +86,11 @@ export class MobileBridgeService {
             case 'toggleLove':
                 this.toggleLove(this.playback.currentTrack);
                 break;
+            default:
+                // Widget progress bar: "seek0" to "seek9" jump to that tenth of the song.
+                if (/^seek\d$/.test(button) && this.playback.currentTrack) {
+                    await this.playback.skipByFractionOfTotalSecondsAsync((Number(button.substring(4)) + 0.5) / 10);
+                }
         }
     }
 

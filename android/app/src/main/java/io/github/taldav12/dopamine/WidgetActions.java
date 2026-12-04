@@ -13,6 +13,8 @@ public class WidgetActions extends BroadcastReceiver {
     static final String LOVE = "toggleLove";
     static final String SHUFFLE = "toggleShuffle";
     static final String OPEN = "open";
+    /** Followed by 0-9: jump to that tenth of the song. */
+    static final String SEEK = "seek";
 
     private static final String EXTRA_ACTION = "dopamine_action";
     private static String pendingLaunchAction;

@@ -228,11 +228,32 @@ public class PlaybackService extends MediaSessionService {
                 session.getPlayer().seekToPrevious();
                 break;
             default:
+                if (action.startsWith(WidgetActions.SEEK)) {
+                    seekToZone(action);
+                    break;
+                }
                 // Love and shuffle live in the app's data.
                 if (hasAppListener()) sendButton(action);
                 else WidgetActions.launchApp(this, action);
                 break;
         }
+    }
+
+    /** Widget progress bar tapped: jump to the middle of the tapped tenth of the song. */
+    private void seekToZone(String action) {
+        long duration = getDurationMs();
+        if (duration <= 0 || player.getMediaItemCount() == 0) return;
+        int zone;
+        try {
+            zone = Integer.parseInt(action.substring(WidgetActions.SEEK.length()));
+        } catch (NumberFormatException e) {
+            return;
+        }
+        long target = Math.round(duration * (zone + 0.5) / 10.0);
+        player.seekTo(target);
+        WidgetState.setPlaying(this, player.isPlaying(), target, duration);
+        WidgetUpdater.updateAll(this);
+        if (listener != null) listener.onStateChanged(player.isPlaying(), target);
     }
 
     long getPositionMs() {
