@@ -71,6 +71,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     private toastTimer?: ReturnType<typeof setTimeout>;
     private subscriptions: Subscription = new Subscription();
     private removeBack?: () => void;
+    private lastResumeScan: number = Date.now();
+    private scanRefresh?: ReturnType<typeof setInterval>;
 
     public constructor(
         public library: MobileLibraryService,
@@ -92,7 +94,15 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         await this.loadPlaylistsAsync();
         try {
             // Pick up music added or removed while the app was in the background.
-            await App.addListener('resume', () => this.zone.run(() => void this.indexingService.indexCollectionIfOutdatedAsync()));
+            await App.addListener('resume', () =>
+                this.zone.run(() => {
+                    // At most every 10 minutes, and never while a scan is still running.
+                    const now = Date.now();
+                    if (this.indexingService.isIndexingCollection || now - this.lastResumeScan < 10 * 60 * 1000) return;
+                    this.lastResumeScan = now;
+                    void this.indexingService.indexCollectionIfOutdatedAsync();
+                }),
+            );
         } catch {
             // Browser preview
         }
@@ -115,6 +125,12 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.subscriptions.add(this.playlistService.playlistTracksChanged$.subscribe(() => void this.refreshPlaylistViewAsync()));
         this.subscriptions.add(this.playback.progressChanged$.subscribe((p) => (this.progress = p)));
 
+        // While a scan runs (it collects covers album by album), refresh now and then so covers
+        // appear as they arrive instead of all at the end.
+        this.scanRefresh = setInterval(() => {
+            if (this.indexingService.isIndexingCollection) this.zone.run(() => this.library.reload());
+        }, 5000);
+
         // Back online: fetch covers and album info that couldn't be downloaded while offline.
         window.addEventListener('online', this.onOnline);
 
@@ -132,6 +148,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     public ngOnDestroy(): void {
         window.removeEventListener('online', this.onOnline);
+        clearInterval(this.scanRefresh);
         this.subscriptions.unsubscribe();
         this.removeBack?.();
     }
@@ -240,30 +257,37 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return texts.some((t) => (t ?? '').toLocaleLowerCase().includes(q));
     }
 
-    public get filteredAlbums(): AlbumModel[] {
-        return this.library.albums.filter((a) => this.matches(a.albumTitle, a.albumArtist));
+    // The lists are rebuilt only when the library or the search text changes, not on every
+    // screen update (progress updates arrive twice a second).
+    private memo = new Map<string, { key: string; value: unknown }>();
+    private cached<T>(name: string, build: () => T): T {
+        const key = `${this.library.version}|${this.search}`;
+        const hit = this.memo.get(name);
+        if (hit && hit.key === key) return hit.value as T;
+        const value = build();
+        this.memo.set(name, { key, value });
+        return value;
     }
 
-    public get albumRows(): AlbumModel[][] {
-        const albums = this.filteredAlbums;
-        const rows: AlbumModel[][] = [];
-        for (let i = 0; i < albums.length; i += 2) rows.push(albums.slice(i, i + 2));
-        return rows;
+    public get filteredAlbums(): AlbumModel[] {
+        return this.cached('albums', () => this.library.albums.filter((a) => this.matches(a.albumTitle, a.albumArtist)));
     }
 
     public get filteredArtists(): MobileArtist[] {
-        return this.library.artists.filter((a) => this.matches(a.name));
+        return this.cached('artists', () => this.library.artists.filter((a) => this.matches(a.name)));
     }
 
     public get filteredTracks(): TrackModel[] {
-        if (!this.search.trim()) return this.library.tracks;
-        return this.library.tracks.filter((t) => this.matches(t.title, t.artists, t.albumTitle, t.albumArtists));
+        return this.cached('tracks', () =>
+            !this.search.trim() ? this.library.tracks : this.library.tracks.filter((t) => this.matches(t.title, t.artists, t.albumTitle, t.albumArtists)),
+        );
     }
 
     public get filteredGenres(): GenreModel[] {
-        return this.library.genres.filter((g) => this.matches(g.displayName));
+        return this.cached('genres', () => this.library.genres.filter((g) => this.matches(g.displayName)));
     }
 
+    public trackCover = (t: TrackModel): string => this.library.coverFor(t);
     public trackArtist = (t: TrackModel): string => this.library.performerOf(t);
     public trackArtistAlbum = (t: TrackModel): string => `${this.library.performerOf(t)} · ${t.albumTitle}`;
 

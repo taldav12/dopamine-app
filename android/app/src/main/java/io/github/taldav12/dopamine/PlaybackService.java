@@ -103,18 +103,26 @@ public class PlaybackService extends MediaSessionService {
         player.addListener(new Player.Listener() {
             @Override
             public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
-                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && item != null) {
+                if (item == null) return;
+                // Update the widgets straight away, whatever started the song.
+                WidgetState.setTrack(PlaybackService.this, item);
+                WidgetState.setPlaying(PlaybackService.this, player.getPlayWhenReady(), player.getCurrentPosition(), getDurationMs());
+                WidgetUpdater.updateAll(PlaybackService.this);
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     // Drop the finished track so the player only holds current + next.
                     int index = player.getCurrentMediaItemIndex();
                     if (index > 0) player.removeMediaItems(0, index);
                     if (listener != null) listener.onTransitioned(item.mediaId);
-                    WidgetState.setTrack(PlaybackService.this, item);
-                    WidgetUpdater.updateAll(PlaybackService.this);
                 }
             }
 
             @Override
             public void onPlaybackStateChanged(int state) {
+                if (state == Player.STATE_READY) {
+                    // The song's length is known now.
+                    WidgetState.setPlaying(PlaybackService.this, player.isPlaying(), player.getCurrentPosition(), getDurationMs());
+                    WidgetUpdater.updateAll(PlaybackService.this);
+                }
                 if (state == Player.STATE_ENDED) {
                     MediaItem item = player.getCurrentMediaItem();
                     if (listener != null) listener.onEnded(item != null ? item.mediaId : "");

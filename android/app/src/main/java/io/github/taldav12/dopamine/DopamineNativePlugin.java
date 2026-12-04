@@ -6,7 +6,6 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.database.Cursor;
-import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -133,21 +132,11 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
     @PluginMethod
     public void getEmbeddedArtwork(PluginCall call) {
         String path = call.getString("path", "");
+        int maxSize = call.getInt("maxSize", 600);
         io.execute(() -> {
             JSObject r = new JSObject();
-            MediaMetadataRetriever mmr = new MediaMetadataRetriever();
-            try {
-                mmr.setDataSource(path);
-                byte[] pic = mmr.getEmbeddedPicture();
-                if (pic != null) r.put("base64", Base64.encodeToString(pic, Base64.NO_WRAP));
-            } catch (Exception ignored) {
-                // No artwork or unreadable file
-            } finally {
-                try {
-                    mmr.release();
-                } catch (Exception ignored) {
-                }
-            }
+            byte[] art = ArtworkReader.read(path, maxSize);
+            if (art != null) r.put("base64", Base64.encodeToString(art, Base64.NO_WRAP));
             call.resolve(r);
         });
     }

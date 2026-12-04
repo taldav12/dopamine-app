@@ -12,12 +12,20 @@ import com.getcapacitor.JSObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-/** What the home screen widgets show. The app updates it; the playback service keeps play state current. */
+/**
+ * What the home screen widgets show. The playback service fills in the song and its embedded
+ * cover the moment a song changes, so widgets update even while the app is in the background.
+ * The app adds favorite and shuffle state, and a downloaded cover when the file has none.
+ */
 final class WidgetState {
     private static final String PREFS = "dopamine_widget";
     private static final String ART_FILE = "widget_art.jpg";
+    private static final ExecutorService artThread = Executors.newSingleThreadExecutor();
 
+    String path = "";
     String title = "";
     String artist = "";
     boolean isPlaying;
@@ -38,6 +46,7 @@ final class WidgetState {
     static WidgetState load(Context c) {
         SharedPreferences p = prefs(c);
         WidgetState s = new WidgetState();
+        s.path = p.getString("path", "");
         s.title = p.getString("title", "");
         s.artist = p.getString("artist", "");
         s.isPlaying = p.getBoolean("isPlaying", false);
@@ -58,31 +67,71 @@ final class WidgetState {
         return Math.max(0, pos);
     }
 
-    static void save(Context c, JSObject data) {
-        String artBase64 = data.getString("artworkBase64", null);
-        boolean hasArt = artBase64 != null && !artBase64.isEmpty();
-        if (hasArt) hasArt = writeArt(c, artBase64);
-        prefs(c).edit()
-            .putString("title", data.getString("title", ""))
-            .putString("artist", data.getString("artist", ""))
-            .putBoolean("isPlaying", data.optBoolean("isPlaying", false))
+    /** From the app. */
+    static synchronized void save(Context c, JSObject data) {
+        SharedPreferences p = prefs(c);
+        String path = data.getString("path", "");
+        SharedPreferences.Editor e = p.edit()
             .putBoolean("isLoved", data.optBoolean("isLoved", false))
-            .putBoolean("isShuffle", data.optBoolean("isShuffle", false))
-            .putLong("positionMs", data.optLong("positionMs", 0))
-            .putLong("durationMs", data.optLong("durationMs", 0))
-            .putLong("positionAt", System.currentTimeMillis())
-            .putBoolean("hasArt", hasArt)
-            .apply();
+            .putBoolean("isShuffle", data.optBoolean("isShuffle", false));
+        if (path == null || path.isEmpty()) {
+            // Nothing loaded in the app
+            e.putString("path", "").putString("title", "").putString("artist", "").putBoolean("hasArt", false)
+                .putBoolean("isPlaying", false);
+        } else if (!path.equals(p.getString("path", ""))) {
+            e.putString("path", path)
+                .putString("title", data.getString("title", ""))
+                .putString("artist", data.getString("artist", ""))
+                .putBoolean("hasArt", false)
+                .putBoolean("nativeArt", false)
+                .putLong("positionMs", data.optLong("positionMs", 0))
+                .putLong("durationMs", data.optLong("durationMs", 0))
+                .putLong("positionAt", System.currentTimeMillis());
+            loadArtAsync(c, path);
+        }
+        e.apply();
+
+        // A downloaded cover from the app, used only when the file itself has none.
+        String artBase64 = data.getString("artworkBase64", null);
+        if (path != null && !path.isEmpty() && artBase64 != null && !artBase64.isEmpty() && !p.getBoolean("nativeArt", false)) {
+            artThread.execute(() -> {
+                try {
+                    byte[] bytes = Base64.decode(artBase64, Base64.DEFAULT);
+                    if (path.equals(prefs(c).getString("path", "")) && writeArt(c, bytes)) {
+                        prefs(c).edit().putBoolean("hasArt", true).apply();
+                        WidgetUpdater.updateAll(c);
+                    }
+                } catch (Exception ignored) {
+                }
+            });
+        }
     }
 
-    static void setTrack(Context c, MediaItem item) {
+    /** From the playback service, the moment a new song starts. */
+    static synchronized void setTrack(Context c, MediaItem item) {
+        if (item == null || item.mediaId.equals(prefs(c).getString("path", ""))) return;
         prefs(c).edit()
+            .putString("path", item.mediaId)
             .putString("title", String.valueOf(item.mediaMetadata.title == null ? "" : item.mediaMetadata.title))
             .putString("artist", String.valueOf(item.mediaMetadata.artist == null ? "" : item.mediaMetadata.artist))
             .putLong("positionMs", 0)
+            .putLong("durationMs", 0)
             .putLong("positionAt", System.currentTimeMillis())
             .putBoolean("hasArt", false)
+            .putBoolean("nativeArt", false)
             .apply();
+        loadArtAsync(c, item.mediaId);
+    }
+
+    private static void loadArtAsync(Context c, String path) {
+        artThread.execute(() -> {
+            byte[] art = ArtworkReader.read(path, 300);
+            if (art == null || !path.equals(prefs(c).getString("path", ""))) return;
+            if (writeArt(c, art)) {
+                prefs(c).edit().putBoolean("hasArt", true).putBoolean("nativeArt", true).apply();
+                WidgetUpdater.updateAll(c);
+            }
+        });
     }
 
     static void setPlaying(Context c, boolean playing, long positionMs, long durationMs) {
@@ -94,17 +143,19 @@ final class WidgetState {
         e.apply();
     }
 
-    private static boolean writeArt(Context c, String base64) {
+    private static synchronized boolean writeArt(Context c, byte[] bytes) {
         try {
-            byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
             Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
             if (bmp == null) return false;
             // Widgets have a small memory budget, so keep the image small.
-            Bitmap scaled = Bitmap.createScaledBitmap(bmp, 300, 300 * bmp.getHeight() / Math.max(1, bmp.getWidth()), true);
-            try (FileOutputStream out = new FileOutputStream(new File(c.getFilesDir(), ART_FILE))) {
+            int w = 300;
+            int h = Math.max(1, 300 * bmp.getHeight() / Math.max(1, bmp.getWidth()));
+            Bitmap scaled = (bmp.getWidth() > w) ? Bitmap.createScaledBitmap(bmp, w, h, true) : bmp;
+            File tmp = new File(c.getFilesDir(), ART_FILE + ".tmp");
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
                 scaled.compress(Bitmap.CompressFormat.JPEG, 85, out);
             }
-            return true;
+            return tmp.renameTo(new File(c.getFilesDir(), ART_FILE));
         } catch (Exception e) {
             return false;
         }

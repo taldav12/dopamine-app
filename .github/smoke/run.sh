@@ -83,6 +83,10 @@ adb shell dumpsys media_session | grep -E "state=|description=" | head -10 > $OU
 adb shell am start -n $PKG/.MainActivity; sleep 4
 tap 123 786 3
 shot 10-folders
+tap 41 786 2
+tap 41 786 2
+tap 145 50 2
+shot 11-songs
 
 adb logcat -d > $OUT/logcat-full.txt
 grep -iE "Capacitor|chromium|AndroidRuntime|FATAL|ExoPlayer|PlaybackService|MediaSession|Dopamine|console" $OUT/logcat-full.txt | grep -v "OnlineAlbumArtworkGetter" | tail -400 > $OUT/logcat.txt

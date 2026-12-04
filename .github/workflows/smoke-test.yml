@@ -32,14 +32,27 @@ jobs:
                   sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
                   mkdir -p songs out
                   # Test songs: tagged like real files, VBR without a seek table (common in real MP3s). "Low Tide" has no album artist; "Intro" is shorter than a minute.
-                  t() { ffmpeg -loglevel error -f lavfi -i "sine=frequency=$1:duration=$2" -ac 2 -c:a libmp3lame -q:a 5 -write_xing 0 \
+                  ffmpeg -loglevel error -f lavfi -i color=c=0x3b7a2a:s=600x600 -frames:v 1 shrek.jpg
+                  ffmpeg -loglevel error -f lavfi -i color=c=0xc0392b:s=600x600 -frames:v 1 sundial.jpg
+                  # t freq seconds title album artist albumartist track year genre cover
+                  t() {
+                    if [ -n "${10}" ]; then
+                      ffmpeg -loglevel error -f lavfi -i "sine=frequency=$1:duration=$2" -i "${10}" -map 0:a -map 1:v \
+                        -ac 2 -c:a libmp3lame -q:a 5 -write_xing 0 -c:v mjpeg -disposition:v attached_pic -id3v2_version 3 \
                         -metadata title="$3" -metadata album="$4" -metadata artist="$5" -metadata album_artist="$6" \
-                        -metadata track="$7" -metadata date="$8" -metadata genre="$9" "songs/$3.mp3"; }
-                  t 440 185 "Im a Believer" "Shrek" "Smash Mouth" "Various Artists" 1 2001 Soundtrack
-                  t 494 200 "All Star" "Shrek" "Smash Mouth" "Various Artists" 2 2001 Soundtrack
-                  t 523 221 "Golden Hour" "Sundial" "Ara Okafor" "Ara Okafor" 1 2019 Indie
-                  t 587 42 "Intro" "Sundial" "Ara Okafor" "Ara Okafor" 2 2019 Indie
-                  t 659 224 "Low Tide" "Low Tide" "The Harbors" "" 1 2004 Rock
+                        -metadata track="$7" -metadata date="$8" -metadata genre="$9" "songs/$3.mp3"
+                    else
+                      ffmpeg -loglevel error -f lavfi -i "sine=frequency=$1:duration=$2" \
+                        -ac 2 -c:a libmp3lame -q:a 5 -write_xing 0 \
+                        -metadata title="$3" -metadata album="$4" -metadata artist="$5" -metadata album_artist="$6" \
+                        -metadata track="$7" -metadata date="$8" -metadata genre="$9" "songs/$3.mp3"
+                    fi
+                  }
+                  t 440 185 "Im a Believer" "Shrek" "Smash Mouth" "Various Artists" 1 2001 Soundtrack shrek.jpg
+                  t 494 200 "All Star" "Shrek" "Smash Mouth" "Various Artists" 2 2001 Soundtrack shrek.jpg
+                  t 523 221 "Golden Hour" "Sundial" "Ara Okafor" "Ara Okafor" 1 2019 Indie sundial.jpg
+                  t 587 42 "Intro" "Sundial" "Ara Okafor" "Ara Okafor" 2 2019 Indie sundial.jpg
+                  t 659 224 "Low Tide" "Low Tide" "The Harbors" "" 1 2004 Rock ""
                   ls -la songs
 
             - name: Run on emulator

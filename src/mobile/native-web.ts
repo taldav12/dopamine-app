@@ -60,8 +60,17 @@ export class DopamineNativeWeb extends WebPlugin {
         return { tracks };
     }
 
-    public async getEmbeddedArtwork(): Promise<{ base64?: string }> {
-        return {};
+    // Test covers: a colored square per album (only for songs with an album artist tag).
+    public async getEmbeddedArtwork(o: { path: string }): Promise<{ base64?: string }> {
+        if (o.path.includes('/The Harbors/')) return {};
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 64;
+        const ctx = canvas.getContext('2d')!;
+        ctx.fillStyle = o.path.includes('Shrek') ? '#3b7a2a' : '#c0392b';
+        ctx.fillRect(0, 0, 64, 64);
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(16, 16, 32, 32);
+        return { base64: canvas.toDataURL('image/png').split(',')[1] };
     }
 
     private tick(): void {

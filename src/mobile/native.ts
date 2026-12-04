@@ -30,6 +30,7 @@ export interface NowPlayingInfo {
 }
 
 export interface WidgetState {
+    path: string;
     title: string;
     artist: string;
     album: string;
@@ -47,7 +48,7 @@ export interface DopamineNativePlugin {
     checkAudioPermission(): Promise<{ granted: boolean }>;
     requestAudioPermission(): Promise<{ granted: boolean }>;
     scanAudio(): Promise<{ tracks: MediaTrack[] }>;
-    getEmbeddedArtwork(options: { path: string }): Promise<{ base64?: string }>;
+    getEmbeddedArtwork(options: { path: string; maxSize?: number }): Promise<{ base64?: string }>;
 
     playerLoad(options: { track: NowPlayingInfo; positionMs: number; paused: boolean }): Promise<void>;
     playerSetNext(options: { track?: NowPlayingInfo }): Promise<void>;

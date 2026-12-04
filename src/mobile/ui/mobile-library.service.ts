@@ -37,6 +37,9 @@ export class MobileLibraryService {
     private _artists: MobileArtist[] = [];
     private _genres: GenreModel[] = [];
     private _rootFolder?: MobileFolder;
+    private _artworkByAlbum: Map<string, string> = new Map();
+    /** Changes every time the library is reloaded; screens use it to know when to refresh. */
+    public version: number = 0;
 
     public constructor(
         private albumService: AlbumServiceBase,
@@ -74,6 +77,22 @@ export class MobileLibraryService {
         this._genres = [...this.genreService.getGenres()].sort((a, b) => sortKey(a.displayName).localeCompare(sortKey(b.displayName)));
         this._artists = this.buildArtists(this._tracks);
         this._rootFolder = this.buildFolders(this._tracks);
+        this._artworkByAlbum = new Map(this._albums.filter((a) => a.artworkId).map((a) => [a.albumKey, a.artworkPath]));
+        this.version++;
+    }
+
+    /** Stored cover for the song's album, or '' if there isn't one (yet). */
+    public coverFor(track: TrackModel): string {
+        return this._artworkByAlbum.get(track.albumKey) ?? '';
+    }
+
+    /** A cover to show for an artist: one of their albums'. */
+    public coverForArtist(artist: MobileArtist): string {
+        for (const t of artist.tracks) {
+            const c = this._artworkByAlbum.get(t.albumKey);
+            if (c) return c;
+        }
+        return '';
     }
 
     public artistOf(track: TrackModel): string {

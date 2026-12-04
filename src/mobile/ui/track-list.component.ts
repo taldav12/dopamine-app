@@ -23,15 +23,28 @@ export interface TrackMenuRequest {
                 (click)="play.emit(i)"
                 (contextmenu)="$event.preventDefault(); menu.emit({ track: t, index: i })"
             >
-                <div class="m-track__lead">
-                    @if (isPlaying(t)) {
-                        <i class="las la-volume-up"></i>
-                    } @else if (showNumber) {
-                        {{ t.number > 0 ? t.number : '' }}
-                    } @else {
-                        <i class="las la-music"></i>
-                    }
-                </div>
+                @if (cover && !showNumber) {
+                    <div class="m-track__thumb">
+                        @if (cover(t); as src) {
+                            <img [src]="src" alt="" loading="lazy" />
+                        } @else {
+                            <i class="las la-music"></i>
+                        }
+                        @if (isPlaying(t)) {
+                            <span class="m-track__thumb-playing"><i class="las la-volume-up"></i></span>
+                        }
+                    </div>
+                } @else {
+                    <div class="m-track__lead">
+                        @if (isPlaying(t)) {
+                            <i class="las la-volume-up"></i>
+                        } @else if (showNumber) {
+                            {{ t.number > 0 ? t.number : '' }}
+                        } @else {
+                            <i class="las la-music"></i>
+                        }
+                    </div>
+                }
                 <div class="m-track__text">
                     <div class="m-track__title">{{ t.title }}</div>
                     <div class="m-track__sub">{{ subtitle ? subtitle(t) : t.artists }}</div>
@@ -53,6 +66,7 @@ export class MobileTrackListComponent {
     @Input() public showNumber: boolean = false;
     @Input() public emptyText: string = 'No songs';
     @Input() public subtitle?: (t: TrackModel) => string;
+    @Input() public cover?: (t: TrackModel) => string;
     @Output() public play: EventEmitter<number> = new EventEmitter();
     @Output() public menu: EventEmitter<TrackMenuRequest> = new EventEmitter();
 

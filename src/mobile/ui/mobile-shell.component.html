@@ -73,7 +73,11 @@
                                     <div class="m-scroll">
                                         @for (a of filteredArtists; track a.name) {
                                             <button class="m-row" (click)="openArtist(a)">
-                                                <div class="m-avatar">{{ a.name.charAt(0).toLocaleLowerCase() }}</div>
+                                                @if (library.coverForArtist(a); as cover) {
+                                    <img class="m-avatar m-avatar--img" [src]="cover" alt="" loading="lazy" />
+                                } @else {
+                                    <div class="m-avatar">{{ a.name.charAt(0).toLocaleLowerCase() }}</div>
+                                }
                                                 <div class="m-row__text">
                                                     <div class="m-row__title">{{ a.name }}</div>
                                                     <div class="m-row__sub">{{ a.albumCount }} {{ a.albumCount === 1 ? 'album' : 'albums' }} · {{ trackCountLabel(a.trackCount) }}</div>
@@ -94,6 +98,7 @@
                                     <app-mobile-track-list
                                         [tracks]="filteredTracks"
                                         [subtitle]="trackArtistAlbum"
+                                        [cover]="trackCover"
                                         (play)="playListAsync(filteredTracks, $event)"
                                         (menu)="openMenu($event, filteredTracks)"
                                     ></app-mobile-track-list>
@@ -165,6 +170,7 @@
                         <app-mobile-track-list
                             [tracks]="$any(view).tracks"
                             [subtitle]="trackArtistAlbum"
+                                        [cover]="trackCover"
                             (play)="playListAsync($any(view).tracks, $event)"
                             (menu)="openMenu($event, $any(view).tracks)"
                         ></app-mobile-track-list>
@@ -247,6 +253,7 @@
                         <app-mobile-track-list
                             [tracks]="$any(view).tracks"
                             [subtitle]="trackArtistAlbum"
+                                        [cover]="trackCover"
                             emptyText="This playlist is empty. Long-press a song anywhere and choose “add to playlist”."
                             (play)="playListAsync($any(view).tracks, $event)"
                             (menu)="openMenu($event, $any(view).tracks, $any(view).playlist)"

@@ -5,7 +5,6 @@ import { PlaybackService } from '../../app/services/playback/playback.service';
 import { MetadataService } from '../../app/services/metadata/metadata.service';
 import { TrackModel } from '../../app/services/track/track-model';
 import { DopamineNative, MediaButton } from '../native';
-import { Constants } from '../../app/common/application/constants';
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
 const vfs = require('../shims/vfs');
 
@@ -104,6 +103,7 @@ export class MobileBridgeService {
                 this.artworkBase64 = await this.artworkBase64Async(track);
             }
             await DopamineNative.updateWidgets({
+                path: track?.path ?? '',
                 title: track?.title ?? '',
                 artist: track ? track.artists || track.albumArtists : '',
                 album: track?.albumTitle ?? '',
@@ -119,14 +119,12 @@ export class MobileBridgeService {
         }
     }
 
+    // The Android side reads covers embedded in the file by itself. This sends the cover the
+    // app has stored for the album (for example one downloaded from Last.fm), for files without one.
     private async artworkBase64Async(track: TrackModel): Promise<string | undefined> {
-        // The cached cover (already small) is read straight from the app's storage.
         const cached = this.metadata.getAlbumArtworkPath(track.albumKey);
         const bytes: Uint8Array | undefined = cached ? vfs.getFileBytes(cached) : undefined;
-        if (bytes) return this.bytesToBase64(bytes);
-        const url = await this.metadata.createAlbumImageUrlAsync(track, 300);
-        if (url.startsWith('data:') && url !== Constants.emptyImage) return url.substring(url.indexOf(',') + 1);
-        return undefined;
+        return bytes ? this.bytesToBase64(bytes) : undefined;
     }
 
     private bytesToBase64(bytes: Uint8Array): string {
