@@ -5,6 +5,8 @@ import { Logger } from './common/logger';
 import { ErrorDialogComponent } from './ui/components/dialogs/error-dialog/error-dialog.component';
 import { ErrorData } from './services/dialog/error-data';
 import { ApplicationBase } from './common/io/application.base';
+import { AppConfig } from '../environments/environment';
+import { MobileErrors } from '../mobile/mobile-errors';
 
 @Injectable()
 export class GlobalErrorHandler implements ErrorHandler {
@@ -17,6 +19,12 @@ export class GlobalErrorHandler implements ErrorHandler {
 
     public handleError(e: Error): void {
         this.logger.error(e, 'Handling global error', 'GlobalErrorHandler', 'handleError');
+        if (AppConfig.mobile) {
+            // On the phone there's no window to close and restart, so the desktop dialog would
+            // just keep coming back. Show a short message instead and carry on.
+            this.zone.run(() => MobileErrors.report(e));
+            return;
+        }
         this.showGlobalErrorDialog();
     }
 

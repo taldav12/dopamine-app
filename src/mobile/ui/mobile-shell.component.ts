@@ -23,6 +23,7 @@ import { MobileNowPlayingComponent } from './now-playing.component';
 import { MobileAlbumArtComponent } from './album-art.component';
 import { MetadataLookupService } from './metadata-lookup.service';
 import { MetadataService } from '../../app/services/metadata/metadata.service';
+import { MobileErrors } from '../mobile-errors';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 
 type Tab = 'library' | 'folders' | 'playlists' | 'stats' | 'settings';
@@ -132,6 +133,9 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.subscriptions.add(this.playlistService.playlistsChanged$.subscribe(() => void this.loadPlaylistsAsync()));
         this.subscriptions.add(this.playlistService.playlistTracksChanged$.subscribe(() => void this.refreshPlaylistViewAsync()));
         this.subscriptions.add(this.playback.progressChanged$.subscribe((p) => (this.progress = p)));
+        this.subscriptions.add(
+            MobileErrors.errors$.subscribe((text) => this.showToast(`Something went wrong: ${text.length > 80 ? text.substring(0, 80) + '…' : text}`)),
+        );
         this.subscriptions.add(this.metadata.loveSaved$.subscribe((t) => this.library.setLove(t.path, t.love)));
 
         // While a scan runs (it collects covers album by album), refresh now and then so covers

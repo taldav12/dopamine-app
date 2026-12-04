@@ -818,7 +818,8 @@
         padding: 10px 16px;
         border-radius: 20px;
         font-size: 14px;
-        white-space: nowrap;
+        max-width: 85%;
+        text-align: center;
         animation: m-fade 0.15s ease-out;
     }
 

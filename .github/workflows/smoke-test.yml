@@ -53,6 +53,7 @@ jobs:
                   t 523 221 "Golden Hour" "Sundial" "Ara Okafor" "Ara Okafor" 1 2019 Indie sundial.jpg
                   t 587 42 "Intro" "Sundial" "Ara Okafor" "Ara Okafor" 2 2019 Indie sundial.jpg
                   t 659 224 "Low Tide" "Low Tide" "The Harbors" "" 1 2004 Rock ""
+                  for i in $(seq 1 12); do t $((300 + i * 20)) 150 "Filler $i" "Shrek" "Various" "Various Artists" $((i + 2)) 2001 Soundtrack shrek.jpg; done
                   ls -la songs
 
             - name: Run on emulator

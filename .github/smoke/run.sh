@@ -55,9 +55,15 @@ sleep 65
 tap 180 725 3
 shot 04-now-playing
 # Seek: tap the progress slider at 80% and check the time jumps there
-tap 312 636 4
+tap 312 626 4
 shot 04b-seeked
+# Skip quickly through songs, from now playing and then from the mini player
+rapid() { local cmd=""; for i in $(seq 1 12); do cmd="$cmd input tap $(px $1) $(px $(( $2 + TOP )));"; done; adb shell "$cmd"; sleep 4; }
+rapid 292 710
+shot 04c-rapid-now-playing
 adb shell input keyevent KEYCODE_BACK; sleep 2
+rapid 385 719
+shot 04d-rapid-mini
 
 adb shell cmd statusbar expand-notifications; sleep 3
 shot 05-notification
@@ -89,5 +95,5 @@ tap 167 72 2
 shot 11-songs
 
 adb logcat -d > $OUT/logcat-full.txt
-grep -iE "Capacitor|chromium|AndroidRuntime|FATAL|ExoPlayer|PlaybackService|MediaSession|Dopamine|console" $OUT/logcat-full.txt | grep -v "OnlineAlbumArtworkGetter" | tail -400 > $OUT/logcat.txt
+grep -iE "Capacitor|chromium|AndroidRuntime|FATAL|ExoPlayer|PlaybackService|MediaSession|Dopamine|console|Player command|went wrong" $OUT/logcat-full.txt | grep -v "OnlineAlbumArtworkGetter" | tail -400 > $OUT/logcat.txt
 exit 0

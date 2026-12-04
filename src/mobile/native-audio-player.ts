@@ -106,6 +106,20 @@ export class NativeAudioPlayer implements IAudioPlayer {
         return false;
     }
 
+    // Player commands run one after another, so a quick series of skips can't reach the
+    // native player out of order. A failed command is logged; it doesn't stop the next one.
+    private queue: Promise<unknown> = Promise.resolve();
+    private loadCounter: number = 0;
+
+    private run<T>(name: string, command: () => Promise<T>): Promise<T | undefined> {
+        const next = this.queue.then(command).catch((e: unknown) => {
+            console.warn(`Player command ${name} failed`, e);
+            return undefined;
+        });
+        this.queue = next;
+        return next;
+    }
+
     private setPosition(ms: number, playing: boolean): void {
         this.positionMs = ms;
         this.positionAt = performance.now();
@@ -126,7 +140,8 @@ export class NativeAudioPlayer implements IAudioPlayer {
     private startPolling(): void {
         this.stopPolling();
         this.pollTimer = setInterval(() => {
-            void DopamineNative.playerGetState().then((s) => {
+            void DopamineNative.playerGetState().catch(() => undefined).then((s) => {
+                if (!s) return;
                 if (s.path === this.current?.path) {
                     if (s.durationMs > 0) this.durationMs = s.durationMs;
                     if (this.acceptReported(s.positionMs)) this.setPosition(s.positionMs, s.isPlaying);
@@ -146,9 +161,19 @@ export class NativeAudioPlayer implements IAudioPlayer {
         this.durationMs = track.durationInMilliseconds;
         this._isPaused = false;
         this.setPosition(0, true);
-        try {
-            await DopamineNative.playerLoad({ track: this.info(track), positionMs: 0, paused: false });
-        } catch {
+        const load = ++this.loadCounter;
+        let failed = false;
+        await this.run('load', async () => {
+            // Skipped quickly past this song: only the newest one gets loaded.
+            if (load !== this.loadCounter) return;
+            try {
+                await DopamineNative.playerLoad({ track: this.info(track), positionMs: 0, paused: false });
+            } catch (e) {
+                failed = true;
+                throw e;
+            }
+        });
+        if (failed && load === this.loadCounter) {
             this.setPosition(0, false);
             this.playbackFailed.next(track.path);
             return;
@@ -162,7 +187,11 @@ export class NativeAudioPlayer implements IAudioPlayer {
         this.durationMs = track.durationInMilliseconds;
         this._isPaused = true;
         this.setPosition(skipSeconds * 1000, false);
-        await DopamineNative.playerLoad({ track: this.info(track), positionMs: Math.round(skipSeconds * 1000), paused: true });
+        const load = ++this.loadCounter;
+        await this.run('loadPaused', async () => {
+            if (load !== this.loadCounter) return;
+            await DopamineNative.playerLoad({ track: this.info(track), positionMs: Math.round(skipSeconds * 1000), paused: true });
+        });
         this.startPolling();
     }
 
@@ -170,43 +199,48 @@ export class NativeAudioPlayer implements IAudioPlayer {
         this._isPaused = false;
         this.setPosition(0, false);
         this.stopPolling();
-        void DopamineNative.playerStop();
+        void this.run('stop', () => DopamineNative.playerStop());
     }
 
     public pause(): void {
         this._isPaused = true;
         this.setPosition(this.progressSeconds * 1000, false);
-        void DopamineNative.playerPause();
+        void this.run('pause', () => DopamineNative.playerPause());
     }
 
     public async resumeAsync(): Promise<void> {
         this._isPaused = false;
         this.setPosition(this.positionMs, true);
-        await DopamineNative.playerPlay();
+        await this.run('play', () => DopamineNative.playerPlay());
         this.startPolling();
     }
 
     public setVolume(volume: number, replayGainMultiplier?: number): void {
         const v = Math.max(0, Math.min(1, volume * (replayGainMultiplier ?? 1)));
-        void DopamineNative.playerSetVolume({ volume: v });
+        void this.run('volume', () => DopamineNative.playerSetVolume({ volume: v }));
     }
 
     public setPlaybackRate(rate: number): void {
         this.setPosition(this.progressSeconds * 1000, this._isPlaying);
         this.rate = rate;
-        void DopamineNative.playerSetRate({ rate });
+        void this.run('rate', () => DopamineNative.playerSetRate({ rate }));
     }
 
     public async skipToSecondsAsync(seconds: number): Promise<void> {
         this.seekTargetMs = seconds * 1000;
         this.seekGuardUntil = performance.now() + 2500;
         this.setPosition(seconds * 1000, this._isPlaying);
-        await DopamineNative.playerSeek({ positionMs: Math.round(seconds * 1000) });
+        await this.run('seek', () => DopamineNative.playerSeek({ positionMs: Math.round(seconds * 1000) }));
     }
 
     public preloadNext(track: TrackModel): void {
         this.next = track;
-        void DopamineNative.playerSetNext({ track: track ? this.info(track) : undefined });
+        const load = this.loadCounter;
+        void this.run('setNext', async () => {
+            // A newer song was started meanwhile; Dopamine will queue its own next track.
+            if (load !== this.loadCounter) return;
+            await DopamineNative.playerSetNext({ track: track ? this.info(track) : undefined });
+        });
     }
 
     public getAudio(): HTMLAudioElement | undefined {
