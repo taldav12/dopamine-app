@@ -15,12 +15,28 @@ import { DopamineNative } from '../native';
                 <button [class.is-on]="view === 'artists'" (click)="setView('artists')">artists</button>
             </div>
             <div class="m-chips">
-                @for (p of periods; track p.key) {
-                    <button class="m-chip" [class.is-on]="period === p.key" (click)="setPeriod(p.key)">{{ p.label }}</button>
-                }
+                <button class="m-chip" [class.is-on]="period === 'week'" (click)="setPeriod('week')">week</button>
+                <button class="m-chip" [class.is-on]="period === 'month'" (click)="setPeriod('month')">month</button>
+                <button class="m-chip" [class.is-on]="isYearPeriod" (click)="toggleYearMenu()" aria-label="Choose a year">
+                    {{ yearChipLabel }} <i class="las la-angle-down m-chip__caret"></i>
+                </button>
+                <button class="m-chip" [class.is-on]="period === 'all'" (click)="setPeriod('all')">all time</button>
                 <div class="m-header__spacer"></div>
                 <button class="m-iconbtn" aria-label="Export to CSV" (click)="exportAsync()"><i class="las la-file-export"></i></button>
             </div>
+            @if (yearMenuOpen) {
+                <div class="m-menu-backdrop" (click)="yearMenuOpen = false"></div>
+                <div class="m-menu">
+                    <button class="m-menu__item" [class.is-on]="period === 'year'" (click)="setPeriod('year')">
+                        past 12 months @if (period === 'year') {<i class="las la-check"></i>}
+                    </button>
+                    @for (y of years; track y) {
+                        <button class="m-menu__item" [class.is-on]="period === y" (click)="setPeriod(y)">
+                            {{ y }} @if (period === y) {<i class="las la-check"></i>}
+                        </button>
+                    }
+                </div>
+            }
             <div class="m-scroll">
                 @if (view === 'songs') {
                     <table class="m-table">
@@ -78,12 +94,8 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     public period: StatsPeriod = 'all';
     public songs: SongStat[] = [];
     public artists: ArtistStat[] = [];
-    public readonly periods: Array<{ key: StatsPeriod; label: string }> = [
-        { key: 'week', label: 'week' },
-        { key: 'month', label: 'month' },
-        { key: 'year', label: 'year' },
-        { key: 'all', label: 'all time' },
-    ];
+    public years: number[] = [];
+    public yearMenuOpen: boolean = false;
     private subscription?: Subscription;
 
     public constructor(private history: PlayHistoryService) {}
@@ -92,7 +104,29 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         return this.period === 'all' ? 'Nothing played yet. Songs show up here once you have listened to them.' : 'Nothing played in this period.';
     }
 
+    public get isYearPeriod(): boolean {
+        return this.period === 'year' || typeof this.period === 'number';
+    }
+
+    /** "year" until one is picked, then "12 months" or the year itself. */
+    public get yearChipLabel(): string {
+        if (typeof this.period === 'number') return String(this.period);
+        return this.period === 'year' ? '12 months' : 'year';
+    }
+
+    private get periodLabel(): string {
+        if (typeof this.period === 'number') return String(this.period);
+        return { week: 'week', month: 'month', year: '12-months', all: 'all-time' }[this.period];
+    }
+
+    public toggleYearMenu(): void {
+        // Only years that actually have plays are offered.
+        this.years = this.history.getYearsWithPlays();
+        this.yearMenuOpen = !this.yearMenuOpen;
+    }
+
     public get periodNote(): string {
+        if (typeof this.period === 'number') return `${this.period}.`;
         switch (this.period) {
             case 'week':
                 return 'Past 7 days.';
@@ -119,6 +153,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     }
 
     public setPeriod(p: StatsPeriod): void {
+        this.yearMenuOpen = false;
         this.period = p;
         this.load();
     }
@@ -135,7 +170,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
 
     public async exportAsync(): Promise<void> {
         const date = new Date().toISOString().substring(0, 10);
-        const label = this.periods.find((p) => p.key === this.period)!.label.replace(' ', '-');
+        const label = this.periodLabel;
         const fileName = `Dopamine most played ${this.view} - ${label} - ${date}.csv`;
         const text = this.view === 'songs' ? songsCsv(this.songs) : artistsCsv(this.artists);
         try {

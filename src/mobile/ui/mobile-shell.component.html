@@ -21,6 +21,7 @@
             @case ('genre') { <h1 class="m-title m-title--small">{{ $any(view).genre.displayName }}</h1> }
             @case ('folder') { <h1 class="m-title m-title--small">{{ $any(view).folder.name }}</h1> }
             @case ('playlist') { <h1 class="m-title m-title--small">{{ $any(view).playlist.name }}</h1> }
+            @case ('favorites') { <h1 class="m-title m-title--small">Favorites</h1> }
         }
         <div class="m-header__spacer"></div>
         @if (tab === 'library' && view.kind === 'root') {
@@ -225,6 +226,13 @@
                                 <button class="m-pill m-pill--accent" (click)="newPlaylistAsync()"><i class="las la-plus"></i> new playlist</button>
                                 <button class="m-pill" (click)="newSmartPlaylistAsync()"><i class="las la-magic"></i> new smart playlist</button>
                             </div>
+                            <button class="m-row" (click)="openFavorites()">
+                                <div class="m-avatar m-avatar--square m-avatar--favorites"><i class="las la-heart"></i></div>
+                                <div class="m-row__text">
+                                    <div class="m-row__title">Favorites</div>
+                                    <div class="m-row__sub">songs you've hearted · {{ trackCountLabel(favorites.length) }}</div>
+                                </div>
+                            </button>
                             @for (p of playlists; track p.path) {
                                 <button class="m-row" (click)="openPlaylistAsync(p)">
                                     <div class="m-avatar m-avatar--square" [class.m-avatar--smart]="p.isSmartPlaylist">
@@ -238,11 +246,26 @@
                             }
                             @if (playlists.length === 0) {
                                 <div class="m-empty">
-                                    No playlists yet. Create one here, or long-press any song and choose "add to playlist".
+                                    No other playlists yet. Create one here, or long-press any song and choose "add to playlist".
                                 </div>
                             }
                             <div class="m-list-spacer"></div>
                         </div>
+                    }
+                    @case ('favorites') {
+                        <div class="m-actions">
+                            <span class="m-actions__count">{{ trackCountLabel(favorites.length) }}</span>
+                            <button class="m-pill m-pill--accent" (click)="playListAsync(favorites, 0)"><i class="las la-play"></i> play</button>
+                            <button class="m-pill" (click)="shuffleAsync(favorites)"><i class="las la-random"></i></button>
+                        </div>
+                        <app-mobile-track-list
+                            [tracks]="favorites"
+                            [subtitle]="trackArtistAlbum"
+                            [cover]="trackCover"
+                            emptyText="No favorites yet. Tap the heart on any song to add it here."
+                            (play)="playListAsync(favorites, $event)"
+                            (menu)="openMenu($event, favorites)"
+                        ></app-mobile-track-list>
                     }
                     @case ('playlist') {
                         <div class="m-actions">

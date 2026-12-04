@@ -54,6 +54,11 @@ interface Choice {
                 @if (!loading && choices.length === 0) {
                     <div class="m-empty">No playlists yet. Create your first one above.</div>
                 }
+                <div class="m-check is-disabled">
+                    <span class="m-check__box m-check__box--smart"><i class="las la-heart"></i></span>
+                    <span class="m-check__name">Favorites</span>
+                    <span class="m-check__count">use the heart</span>
+                </div>
                 @for (s of smart; track s.path) {
                     <div class="m-check is-disabled">
                         <span class="m-check__box m-check__box--smart"><i class="las la-magic"></i></span>

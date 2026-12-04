@@ -84,6 +84,20 @@ export class MobileLibraryService {
         this.version++;
     }
 
+    /** Songs you've hearted, in library order. */
+    public get favorites(): TrackModel[] {
+        return this._tracks.filter((t) => t.love === 1);
+    }
+
+    /** Keeps the library's copy of a song in step when its heart changes elsewhere. */
+    public setLove(path: string, love: number): void {
+        const t = this._tracks.find((x) => x.path === path);
+        if (t) {
+            t.love = love;
+            this.version++;
+        }
+    }
+
     /** Stored cover for the song's album, or '' if there isn't one (yet). */
     public coverFor(track: TrackModel): string {
         return this._artworkByAlbum.get(track.albumKey) ?? '';

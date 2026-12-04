@@ -1,6 +1,7 @@
 // Builds the "most played" tables from the play history.
 
-export type StatsPeriod = 'week' | 'month' | 'year' | 'all';
+/** Rolling windows ('year' = past 12 months), all time, or a calendar year such as 2026. */
+export type StatsPeriod = 'week' | 'month' | 'year' | 'all' | number;
 
 export interface PlayHistoryRow {
     path: string;
@@ -34,6 +35,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 /** Start of the period, as ms since epoch (rolling windows: past 7 days, 30 days, 12 months). */
 export function periodStart(period: StatsPeriod, now: number): number {
+    if (typeof period === 'number') return new Date(period, 0, 1).getTime();
     switch (period) {
         case 'week':
             return now - 7 * DAY;
@@ -44,6 +46,12 @@ export function periodStart(period: StatsPeriod, now: number): number {
         default:
             return 0;
     }
+}
+
+/** End of the period (exclusive), as ms since epoch. */
+export function periodEnd(period: StatsPeriod, now: number): number {
+    if (typeof period === 'number') return new Date(period + 1, 0, 1).getTime();
+    return now + DAY;
 }
 
 export function splitDelimited(value: string | undefined | null): string[] {

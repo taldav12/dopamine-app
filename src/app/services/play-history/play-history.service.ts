@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { Subject, Observable } from 'rxjs';
 import { DatabaseFactory } from '../../data/database-factory';
 import { TrackModel } from '../track/track-model';
-import { ArtistStat, buildArtistStats, buildSongStats, periodStart, PlayHistoryRow, SongStat, StatsPeriod } from './play-stats';
+import { ArtistStat, buildArtistStats, buildSongStats, periodEnd, periodStart, PlayHistoryRow, SongStat, StatsPeriod } from './play-stats';
 
 /** Every counted play, with its timestamp, and the "most played" tables built from them. */
 @Injectable({ providedIn: 'root' })
@@ -67,10 +67,16 @@ export class PlayHistoryService {
                         MAX(h.DatePlayed) AS lastPlayed
                  FROM PlayHistory h
                  LEFT JOIN Track t ON t.Path = h.TrackPath
-                 WHERE h.DatePlayed >= ?
+                 WHERE h.DatePlayed >= ? AND h.DatePlayed < ?
                  GROUP BY h.TrackPath;`,
             )
-            .all(periodStart(period, now)) as PlayHistoryRow[];
+            .all(periodStart(period, now), periodEnd(period, now)) as PlayHistoryRow[];
+    }
+
+    /** Calendar years that have at least one play, newest first (in the phone's time zone). */
+    public getYearsWithPlays(): number[] {
+        const rows = this.db().prepare('SELECT DatePlayed AS d FROM PlayHistory;').all() as Array<{ d: number }>;
+        return [...new Set(rows.map((r) => new Date(r.d).getFullYear()))].sort((a, b) => b - a);
     }
 
     public getSongStats(period: StatsPeriod, now: number = Date.now()): SongStat[] {

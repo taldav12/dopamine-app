@@ -22,6 +22,7 @@ import { MobileAddToPlaylistComponent } from './add-to-playlist.component';
 import { MobileNowPlayingComponent } from './now-playing.component';
 import { MobileAlbumArtComponent } from './album-art.component';
 import { MetadataLookupService } from './metadata-lookup.service';
+import { MetadataService } from '../../app/services/metadata/metadata.service';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 
 type Tab = 'library' | 'folders' | 'playlists' | 'stats' | 'settings';
@@ -33,7 +34,8 @@ type View =
     | { kind: 'artist'; artist: MobileArtist; albums: AlbumModel[] }
     | { kind: 'genre'; genre: GenreModel; tracks: TrackModel[] }
     | { kind: 'folder'; folder: MobileFolder }
-    | { kind: 'playlist'; playlist: PlaylistModel; tracks: TrackModel[] };
+    | { kind: 'playlist'; playlist: PlaylistModel; tracks: TrackModel[] }
+    | { kind: 'favorites' };
 
 @Component({
     selector: 'app-mobile-shell',
@@ -88,6 +90,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         private collectionService: CollectionServiceBase,
         private bridge: MobileBridgeService,
         private lookup: MetadataLookupService,
+        private metadata: MetadataService,
         private zone: NgZone,
         private cd: ChangeDetectorRef,
     ) {}
@@ -129,6 +132,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.subscriptions.add(this.playlistService.playlistsChanged$.subscribe(() => void this.loadPlaylistsAsync()));
         this.subscriptions.add(this.playlistService.playlistTracksChanged$.subscribe(() => void this.refreshPlaylistViewAsync()));
         this.subscriptions.add(this.playback.progressChanged$.subscribe((p) => (this.progress = p)));
+        this.subscriptions.add(this.metadata.loveSaved$.subscribe((t) => this.library.setLove(t.path, t.love)));
 
         // While a scan runs (it collects covers album by album), refresh now and then so covers
         // appear as they arrive instead of all at the end.
@@ -286,6 +290,14 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return this.cached('tracks', () =>
             !this.search.trim() ? this.library.tracks : this.library.tracks.filter((t) => this.matches(t.title, t.artists, t.albumTitle, t.albumArtists)),
         );
+    }
+
+    public get favorites(): TrackModel[] {
+        return this.cached('favorites', () => this.library.favorites);
+    }
+
+    public openFavorites(): void {
+        this.push({ kind: 'favorites' });
     }
 
     public get filteredGenres(): GenreModel[] {

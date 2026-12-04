@@ -1,4 +1,4 @@
-import { buildArtistStats, buildSongStats, creditedArtist, displayAlbumArtist, PlayHistoryRow, songsCsv, periodStart } from './play-stats';
+import { buildArtistStats, buildSongStats, creditedArtist, displayAlbumArtist, PlayHistoryRow, songsCsv, periodStart, periodEnd } from './play-stats';
 
 function row(p: Partial<PlayHistoryRow>): PlayHistoryRow {
     return { path: '/a.mp3', title: 'T', fileName: 'a.mp3', album: 'A', albumArtists: '', artists: '', plays: 1, lastPlayed: 0, ...p };
@@ -48,5 +48,10 @@ describe('play stats', () => {
         const now = 1_000_000_000_000;
         expect(periodStart('week', now)).toBe(now - 7 * 86_400_000);
         expect(periodStart('all', now)).toBe(0);
+    });
+
+    it('covers a whole calendar year', () => {
+        expect(periodStart(2026, 0)).toBe(new Date(2026, 0, 1).getTime());
+        expect(periodEnd(2026, 0)).toBe(new Date(2027, 0, 1).getTime());
     });
 });
