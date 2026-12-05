@@ -216,11 +216,12 @@ export class TrackRepository implements TrackRepositoryBase {
 
         const statement = database.prepare(
             `${QueryParts.selectAlbumDataQueryPart(albumKeyIndex, false)}
-                WHERE t.AlbumKey${albumKeyIndex} = '${albumKey}'
+                WHERE t.AlbumKey${albumKeyIndex} = ?
                 GROUP BY t.AlbumKey${albumKeyIndex};`,
         );
 
-        const albumData: AlbumData[] | undefined = statement.all();
+        // Passed as a parameter, so names with an apostrophe (Can't, Guns N' Roses) work.
+        const albumData: AlbumData[] | undefined = statement.all(albumKey);
 
         return albumData;
     }

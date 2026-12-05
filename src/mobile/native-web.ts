@@ -12,7 +12,9 @@ const DEMO: Array<[string, string, string, string, string, number, number]> = [
     ['Intro', 'Sundial', 'Ara Okafor', 'Ara Okafor', 'Indie', 2019, 42],
     ['Low Tide', 'Low Tide', 'The Harbors', '', 'Rock', 2004, 224],
     ['Undertow', 'Low Tide', 'The Harbors', '', 'Rock', 2004, 198],
-];
+    ["Can't Stop the Feeling!", "Trolls (Original Motion Picture Soundtrack)", 'Justin Timberlake', 'Various Artists', 'Pop', 2016, 236],
+    ["Sweet Child O' Mine", 'Appetite for Destruction', "Guns N' Roses", "Guns N' Roses", 'Rock', 1987, 356],
+]
 
 export class DopamineNativeWeb extends WebPlugin {
     private current?: NowPlayingInfo;
