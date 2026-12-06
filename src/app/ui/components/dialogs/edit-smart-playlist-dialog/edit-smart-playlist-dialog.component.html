@@ -1,6 +1,7 @@
 <app-dialog-header icon="las la-pen" title="{{ this.dialogTitle }}"></app-dialog-header>
 <mat-dialog-content>
-  <div class="p-1 smart-playlist-grid">
+  <div class="p-1 smart-playlist-grid" [class.smart-playlist-grid--mobile]="isMobile">
+    @if (!isMobile) {
     <div class="smart-playlist-grid__image">
       <div class="edit-playlist__image pointer">
         <div
@@ -36,12 +37,24 @@
         }
       </div>
     </div>
+    }
     <div class="smart-playlist-grid__content">
       <mat-form-field class="w-100">
         <input matInput [(ngModel)]="this.playlistName" placeholder="{{ 'playlist-name' | translate }}" />
       </mat-form-field>
       @for (filter of filters; track filter; let i = $index) {
-        <div class="d-flex flex-row align-items-center">
+        <div class="d-flex flex-row align-items-center" [class.filter-rule--mobile]="isMobile">
+          @if (isMobile) {
+            <div class="filter-rule__header">
+              <span>Rule {{ i + 1 }}</span>
+              <app-icon-button
+                class="filter-rule__remove"
+                [ngClass]="{ inactive: filters.length <= 1 }"
+                icon="las la-times"
+                (click)="removeFilter(i)"
+              ></app-icon-button>
+            </div>
+          }
           <mat-form-field class="filter-field mr-2">
             <mat-select
               [(ngModel)]="filter.field"
@@ -100,6 +113,7 @@
               <div class="pointer" [ngClass]="getLoveClass(filter)" (click)="toggleLove(filter)"></div>
             </div>
           }
+          @if (!isMobile) {
           <app-icon-button
             class="remove-filter-button ml-2"
             [ngClass]="{ inactive: filters.length <= 1 }"
@@ -107,14 +121,19 @@
             matTooltip="{{ 'remove' | translate }}"
             (click)="removeFilter(i)"
           ></app-icon-button>
+          }
         </div>
       }
+      @if (isMobile) {
+        <div class="filter-add--mobile pointer" (click)="addFilter()"><i class="las la-plus"></i> Add rule</div>
+      } @else {
       <div class="filter-row d-flex flex-row align-items-center">
         <div class="filter-field mr-2"></div>
         <div class="filter-operator mr-2"></div>
         <div class="filter-value mr-2"></div>
         <app-icon-button icon="las la-plus" matTooltip="{{ 'add-filter' | translate }}" (click)="addFilter()"></app-icon-button>
       </div>
+      }
       <app-toggle-switch class="mt-3" [(isChecked)]="this.matchAnyRule">
         {{ 'add-if-any-rule-matches' | translate }}
       </app-toggle-switch>

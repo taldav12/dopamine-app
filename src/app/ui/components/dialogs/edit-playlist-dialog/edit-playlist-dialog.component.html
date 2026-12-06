@@ -1,6 +1,7 @@
 <app-dialog-header icon="las la-pen" title="{{ this.dialogTitle }}"></app-dialog-header>
 <mat-dialog-content class="overflow-hidden-important">
   <div class="d-flex flex-row">
+    @if (!isMobile) {
     <div class="edit-playlist__image mr-4 pointer">
       <div class="edit-playlist__image__placeholder" matTooltip="{{ 'change-image' | translate }}" (click)="this.changeImageAsync()">
         <svg width="256" height="256" viewBox="0 0 256 256">
@@ -30,8 +31,9 @@
         </div>
       }
     </div>
-    <div class="d-flex flex-column">
-      <mat-form-field>
+    }
+    <div class="d-flex flex-column" [style.flex]="isMobile ? '1 1 auto' : null">
+      <mat-form-field [style.width]="isMobile ? '100%' : null">
         <input
           matInput
           [(ngModel)]="this.playlistName"
@@ -40,7 +42,9 @@
           />
       </mat-form-field>
     </div>
-    <div class="fill"></div>
+    @if (!isMobile) {
+      <div class="fill"></div>
+    }
   </div>
 </mat-dialog-content>
 <mat-dialog-actions>

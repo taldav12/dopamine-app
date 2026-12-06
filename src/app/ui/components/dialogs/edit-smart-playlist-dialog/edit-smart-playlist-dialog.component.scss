@@ -84,3 +84,52 @@
 .limit-unit {
     width: 120px;
 }
+
+/* Phone (portrait): no playlist image, and each rule gets its own block with full-width dropdowns. */
+.smart-playlist-grid--mobile {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.smart-playlist-grid--mobile .smart-playlist-grid__content {
+    grid-column: 1;
+}
+
+.filter-rule--mobile {
+    flex-wrap: wrap;
+    border: 1px solid var(--theme-item-hovered-background, rgba(127, 127, 127, 0.35));
+    border-radius: 8px;
+    padding: 4px 10px 0;
+    margin-bottom: 10px;
+}
+
+.filter-rule__header {
+    flex: 0 0 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    opacity: 0.7;
+    font-size: 12px;
+}
+
+.filter-rule--mobile .filter-field {
+    flex: 0 0 100%;
+    margin-right: 0 !important;
+}
+
+.filter-rule--mobile .filter-operator {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.filter-rule--mobile .filter-value {
+    flex: 0 0 96px;
+    margin-right: 0 !important;
+}
+
+.filter-add--mobile {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 0;
+    color: var(--theme-accent-color);
+}

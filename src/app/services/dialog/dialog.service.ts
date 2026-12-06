@@ -17,6 +17,7 @@ import { TrackModel } from '../track/track-model';
 import { EditTracksDialogComponent } from '../../ui/components/dialogs/edit-tracks-dialog/edit-tracks-dialog.component';
 import { InfoDialogComponent } from '../../ui/components/dialogs/info-dialog/info-dialog.component';
 import { InfoData } from './info-data';
+import { AppConfig } from '../../../environments/environment';
 import { TranslatorServiceBase } from '../translator/translator.service.base';
 import { EditSmartPlaylistDialogComponent } from '../../ui/components/dialogs/edit-smart-playlist-dialog/edit-smart-playlist-dialog.component';
 import { FileFormats } from '../../common/application/file-formats';
@@ -82,6 +83,11 @@ export class DialogService implements DialogServiceBase {
         });
     }
 
+    // On a phone the playlist dialogs use almost the whole screen width.
+    private playlistDialogSize(desktopWidth: string): { width: string; maxWidth?: string } {
+        return AppConfig.mobile ? { width: '94vw', maxWidth: '94vw' } : { width: desktopWidth };
+    }
+
     public async showEditPlaylistDialogAsync(playlist: PlaylistModel): Promise<void> {
         if (playlist.path.endsWith(FileFormats.dspl)) {
             await this.showEditSmartPlaylistDialogAsync(playlist);
@@ -90,7 +96,7 @@ export class DialogService implements DialogServiceBase {
 
         const playlistData = new PlaylistData(playlist);
         const dialogRef: MatDialogRef<EditPlaylistDialogComponent> = this.dialog.open(EditPlaylistDialogComponent, {
-            width: '450px',
+            ...this.playlistDialogSize('450px'),
             data: playlistData,
         });
 
@@ -100,7 +106,7 @@ export class DialogService implements DialogServiceBase {
     public async showEditSmartPlaylistDialogAsync(playlist: PlaylistModel): Promise<void> {
         const playlistData = new PlaylistData(playlist);
         const dialogRef: MatDialogRef<EditSmartPlaylistDialogComponent> = this.dialog.open(EditSmartPlaylistDialogComponent, {
-            width: '750px',
+            ...this.playlistDialogSize('750px'),
             data: playlistData,
         });
 
@@ -111,7 +117,7 @@ export class DialogService implements DialogServiceBase {
         const defaultPlaylist: PlaylistModel = this.playlistModelFactory.createDefault();
         const playlistData: PlaylistData = new PlaylistData(defaultPlaylist);
         const dialogRef: MatDialogRef<EditPlaylistDialogComponent> = this.dialog.open(EditPlaylistDialogComponent, {
-            width: '450px',
+            ...this.playlistDialogSize('450px'),
             data: playlistData,
         });
 
@@ -122,7 +128,7 @@ export class DialogService implements DialogServiceBase {
         const defaultPlaylist: PlaylistModel = this.playlistModelFactory.createDefault();
         const playlistData: PlaylistData = new PlaylistData(defaultPlaylist);
         const dialogRef: MatDialogRef<EditSmartPlaylistDialogComponent> = this.dialog.open(EditSmartPlaylistDialogComponent, {
-            width: '750px',
+            ...this.playlistDialogSize('750px'),
             data: playlistData,
         });
 

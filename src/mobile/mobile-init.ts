@@ -5,6 +5,7 @@ import initSqlJs from 'sql.js';
 import { DEFAULT_SETTINGS } from '../../main/common/settings/default-settings';
 import { DopamineNative, MediaTrack } from './native';
 import { MOBILE_APP_DATA } from './mobile-desktop';
+import { backfillMissingTags } from './tag-backfill';
 
 const vfs = require('./shims/vfs');
 const bus = require('./shims/ipc-bus');
@@ -121,6 +122,7 @@ async function runIndexerAsync(arg: any): Promise<void> {
         if (arg.task === 'always') await indexer.indexCollectionAlwaysAsync();
         else if (arg.task === 'replaygain') indexer.reindexReplayGainForExistingTracks();
         else await indexer.indexCollectionIfOutdatedAsync();
+        backfillMissingTags(new Database(`${MOBILE_APP_DATA}/Dopamine.db`), tracks);
         Database.saveAll();
     } catch (e) {
         console.error('Indexing failed', e);

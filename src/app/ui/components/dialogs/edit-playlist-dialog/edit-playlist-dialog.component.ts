@@ -6,6 +6,7 @@ import { PlaylistData } from '../../../../services/dialog/playlist-data';
 import { PlaylistServiceBase } from '../../../../services/playlist/playlist.service.base';
 import { TranslatorServiceBase } from '../../../../services/translator/translator.service.base';
 import { DesktopBase } from '../../../../common/io/desktop.base';
+import { AppConfig } from '../../../../../environments/environment';
 
 @Component({
     selector: 'app-edit-playlist-dialog',
@@ -14,6 +15,8 @@ import { DesktopBase } from '../../../../common/io/desktop.base';
     standalone: false
 })
 export class EditPlaylistDialogComponent implements OnInit {
+    public readonly isMobile: boolean = !!AppConfig.mobile;
+
     public constructor(
         @Inject(MAT_DIALOG_DATA) public data: PlaylistData,
         private dialogRef: MatDialogRef<EditPlaylistDialogComponent, boolean>,

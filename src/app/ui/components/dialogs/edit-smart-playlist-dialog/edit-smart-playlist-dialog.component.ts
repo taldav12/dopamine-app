@@ -11,6 +11,7 @@ import { SmartPlaylistParser } from '../../../../services/playlist/smart-playlis
 import { DesktopBase } from '../../../../common/io/desktop.base';
 import { Constants } from '../../../../common/application/constants';
 import { GuidFactory } from '../../../../common/guid.factory';
+import { AppConfig } from '../../../../../environments/environment';
 
 export type SmartPlaylistFieldType = 'string' | 'number' | 'boolean';
 
@@ -39,6 +40,8 @@ export interface SmartPlaylistFilter {
     standalone: false
 })
 export class EditSmartPlaylistDialogComponent implements OnInit {
+    public readonly isMobile: boolean = !!AppConfig.mobile;
+
     public constructor(
         @Inject(MAT_DIALOG_DATA) public data: PlaylistData,
         private dialogRef: MatDialogRef<EditSmartPlaylistDialogComponent, boolean>,

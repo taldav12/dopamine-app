@@ -1,0 +1,46 @@
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const initSqlJs = require('sql.js');
+import { backfillMissingTags, BackfillDb } from './tag-backfill';
+
+// Minimal better-sqlite3 style wrapper over sql.js, like the app's shim.
+function wrap(db: any): BackfillDb {
+    return {
+        prepare(sql: string) {
+            return {
+                all: (...params: unknown[]) => {
+                    const st = db.prepare(sql);
+                    st.bind(params);
+                    const rows: unknown[] = [];
+                    while (st.step()) rows.push(st.getAsObject());
+                    st.free();
+                    return rows;
+                },
+                run: (...params: unknown[]) => db.run(sql, params),
+            };
+        },
+    };
+}
+
+describe('backfillMissingTags', () => {
+    it('fills only empty years and genres and leaves everything else alone', async () => {
+        const SQL = await initSqlJs();
+        const raw = new SQL.Database();
+        raw.run('CREATE TABLE Track (Path TEXT, Year INTEGER, Genres TEXT, DateAdded INTEGER, PlayCount INTEGER)');
+        raw.run("INSERT INTO Track VALUES ('/m/risk.mp3', 0, '', 111, 7)");
+        raw.run("INSERT INTO Track VALUES ('/m/old.mp3', 1999, ';Rock;', 222, 3)");
+        raw.run("INSERT INTO Track VALUES ('/m/gone.mp3', NULL, NULL, 333, 0)");
+
+        const changed = backfillMissingTags(wrap(raw), [
+            { path: '/m/risk.mp3', year: 2024, genre: 'Pop' },
+            { path: '/m/old.mp3', year: 2005, genre: 'Jazz' },
+        ]);
+
+        const rows = raw.exec('SELECT Path, Year, Genres, DateAdded, PlayCount FROM Track ORDER BY Path')[0].values;
+        expect(changed).toBe(2);
+        expect(rows).toEqual([
+            ['/m/gone.mp3', null, null, 333, 0],
+            ['/m/old.mp3', 1999, ';Rock;', 222, 3],
+            ['/m/risk.mp3', 2024, ';Pop;', 111, 7],
+        ]);
+    });
+});

@@ -1,13 +1,18 @@
 package io.github.taldav12.dopamine;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.media.MediaMetadataRetriever;
 import android.provider.MediaStore;
+import android.util.Log;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 
 import java.io.File;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Lists every music file Android knows about, with the tags MediaStore read from it. */
 final class MediaScanner {
@@ -33,7 +38,51 @@ final class MediaScanner {
         }
     }
 
+    private static final Pattern YEAR = Pattern.compile("(?<!\\d)(1[89]\\d\\d|20\\d\\d)(?!\\d)");
+
+    /** First plausible 4-digit year in a tag value such as "2024", "2024-12-06" or "20241206T000000". */
+    static long parseYear(String value) {
+        if (value == null) return 0;
+        String v = value.trim();
+        if (v.length() >= 8 && v.substring(0, 8).matches("\\d{8}")) v = v.substring(0, 4);
+        Matcher m = YEAR.matcher(v);
+        return m.find() ? Long.parseLong(m.group(1)) : 0;
+    }
+
+    /**
+     * MediaStore leaves the year at 0 for some tag layouts (e.g. ID3v2.4 TDRC dates, some FLAC/M4A
+     * date fields). Read those files directly. Results are cached per path + modified date so a
+     * file is only opened again after it changes.
+     */
+    private static String[] readFromFile(SharedPreferences cache, String path, long modified) {
+        String key = path + "|" + modified;
+        String cached = cache.getString(key, null);
+        if (cached != null) return cached.split("\\|", -1);
+        long year = 0;
+        String genre = "";
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(path);
+            year = parseYear(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR));
+            if (year == 0) year = parseYear(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE));
+            String g = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE);
+            if (g != null && !g.trim().matches("\\(?\\d+\\)?")) genre = g.trim().replace("|", "/");
+        } catch (Exception ignored) {
+            // unreadable file: remember that it has nothing
+        } finally {
+            try {
+                r.release();
+            } catch (Exception ignored) {
+            }
+        }
+        Log.i("DopamineScan", "Read tags from file: " + path + " year=" + year + " genre=" + genre);
+        String[] out = new String[] { String.valueOf(year), genre };
+        cache.edit().putString(key, out[0] + "|" + out[1]).apply();
+        return out;
+    }
+
     static JSArray scan(Context context) {
+        SharedPreferences cache = context.getSharedPreferences("tag_fallback_v1", Context.MODE_PRIVATE);
         JSArray result = new JSArray();
         String[] projection = null; // all columns; some (album_artist, genre, bitrate) vary by Android version
         String selection = MediaStore.Audio.Media.IS_MUSIC + " != 0";
@@ -56,8 +105,16 @@ final class MediaScanner {
                 t.put("artist", str(c, MediaStore.Audio.Media.ARTIST));
                 t.put("albumArtist", str(c, "album_artist"));
                 t.put("composer", str(c, MediaStore.Audio.Media.COMPOSER));
-                t.put("genre", str(c, "genre"));
-                t.put("year", num(c, MediaStore.Audio.Media.YEAR));
+                String genre = str(c, "genre");
+                long year = num(c, MediaStore.Audio.Media.YEAR);
+                if (year < 1000) year = 0;
+                if (year == 0 || genre.isEmpty()) {
+                    String[] fromFile = readFromFile(cache, path, num(c, MediaStore.Audio.Media.DATE_MODIFIED));
+                    if (year == 0) year = Long.parseLong(fromFile[0]);
+                    if (genre.isEmpty()) genre = fromFile[1];
+                }
+                t.put("genre", genre);
+                t.put("year", year);
                 t.put("trackNumber", track % 1000);
                 t.put("discNumber", disc);
                 t.put("duration", num(c, MediaStore.Audio.Media.DURATION));
