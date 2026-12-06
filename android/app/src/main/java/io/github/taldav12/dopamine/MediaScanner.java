@@ -58,21 +58,24 @@ final class MediaScanner {
         String key = path + "|" + modified;
         String cached = cache.getString(key, null);
         if (cached != null) return cached.split("\\|", -1);
-        long year = 0;
-        String genre = "";
-        MediaMetadataRetriever r = new MediaMetadataRetriever();
-        try {
-            r.setDataSource(path);
-            year = parseYear(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR));
-            if (year == 0) year = parseYear(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE));
-            String g = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE);
-            if (g != null && !g.trim().matches("\\(?\\d+\\)?")) genre = g.trim().replace("|", "/");
-        } catch (Exception ignored) {
-            // unreadable file: remember that it has nothing
-        } finally {
+        TagReader.Tags tags = TagReader.read(path);
+        long year = parseYear(tags.year);
+        String genre = tags.genre.replace("|", "/");
+        if (year == 0 || genre.isEmpty()) {
+            MediaMetadataRetriever r = new MediaMetadataRetriever();
             try {
-                r.release();
+                r.setDataSource(path);
+                if (year == 0) year = parseYear(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR));
+                if (year == 0) year = parseYear(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE));
+                String g = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE);
+                if (genre.isEmpty() && g != null && !g.trim().matches("\\(?\\d+\\)?")) genre = g.trim().replace("|", "/");
             } catch (Exception ignored) {
+                // unreadable file: remember that it has nothing
+            } finally {
+                try {
+                    r.release();
+                } catch (Exception ignored) {
+                }
             }
         }
         Log.i("DopamineScan", "Read tags from file: " + path + " year=" + year + " genre=" + genre);
@@ -82,7 +85,7 @@ final class MediaScanner {
     }
 
     static JSArray scan(Context context) {
-        SharedPreferences cache = context.getSharedPreferences("tag_fallback_v1", Context.MODE_PRIVATE);
+        SharedPreferences cache = context.getSharedPreferences("tag_fallback_v2", Context.MODE_PRIVATE);
         JSArray result = new JSArray();
         String[] projection = null; // all columns; some (album_artist, genre, bitrate) vary by Android version
         String selection = MediaStore.Audio.Media.IS_MUSIC + " != 0";
