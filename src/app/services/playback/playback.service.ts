@@ -1,4 +1,5 @@
 import { PlayCounter } from './play-counter';
+import { AppConfig } from '../../../environments/environment';
 import { PlayHistoryService } from '../play-history/play-history.service';
 import { Injectable } from '@angular/core';
 import { Observable, Subject, Subscription } from 'rxjs';
@@ -369,11 +370,41 @@ export class PlaybackService {
         this.stop();
     }
 
+    /**
+     * The song after the current one. On the phone app the queue never runs dry: after the last
+     * song it starts over from the top, reshuffled first when shuffle is on (loop "all" included,
+     * so every pass through the queue gets a fresh order). Desktop keeps Dopamine's behaviour.
+     */
+    private getTrackAfterCurrent(): TrackModel | undefined {
+        const allowWrapAround: boolean = this.loopMode === LoopMode.All;
+        if (!AppConfig.mobile) {
+            return this.queue.getNextTrack(this.currentTrack, allowWrapAround);
+        }
+
+        const next: TrackModel | undefined = this.queue.getNextTrack(this.currentTrack, false);
+        if (next != undefined || this.queue.numberOfTracks === 0) {
+            return next;
+        }
+
+        if (this._isShuffled) {
+            this.queue.shuffle();
+            // Don't start the new round with the song that just ended.
+            if (this.queue.numberOfTracks > 1 && this.queue.getFirstTrack() === this.currentTrack) {
+                this.queue.moveTrackInPlaybackOrder(0, this.queue.numberOfTracks - 1);
+            }
+            this.scheduleQueueSave();
+            this.logger.info('Reached the end of the queue: reshuffled and starting over', 'PlaybackService', 'getTrackAfterCurrent');
+        } else {
+            this.logger.info('Reached the end of the queue: starting over', 'PlaybackService', 'getTrackAfterCurrent');
+        }
+
+        return this.queue.getFirstTrack();
+    }
+
     public async playNextAsync(): Promise<void> {
         this.increaseCountersForCurrentTrackBasedOnProgress();
 
-        const allowWrapAround: boolean = this.loopMode === LoopMode.All;
-        const trackToPlay: TrackModel | undefined = this.queue.getNextTrack(this.currentTrack, allowWrapAround);
+        const trackToPlay: TrackModel | undefined = this.getTrackAfterCurrent();
 
         if (trackToPlay != undefined) {
             await this.stopAndPlayAsync(trackToPlay, false);
@@ -472,7 +503,12 @@ export class PlaybackService {
             return;
         }
 
-        const nextTrack: TrackModel | undefined = this.queue.getNextTrack(this.currentTrack, this.loopMode === LoopMode.All);
+        // On the phone the round after the last song is decided when it ends (it may be reshuffled),
+        // so nothing is preloaded past the end of the queue.
+        const nextTrack: TrackModel | undefined = this.queue.getNextTrack(
+            this.currentTrack,
+            this.loopMode === LoopMode.All && !AppConfig.mobile,
+        );
 
         if (nextTrack) {
             if (this._preloadTimeoutId !== undefined && this._preloadTimeoutId !== null) {
@@ -543,8 +579,7 @@ export class PlaybackService {
             return;
         }
 
-        const allowWrapAround: boolean = this.loopMode === LoopMode.All;
-        const trackToPlay: TrackModel | undefined = this.queue.getNextTrack(this.currentTrack, allowWrapAround);
+        const trackToPlay: TrackModel | undefined = this.getTrackAfterCurrent();
 
         if (trackToPlay != undefined) {
             await this.playAsync(trackToPlay, false);
