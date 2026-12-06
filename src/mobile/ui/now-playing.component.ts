@@ -1,4 +1,4 @@
-import { Component, EventEmitter, OnDestroy, OnInit, Output } from '@angular/core';
+import { Component, ElementRef, EventEmitter, OnDestroy, OnInit, Output } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { PlaybackService } from '../../app/services/playback/playback.service';
 import { PlaybackProgress } from '../../app/services/playback/playback-progress';
@@ -128,6 +128,7 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         public library: MobileLibraryService,
         public bridge: MobileBridgeService,
         private lyricsService: LyricsServiceBase,
+        private host: ElementRef<HTMLElement>,
     ) {}
 
     public get track(): TrackModel | undefined {
@@ -156,6 +157,7 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         this.subscriptions.add(
             this.playback.playbackStarted$.subscribe(() => {
                 if (this.panel === 'lyrics') void this.loadLyricsAsync();
+                if (this.panel === 'queue') this.scrollQueueToCurrent(true);
             }),
         );
         this.removeBack = this.bridge.pushBackHandler(() => {
@@ -175,6 +177,22 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     public togglePanel(p: 'lyrics' | 'queue'): void {
         this.panel = this.panel === p ? 'cover' : p;
         if (this.panel === 'lyrics') void this.loadLyricsAsync();
+        if (this.panel === 'queue') this.scrollQueueToCurrent(false);
+    }
+
+    /**
+     * Puts the playing song at the top of the queue list. Near the end of the queue the list
+     * can't scroll that far, so it simply stops at the bottom with the song further down.
+     */
+    private scrollQueueToCurrent(smooth: boolean): void {
+        // Wait for Angular to render the list (and the new playing highlight).
+        setTimeout(() => {
+            const list = this.host.nativeElement.querySelector<HTMLElement>('.m-np__queue');
+            const row = list?.querySelector<HTMLElement>('.m-track--playing');
+            if (!list || !row) return;
+            const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+            list.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
+        });
     }
 
     private async loadLyricsAsync(): Promise<void> {
