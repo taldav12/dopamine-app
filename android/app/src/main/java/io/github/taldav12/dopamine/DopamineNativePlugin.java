@@ -271,8 +271,16 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
             if (track != null && track.has("path")) tracks.add(track);
         }
         String afterPath = call.getString("afterPath");
-        Log.i("DopaminePlayer", "setNext " + tracks.size() + " songs" + (tracks.isEmpty() ? "" : ", first " + tracks.get(0).optString("path")));
+        boolean append = Boolean.TRUE.equals(call.getBoolean("append", false));
+        Log.i("DopaminePlayer", (append ? "addNext " : "setNext ") + tracks.size() + " songs" + (tracks.isEmpty() ? "" : ", first " + tracks.get(0).optString("path")));
         withController(call, c -> {
+            if (append) {
+                // More songs after the ones the player already has (the queue moved on by one).
+                List<MediaItem> more = new ArrayList<>();
+                for (JSObject t : tracks) more.add(toMediaItem(t));
+                if (!more.isEmpty()) c.addMediaItems(more);
+                return;
+            }
             int current = c.getCurrentMediaItemIndex();
             MediaItem playing = c.getCurrentMediaItem();
             int start = 0;

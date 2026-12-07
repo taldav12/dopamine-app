@@ -184,8 +184,12 @@ export class DopamineNativeWeb extends WebPlugin {
         this.ensureTimer();
     }
 
-    public async playerSetNext(o: { track?: NowPlayingInfo; tracks?: NowPlayingInfo[]; afterPath?: string }): Promise<void> {
+    public async playerSetNext(o: { track?: NowPlayingInfo; tracks?: NowPlayingInfo[]; afterPath?: string; append?: boolean }): Promise<void> {
         let list = o.tracks ?? (o.track ? [o.track] : []);
+        if (o.append) {
+            this.upcoming.push(...list);
+            return;
+        }
         if (o.afterPath && this.current && o.afterPath !== this.current.path) {
             const k = list.findIndex((t) => t.path === this.current!.path);
             if (k < 0) return;

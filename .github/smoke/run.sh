@@ -101,9 +101,11 @@ tap 371 626 2
 adb shell log -t SmokeTest "background test start"
 adb shell input keyevent KEYCODE_HOME; sleep 2
 adb shell input keyevent KEYCODE_POWER; sleep 30
-# Media "next" twice and "previous" once while locked, like the widget or lock screen buttons
-adb shell cmd media_session dispatch next; sleep 3
-adb shell cmd media_session dispatch next; sleep 3
+# Media "next" 25 times and "previous" once while locked, like the widget or lock screen buttons.
+# More than the queue holds, so it also checks the player starts over by itself.
+for i in $(seq 1 25); do adb shell cmd media_session dispatch next; sleep 1; done
+adb shell log -t SmokeTest "skipped 25 songs while locked"
+adb shell dumpsys media_session | grep -E "description=" | head -3 > $OUT/background-after-skips.txt || true
 adb shell cmd media_session dispatch previous; sleep 20
 adb shell dumpsys activity processes > $OUT/processes.txt 2>&1 || true
 adb shell ps -A -o PID,S,NAME > $OUT/ps.txt 2>&1 || true

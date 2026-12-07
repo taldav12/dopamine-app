@@ -188,6 +188,53 @@ export class Queue {
         this.playbackOrder = this.shuffler.shuffle<number>(this.playbackOrder);
     }
 
+    /** The songs after `track` in playback order, up to `max` (not past the end of the queue). */
+    public getTracksAfter(track: TrackModel | undefined, max: number): TrackModel[] {
+        if (track == undefined || max <= 0) {
+            return [];
+        }
+
+        const playbackOrderIndex: number = this.getPlaybackOrderIndex(track);
+        if (playbackOrderIndex < 0) {
+            return [];
+        }
+
+        return this.playbackOrder.slice(playbackOrderIndex + 1, playbackOrderIndex + 1 + max).map((i: number) => this._tracks[i]);
+    }
+
+    /** The queue's songs in a new random order, without changing the queue. */
+    public getShuffledTracks(): TrackModel[] {
+        return this.shuffler.shuffle<TrackModel>([...this._tracks]);
+    }
+
+    /**
+     * Puts the queue in the given order. `tracks` must be the queue's own songs (a reordering of
+     * tracksInPlaybackOrder); otherwise nothing changes.
+     */
+    public setPlaybackOrder(tracks: TrackModel[]): boolean {
+        if (tracks.length !== this._tracks.length) {
+            return false;
+        }
+
+        const indexOf: Map<TrackModel, number> = new Map(this._tracks.map((t: TrackModel, i: number): [TrackModel, number] => [t, i]));
+        const order: number[] = [];
+        for (const track of tracks) {
+            const index: number | undefined = indexOf.get(track);
+            if (index == undefined) {
+                return false;
+            }
+            order.push(index);
+        }
+
+        if (new Set(order).size !== order.length) {
+            return false;
+        }
+
+        this.playbackOrder = order;
+
+        return true;
+    }
+
     public getPlaybackOrderIndex(track: TrackModel): number {
         const queuedTracksIndex: number = this._tracks.indexOf(track);
 

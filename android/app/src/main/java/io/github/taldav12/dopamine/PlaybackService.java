@@ -22,9 +22,10 @@ import androidx.media3.session.MediaSessionService;
 
 /**
  * Plays music in the background with ExoPlayer. Android shows the media notification and lock
- * screen controls for it. Dopamine's queue logic stays in the app: the player only ever holds
- * the current track and the one Dopamine said comes next, so "next" and "previous" presses are
- * passed back to the app.
+ * screen controls for it. Dopamine's queue logic stays in the app, which hands the player the
+ * next songs of the queue (up to a thousand, running on into the next pass through the queue).
+ * Like a built-in music player, "next" and "previous" are handled right here, so they keep
+ * working however long Android keeps the app asleep.
  */
 public class PlaybackService extends MediaSessionService {
 
@@ -77,7 +78,7 @@ public class PlaybackService extends MediaSessionService {
     }
 
     /** Finished songs kept in the player, so "previous" can go back without the app. */
-    private static final int HISTORY = 20;
+    private static final int HISTORY = 100;
     private String pendingSkipReason = "next";
 
     static boolean hasAppListener() {

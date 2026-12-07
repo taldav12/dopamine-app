@@ -1,0 +1,141 @@
+// The phone's native player gets a long list of upcoming songs so skipping keeps working while
+// Android has the app asleep. These check the queue helpers behind that list, and that the app
+// only sends the new songs at the end when the queue moves on.
+
+const calls: { method: string; options: any }[] = [];
+
+jest.mock('./native', () => ({
+    DopamineNative: new Proxy(
+        {},
+        {
+            get: (_target, method: string) => async (options: unknown) => {
+                calls.push({ method, options });
+                if (method === 'addListener') return { remove: async () => undefined };
+                return undefined;
+            },
+        },
+    ),
+}));
+
+// Plain TypeScript tests: the Angular decorator on Queue isn't needed here.
+jest.mock('@angular/core', () => ({ Injectable: () => () => undefined }));
+
+(global as any).AudioContext = class {
+    public createAnalyser(): unknown {
+        return {};
+    }
+    public suspend(): Promise<void> {
+        return Promise.resolve();
+    }
+};
+(global as any).performance = (global as any).performance ?? { now: () => Date.now() };
+
+import { Queue } from '../app/services/playback/queue';
+import { NativeAudioPlayer } from './native-audio-player';
+
+function track(path: string, love: number = 0): any {
+    return {
+        path,
+        title: path,
+        artists: '',
+        albumTitle: '',
+        durationInMilliseconds: 1000,
+        love,
+        clone: function () {
+            return this;
+        },
+    };
+}
+
+const shuffler = { shuffle: <T>(a: T[]): T[] => a.reverse() };
+const logger = { info: () => undefined };
+
+describe('Queue helpers', () => {
+    it('lists the songs after one in playback order', () => {
+        const q = new Queue(shuffler as any, logger as any);
+        const tracks = ['a', 'b', 'c', 'd'].map((p) => track(p));
+        q.setTracks(tracks, false);
+        expect(q.getTracksAfter(tracks[1], 10).map((t) => t.path)).toEqual(['c', 'd']);
+        expect(q.getTracksAfter(tracks[0], 2).map((t) => t.path)).toEqual(['b', 'c']);
+        expect(q.getTracksAfter(tracks[3], 10)).toEqual([]);
+    });
+
+    it('takes a planned order and refuses one that is not the queue', () => {
+        const q = new Queue(shuffler as any, logger as any);
+        const tracks = ['a', 'b', 'c'].map((p) => track(p));
+        q.setTracks(tracks, false);
+        expect(q.setPlaybackOrder([tracks[2], tracks[0], tracks[1]])).toBe(true);
+        expect(q.tracksInPlaybackOrder.map((t) => t.path)).toEqual(['c', 'a', 'b']);
+        expect(q.setPlaybackOrder([tracks[0], tracks[0], tracks[1]])).toBe(false);
+        expect(q.setPlaybackOrder([tracks[0], track('x'), tracks[1]])).toBe(false);
+        expect(q.tracksInPlaybackOrder.map((t) => t.path)).toEqual(['c', 'a', 'b']);
+    });
+
+    it('shuffles a copy without changing the queue', () => {
+        const q = new Queue(shuffler as any, logger as any);
+        const tracks = ['a', 'b', 'c'].map((p) => track(p));
+        q.setTracks(tracks, false);
+        expect(q.getShuffledTracks().map((t) => t.path)).toEqual(['c', 'b', 'a']);
+        expect(q.tracksInPlaybackOrder.map((t) => t.path)).toEqual(['a', 'b', 'c']);
+    });
+});
+
+describe('NativeAudioPlayer upcoming songs', () => {
+    const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+    const setNextCalls = (): any[] => calls.filter((c) => c.method === 'playerSetNext').map((c) => c.options);
+
+    let player: NativeAudioPlayer;
+
+    beforeEach(() => {
+        calls.length = 0;
+        player = new NativeAudioPlayer();
+    });
+
+    afterEach(() => player.stop());
+
+    it('after a song starts, only ever sends the songs it has not sent yet', async () => {
+        const songs = ['a', 'b', 'c', 'd', 'e'].map((p) => track(p));
+        await player.playAsync(songs[0]);
+        player.preloadUpcoming(songs.slice(1, 4));
+        await settle();
+        player.preloadUpcoming(songs.slice(1, 5));
+        await settle();
+        player.preloadUpcoming(songs.slice(1, 5));
+        await settle();
+
+        const sent = setNextCalls();
+        expect(sent.length).toBe(2);
+        // Just after loading a song the player holds only that song, so adding is enough.
+        expect(sent[0].append).toBe(true);
+        expect(sent[0].tracks.map((t: any) => t.path)).toEqual(['b', 'c', 'd']);
+        expect(sent[1].append).toBe(true);
+        expect(sent[1].tracks.map((t: any) => t.path)).toEqual(['e']);
+    });
+
+    it('sends the whole list again when the queue order changed', async () => {
+        const songs = ['a', 'b', 'c', 'd'].map((p) => track(p));
+        await player.playAsync(songs[0]);
+        player.preloadUpcoming([songs[1], songs[2], songs[3]]);
+        await settle();
+        player.preloadUpcoming([songs[3], songs[1], songs[2]]);
+        await settle();
+
+        const sent = setNextCalls();
+        expect(sent.length).toBe(2);
+        expect(sent[1].append).toBeFalsy();
+        expect(sent[1].afterPath).toBe('a');
+    });
+
+    it('sends the whole list again when a song became a favorite', async () => {
+        await player.playAsync(track('a'));
+        player.preloadUpcoming([track('b'), track('c')]);
+        await settle();
+        player.preloadUpcoming([track('b', 1), track('c'), track('d')]);
+        await settle();
+
+        const sent = setNextCalls();
+        expect(sent.length).toBe(2);
+        expect(sent[1].append).toBeFalsy();
+        expect(sent[1].tracks[0].loved).toBe(true);
+    });
+});

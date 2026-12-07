@@ -55,6 +55,11 @@ export class PlaybackService {
     private _audioPlayer: IAudioPlayer;
     private _preloadTimeoutId: NodeJS.Timeout | number | undefined;
     private _queueSaveTimeoutId: NodeJS.Timeout | number | undefined;
+    // Phone app: the next pass through the queue, planned ahead so the native player can carry on
+    // into it by itself while the app sleeps. `basis` is the queue order it was planned after.
+    private _nextRound?: { basis: TrackModel[]; isShuffled: boolean; tracks: TrackModel[] };
+    /** Phone app: how many songs ahead the native player gets. Enough to skip on practically forever. */
+    private static readonly nativeUpcomingCount: number = 1000;
 
     public constructor(
         private audioPlayerFactory: AudioPlayerFactory,
@@ -393,19 +398,57 @@ export class PlaybackService {
             return next;
         }
 
+        this.startNextRound();
+
+        return this.queue.getFirstTrack();
+    }
+
+    /**
+     * Phone app: the queue reached its end and starts over. With shuffle on it gets the order
+     * planned earlier (the one the native player was already given), so the app and the player agree.
+     */
+    private startNextRound(): void {
         if (this._isShuffled) {
-            this.queue.shuffle();
+            const planned: TrackModel[] = this.plannedNextRound();
+            this._nextRound = undefined;
+            if (!this.queue.setPlaybackOrder(planned)) {
+                this.queue.shuffle();
+            }
             // Don't start the new round with the song that just ended.
             if (this.queue.numberOfTracks > 1 && this.queue.getFirstTrack() === this.currentTrack) {
                 this.queue.moveTrackInPlaybackOrder(0, this.queue.numberOfTracks - 1);
             }
             this.scheduleQueueSave();
-            this.logger.info('Reached the end of the queue: reshuffled and starting over', 'PlaybackService', 'getTrackAfterCurrent');
+            this.logger.info('Reached the end of the queue: reshuffled and starting over', 'PlaybackService', 'startNextRound');
         } else {
-            this.logger.info('Reached the end of the queue: starting over', 'PlaybackService', 'getTrackAfterCurrent');
+            this.logger.info('Reached the end of the queue: starting over', 'PlaybackService', 'startNextRound');
+        }
+    }
+
+    /** The order of the next pass through the queue: reshuffled when shuffle is on. */
+    private plannedNextRound(): TrackModel[] {
+        const order: TrackModel[] = this.queue.tracksInPlaybackOrder;
+        const planned = this._nextRound;
+        if (
+            planned != undefined &&
+            planned.isShuffled === this._isShuffled &&
+            planned.basis.length === order.length &&
+            planned.basis.every((t: TrackModel, i: number): boolean => t === order[i])
+        ) {
+            return planned.tracks;
         }
 
-        return this.queue.getFirstTrack();
+        let tracks: TrackModel[] = order;
+        if (this._isShuffled) {
+            tracks = this.queue.getShuffledTracks();
+            // Don't start the new round with the song that ends this one.
+            if (tracks.length > 1 && tracks[0] === order[order.length - 1]) {
+                tracks.push(tracks.shift()!);
+            }
+        }
+        this._nextRound = { basis: order, isShuffled: this._isShuffled, tracks };
+
+        return tracks;
     }
 
     public async playNextAsync(): Promise<void> {
@@ -511,17 +554,23 @@ export class PlaybackService {
         this.preloadNextTrackAfterDelay();
     }
 
-    /** The songs after the current one in playback order (up to `max`, not past the queue's end). */
+    /**
+     * The songs after the current one in playback order, up to `max`. Past the end of the queue
+     * the list goes on with the next pass through it (as the phone app starts over there).
+     */
     private upcomingTracks(max: number): TrackModel[] {
-        const upcoming: TrackModel[] = [];
-        let track: TrackModel | undefined = this.currentTrack;
-        while (upcoming.length < max) {
-            const next: TrackModel | undefined = this.queue.getNextTrack(track, false);
-            if (next == undefined || next === this.currentTrack || upcoming.includes(next)) break;
-            upcoming.push(next);
-            track = next;
+        if (this.queue.numberOfTracks === 0) {
+            return [];
         }
-        return upcoming;
+        const inQueue: boolean = this.currentTrack != undefined && this.queue.getPlaybackOrderIndex(this.currentTrack) >= 0;
+        const rest: TrackModel[] = inQueue
+            ? this.queue.getTracksAfter(this.currentTrack, max)
+            : this.queue.tracksInPlaybackOrder.slice(0, max);
+        if (rest.length >= max) {
+            return rest;
+        }
+
+        return [...rest, ...this.plannedNextRound().slice(0, max - rest.length)];
     }
 
     /**
@@ -539,7 +588,7 @@ export class PlaybackService {
         if (this._preloadTimeoutId !== undefined && this._preloadTimeoutId !== null) {
             clearTimeout(this._preloadTimeoutId);
         }
-        this._audioPlayer.preloadUpcoming(this.loopMode === LoopMode.One ? [] : this.upcomingTracks(10));
+        this._audioPlayer.preloadUpcoming(this.loopMode === LoopMode.One ? [] : this.upcomingTracks(PlaybackService.nativeUpcomingCount));
         return true;
     }
 
@@ -663,6 +712,17 @@ export class PlaybackService {
         if (reason === 'auto' && this.loopMode === LoopMode.One && this.currentTrack != undefined) {
             await this.playAsync(this.currentTrack, false);
             return;
+        }
+
+        // The native player went on past the end of the queue into the next pass (planned earlier).
+        if (
+            AppConfig.mobile &&
+            reason !== 'previous' &&
+            this.currentTrack != undefined &&
+            this.queue.getPlaybackOrderIndex(this.currentTrack) >= 0 &&
+            this.queue.getNextTrack(this.currentTrack, false) == undefined
+        ) {
+            this.startNextRound();
         }
 
         this.postPlay(preloadedTrack, reason === 'previous', at);

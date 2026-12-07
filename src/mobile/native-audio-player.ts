@@ -7,6 +7,9 @@ import { DopamineNative, NowPlayingInfo } from './native';
 // Plays audio through Android's own media player (ExoPlayer, in a foreground service) instead
 // of the WebView. That gives screen-off playback, lock screen and notification controls, and
 // gapless transitions to the preloaded next track even when the app is in the background.
+/** Songs played before the current one that "previous" can go back to without the app. */
+const HISTORY = 100;
+
 export class NativeAudioPlayer implements IAudioPlayer {
     private playbackFinished: Subject<void> = new Subject();
     private playbackFailed: Subject<string> = new Subject();
@@ -18,6 +21,9 @@ export class NativeAudioPlayer implements IAudioPlayer {
     private current?: TrackModel;
     // Songs handed to the native player to play after the current one (see preloadUpcoming).
     private upcoming: TrackModel[] = [];
+    // Whether `upcoming` is exactly what the native player has after the current song. When it
+    // is, new songs are simply added at the end instead of sending the whole list again.
+    private upcomingKnown: boolean = true;
     public lastTransitionAt?: number;
     public lastTransitionReason?: 'auto' | 'next' | 'previous';
     // Songs played before the current one, newest last: the native player can go back to them
@@ -94,8 +100,10 @@ export class NativeAudioPlayer implements IAudioPlayer {
                     }
                     started = this.history[back];
                     // Going back: forget it and anything after it; the current song is added again.
+                    // The player still holds the songs after it; the app sends a fresh list.
                     this.history = this.history.slice(0, back);
                     this.upcoming = [];
+                    this.upcomingKnown = false;
                 }
                 this.lastTransitionAt = typeof e.at === 'number' ? e.at : Date.now();
                 this.lastTransitionReason = e.reason ?? 'auto';
@@ -166,7 +174,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
 
     private setCurrent(track: TrackModel): void {
         if (this.current && this.current !== track) {
-            this.history = [...this.history.filter((t) => t !== track), this.current].slice(-20);
+            this.history = [...this.history.filter((t) => t !== track), this.current].slice(-HISTORY);
         }
         this.current = track;
     }
@@ -187,6 +195,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
     public adopt(track: TrackModel, positionMs: number, isPlaying: boolean): void {
         this.setCurrent(track);
         this.upcoming = [];
+        this.upcomingKnown = false;
         this.durationMs = track.durationInMilliseconds;
         this._isPaused = !isPlaying;
         this.setPosition(positionMs, isPlaying);
@@ -215,6 +224,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
     public async playAsync(track: TrackModel): Promise<void> {
         this.setCurrent(track);
         this.upcoming = [];
+        this.upcomingKnown = true;
         this.durationMs = track.durationInMilliseconds;
         this._isPaused = false;
         this.setPosition(0, true);
@@ -241,6 +251,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
     public async startPausedAsync(track: TrackModel, skipSeconds: number): Promise<void> {
         this.setCurrent(track);
         this.upcoming = [];
+        this.upcomingKnown = true;
         this.durationMs = track.durationInMilliseconds;
         this._isPaused = true;
         this.setPosition(skipSeconds * 1000, false);
@@ -253,6 +264,8 @@ export class NativeAudioPlayer implements IAudioPlayer {
     }
 
     public stop(): void {
+        this.upcoming = [];
+        this.upcomingKnown = true;
         this._isPaused = false;
         this.setPosition(0, false);
         this.stopPolling();
@@ -295,17 +308,36 @@ export class NativeAudioPlayer implements IAudioPlayer {
     }
 
     /**
-     * Hands the native player the next songs in the queue, so it can keep playing through them
-     * by itself when Android puts the app to sleep in the background.
+     * Hands the native player the next songs in the queue, so it can keep playing (and skipping)
+     * through them by itself when Android puts the app to sleep in the background.
+     * Usually the player already has most of them from earlier: then only the new ones at the
+     * end are sent, so a long list costs nothing on each song change.
      */
     public preloadUpcoming(tracks: TrackModel[]): void {
+        const same = (a: TrackModel, b: TrackModel): boolean => a.path === b.path && a.love === b.love;
+        const sent: TrackModel[] = this.upcoming;
+        const extendsSent: boolean =
+            this.upcomingKnown && sent.length <= tracks.length && sent.every((t: TrackModel, i: number) => same(t, tracks[i]));
         this.upcoming = [...tracks];
+        this.upcomingKnown = true;
+        const added: TrackModel[] | undefined = extendsSent ? tracks.slice(sent.length) : undefined;
+        if (added != undefined && added.length === 0) return;
+
         const afterPath = this.current?.path;
         const load = this.loadCounter;
         void this.run('setNext', async () => {
             // A newer song was started meanwhile; Dopamine will queue its own next songs.
             if (load !== this.loadCounter) return;
-            await DopamineNative.playerSetNext({ tracks: tracks.map((t) => this.info(t)), afterPath });
+            try {
+                if (added != undefined) {
+                    await DopamineNative.playerSetNext({ tracks: added.map((t) => this.info(t)), append: true });
+                } else {
+                    await DopamineNative.playerSetNext({ tracks: tracks.map((t) => this.info(t)), afterPath });
+                }
+            } catch (e) {
+                this.upcomingKnown = false;
+                throw e;
+            }
         });
     }
 

@@ -60,8 +60,9 @@ export interface DopamineNativePlugin {
      * Songs to play after the current one, in order. The native player moves through them on its
      * own, so music keeps going while the app is asleep in the background. `afterPath` is the song
      * the app thinks is playing; if the player has already moved on, it keeps only what follows.
+     * With `append`, the songs are added after the ones the player already has.
      */
-    playerSetNext(options: { track?: NowPlayingInfo; tracks?: NowPlayingInfo[]; afterPath?: string }): Promise<void>;
+    playerSetNext(options: { track?: NowPlayingInfo; tracks?: NowPlayingInfo[]; afterPath?: string; append?: boolean }): Promise<void>;
     playerPlay(): Promise<void>;
     playerPause(): Promise<void>;
     playerStop(): Promise<void>;
