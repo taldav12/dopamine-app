@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, NgZone, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import { AlbumModel } from '../../app/services/album/album-model';
@@ -79,6 +79,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     private toastTimer?: ReturnType<typeof setTimeout>;
     private subscriptions: Subscription = new Subscription();
     private removeBack?: () => void;
+    @ViewChild(MobileStatsComponent) private stats?: MobileStatsComponent;
     private lastResumeScan: number = Date.now();
     private scanRefresh?: ReturnType<typeof setInterval>;
 
@@ -212,6 +213,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         }
         if (this.canGoBack) {
             this.stacks[this.tab] = this.stacks[this.tab].slice(0, -1);
+            return true;
+        }
+        // The stats screen's own pages: artist or album, then the top lists.
+        if (this.tab === 'stats' && this.stats?.back()) {
             return true;
         }
         if (this.tab !== 'library') {

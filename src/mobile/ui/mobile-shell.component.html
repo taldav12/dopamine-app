@@ -11,7 +11,7 @@
                         @case ('library') { collection }
                         @case ('folders') { folders }
                         @case ('playlists') { playlists }
-                        @case ('stats') { most played }
+                        @case ('stats') { your stats }
                         @case ('settings') { settings }
                     }
                 </h1>
@@ -287,7 +287,7 @@
 
             <!-- ================= Stats and settings ================= -->
             @case ('stats') {
-                <app-mobile-stats (toast)="showToast($event)"></app-mobile-stats>
+                <app-mobile-stats (toast)="showToast($event)" (play)="playListAsync($event.tracks, $event.index)"></app-mobile-stats>
             }
             @case ('settings') {
                 <app-mobile-settings (toast)="showToast($event)"></app-mobile-settings>
@@ -316,7 +316,7 @@
         <button [class.is-on]="tab === 'library'" (click)="selectTab('library')" aria-label="Library"><i class="las la-compact-disc"></i><span>library</span></button>
         <button [class.is-on]="tab === 'folders'" (click)="selectTab('folders')" aria-label="Folders"><i class="las la-folder"></i><span>folders</span></button>
         <button [class.is-on]="tab === 'playlists'" (click)="selectTab('playlists')" aria-label="Playlists"><i class="las la-list"></i><span>playlists</span></button>
-        <button [class.is-on]="tab === 'stats'" (click)="selectTab('stats')" aria-label="Most played"><i class="las la-chart-bar"></i><span>stats</span></button>
+        <button [class.is-on]="tab === 'stats'" (click)="selectTab('stats')" aria-label="Your stats"><i class="las la-chart-bar"></i><span>stats</span></button>
         <button [class.is-on]="tab === 'settings'" (click)="selectTab('settings')" aria-label="Settings"><i class="las la-cog"></i><span>settings</span></button>
     </nav>
 

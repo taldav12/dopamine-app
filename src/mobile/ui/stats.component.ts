@@ -1,18 +1,75 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, EventEmitter, OnDestroy, OnInit, Output } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { PlayHistoryService } from '../../app/services/play-history/play-history.service';
-import { ArtistStat, artistsCsv, SongStat, songsCsv, StatsPeriod } from '../../app/services/play-history/play-stats';
+import {
+    AlbumStat,
+    albumsCsv,
+    ArtistStat,
+    artistsCsv,
+    formatPlaytime,
+    formatSkipRatio,
+    GenreStat,
+    genresCsv,
+    SongStat,
+    songsCsv,
+    sortStats,
+    StatsPeriod,
+    StatsReport,
+    StatsSort,
+} from '../../app/services/play-history/play-stats';
+import { TrackModel } from '../../app/services/track/track-model';
 import { DopamineNative } from '../native';
+import { MobileAlbumArtComponent } from './album-art.component';
+import { ArtistPhotoService } from './artist-photo.service';
+import { MobileLibraryService } from './mobile-library.service';
 
-/** Most played songs and artists, filtered by period, with CSV export. */
+type Screen = 'summary' | 'details';
+type ListTab = 'artists' | 'albums' | 'songs' | 'genres';
+type Drill = { kind: 'artist'; artist: ArtistStat } | { kind: 'album'; album: AlbumStat };
+
+/** One line in a ranked list, whatever it lists. */
+interface Row {
+    id: string;
+    rank: number;
+    title: string;
+    sub: string;
+    time: string;
+    meta: string;
+    track?: TrackModel;
+    artLabel: string;
+    /** Artist rows: the name to show a photo for. */
+    photoFor?: string;
+    round: boolean;
+    open: () => void;
+}
+
+const TOP = 5;
+const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], playtimeMs: 0, plays: 0 };
+
+/** Card colors per period: two for the background, one for highlights. */
+const PALETTES: Array<[string, string, string]> = [
+    ['#3a0ca3', '#f72585', '#4cc9f0'],
+    ['#0d3b66', '#1f8a70', '#f4d35e'],
+    ['#2d0b59', '#c2185b', '#ffd54f'],
+    ['#7f1d1d', '#ea580c', '#fde68a'],
+    ['#1e1b4b', '#7c3aed', '#a3e635'],
+];
+
+/**
+ * Listening stats: a summary card in the style of a year-in-review (top artist photo, top 5
+ * artists and songs, minutes listened, top genre), and ranked lists of artists, albums, songs
+ * and genres by listening time with plays and skip ratios, which open into each artist or album.
+ */
 @Component({
     selector: 'app-mobile-stats',
     standalone: true,
+    imports: [MobileAlbumArtComponent, NgTemplateOutlet],
     template: `
         <div class="m-stats">
             <div class="m-seg">
-                <button [class.is-on]="view === 'songs'" (click)="setView('songs')">songs</button>
-                <button [class.is-on]="view === 'artists'" (click)="setView('artists')">artists</button>
+                <button [class.is-on]="screen === 'summary'" (click)="setScreen('summary')">summary</button>
+                <button [class.is-on]="screen === 'details'" (click)="setScreen('details')">top lists</button>
             </div>
             <div class="m-chips">
                 <button class="m-chip" [class.is-on]="period === 'week'" (click)="setPeriod('week')">week</button>
@@ -28,80 +85,560 @@ import { DopamineNative } from '../native';
                 <div class="m-menu-backdrop" (click)="yearMenuOpen = false"></div>
                 <div class="m-menu">
                     <button class="m-menu__item" [class.is-on]="period === 'year'" (click)="setPeriod('year')">
-                        past 12 months @if (period === 'year') {<i class="las la-check"></i>}
+                        past 12 months
+                        @if (period === 'year') {
+                            <i class="las la-check"></i>
+                        }
                     </button>
                     @for (y of years; track y) {
                         <button class="m-menu__item" [class.is-on]="period === y" (click)="setPeriod(y)">
-                            {{ y }} @if (period === y) {<i class="las la-check"></i>}
+                            {{ y }}
+                            @if (period === y) {
+                                <i class="las la-check"></i>
+                            }
                         </button>
                     }
                 </div>
             }
+
             <div class="m-scroll">
-                @if (view === 'songs') {
-                    <table class="m-table">
-                        <colgroup><col style="width: 32%" /><col style="width: 27%" /><col style="width: 27%" /><col style="width: 14%" /></colgroup>
-                        <thead>
-                            <tr><th>Song</th><th>Album</th><th>Artist</th><th class="num">#</th></tr>
-                        </thead>
-                        <tbody>
-                            @for (s of songs; track s.path) {
-                                <tr>
-                                    <td>{{ s.song }}</td>
-                                    <td class="dim">{{ s.album }}</td>
-                                    <td class="dim">{{ s.artist }}</td>
-                                    <td class="num">{{ s.plays }}</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                    @if (songs.length === 0) {
+                @if (screen === 'summary') {
+                    @if (report.plays === 0 && report.playtimeMs === 0) {
                         <div class="m-empty">{{ emptyText }}</div>
+                    } @else {
+                        <div class="w-card" [style.--w-c1]="palette[0]" [style.--w-c2]="palette[1]" [style.--w-c3]="palette[2]">
+                            <button class="w-photo" (click)="topArtist && openArtist(topArtist)" aria-label="Top artist">
+                                @if (topArtistPhoto) {
+                                    <img [src]="topArtistPhoto" alt="" (error)="topArtistPhoto = ''" />
+                                } @else if (topArtist) {
+                                    <app-mobile-album-art
+                                        [track]="trackFor(topArtist.path)"
+                                        [label]="topArtist.artist"
+                                        [size]="600"
+                                    ></app-mobile-album-art>
+                                }
+                            </button>
+                            <div class="w-cols">
+                                <div class="w-col">
+                                    <button class="w-h" (click)="openList('artists')">Top Artists</button>
+                                    @for (a of topArtists; track a.key; let i = $index) {
+                                        <button class="w-item" (click)="openArtist(a)">
+                                            <span class="w-n">{{ i + 1 }}</span><span class="w-name">{{ a.artist }}</span>
+                                        </button>
+                                    }
+                                </div>
+                                <div class="w-col">
+                                    <button class="w-h" (click)="openList('songs')">Top Songs</button>
+                                    @for (s of topSongs; track s.path; let i = $index) {
+                                        <button class="w-item" (click)="playSongs(topSongs, i)">
+                                            <span class="w-n">{{ i + 1 }}</span><span class="w-name">{{ s.song }}</span>
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                            <div class="w-cols w-cols--big">
+                                <div class="w-col">
+                                    <div class="w-h">Minutes Listened</div>
+                                    <div class="w-big">{{ minutesListened }}</div>
+                                </div>
+                                <button class="w-col" (click)="openList('genres')">
+                                    <div class="w-h">Top Genre</div>
+                                    <div class="w-big w-big--text">{{ topGenre }}</div>
+                                </button>
+                            </div>
+                            <div class="w-foot">
+                                <span>DOPAMINE</span>
+                                <span>{{ periodTitle }}</span>
+                            </div>
+                        </div>
+                        <div class="s-facts">
+                            <div>
+                                <b>{{ report.plays.toLocaleString() }}</b
+                                ><span>plays</span>
+                            </div>
+                            <div>
+                                <b>{{ report.songs.length.toLocaleString() }}</b
+                                ><span>songs</span>
+                            </div>
+                            <div>
+                                <b>{{ report.artists.length.toLocaleString() }}</b
+                                ><span>artists</span>
+                            </div>
+                            <div>
+                                <b>{{ overallSkip }}</b
+                                ><span>skipped</span>
+                            </div>
+                        </div>
                     }
-                } @else {
-                    <table class="m-table">
-                        <colgroup><col style="width: 58%" /><col style="width: 21%" /><col style="width: 21%" /></colgroup>
-                        <thead>
-                            <tr><th>Artist</th><th class="num">Songs</th><th class="num">#</th></tr>
-                        </thead>
-                        <tbody>
-                            @for (a of artists; track a.artist) {
-                                <tr>
-                                    <td>{{ a.artist }}</td>
-                                    <td class="num dim">{{ a.songs }}</td>
-                                    <td class="num">{{ a.plays }}</td>
-                                </tr>
+                } @else if (drill) {
+                    <button class="s-back" (click)="closeDrill()"><i class="las la-arrow-left"></i> {{ tab }}</button>
+                    <div class="s-hero">
+                        <div class="s-hero__art" [class.is-round]="drill.kind === 'artist'">
+                            @if (drill.kind === 'artist' && photos.get(drill.artist.key)) {
+                                <img [src]="photos.get(drill.artist.key)" alt="" />
+                            } @else {
+                                <app-mobile-album-art
+                                    [track]="trackFor(drillTotals.path)"
+                                    [label]="drillTitle"
+                                    [size]="400"
+                                ></app-mobile-album-art>
                             }
-                        </tbody>
-                    </table>
-                    @if (artists.length === 0) {
+                        </div>
+                        <div class="s-hero__text">
+                            <div class="s-hero__title">{{ drillTitle }}</div>
+                            @if (drill.kind === 'album') {
+                                <div class="s-hero__sub">{{ drill.album.artist }}</div>
+                            }
+                        </div>
+                    </div>
+                    <div class="s-tiles">
+                        <div>
+                            <b>{{ fmtTime(drillTotals.playtimeMs) }}</b
+                            ><span>listened</span>
+                        </div>
+                        <div>
+                            <b>{{ drillTotals.plays }}</b
+                            ><span>plays</span>
+                        </div>
+                        <div>
+                            <b>{{ fmtSkip(drillTotals) }}</b
+                            ><span>skipped</span>
+                        </div>
+                        <div>
+                            <b>{{ drillTotals.songs }}</b
+                            ><span>songs</span>
+                        </div>
+                    </div>
+                    @if (drillAlbumRows.length > 0) {
+                        <h3 class="s-h">Albums</h3>
+                        <ng-container *ngTemplateOutlet="list; context: { rows: drillAlbumRows }"></ng-container>
+                    }
+                    <h3 class="s-h">Songs</h3>
+                    <ng-container *ngTemplateOutlet="list; context: { rows: drillSongRows }"></ng-container>
+                } @else {
+                    <div class="m-seg m-seg--small">
+                        <button [class.is-on]="tab === 'artists'" (click)="setTab('artists')">artists</button>
+                        <button [class.is-on]="tab === 'albums'" (click)="setTab('albums')">albums</button>
+                        <button [class.is-on]="tab === 'songs'" (click)="setTab('songs')">songs</button>
+                        <button [class.is-on]="tab === 'genres'" (click)="setTab('genres')">genres</button>
+                    </div>
+                    @if (tab !== 'genres') {
+                        <div class="s-sort">
+                            <span>by</span>
+                            <button class="m-chip" [class.is-on]="sort === 'playtime'" (click)="setSort('playtime')">listening time</button>
+                            <button class="m-chip" [class.is-on]="sort === 'plays'" (click)="setSort('plays')">plays</button>
+                            <button class="m-chip" [class.is-on]="sort === 'skips'" (click)="setSort('skips')">skip ratio</button>
+                        </div>
+                    }
+                    @if (rows.length === 0) {
                         <div class="m-empty">{{ emptyText }}</div>
+                    } @else {
+                        <ng-container *ngTemplateOutlet="list; context: { rows: shownRows }"></ng-container>
+                        @if (rows.length > top) {
+                            <button class="s-more" (click)="toggleShowAll()">
+                                {{ showAll ? 'show top ' + top : 'show all ' + rows.length }}
+                                <i class="las" [class.la-angle-down]="!showAll" [class.la-angle-up]="showAll"></i>
+                            </button>
+                        }
                     }
                 }
                 <div class="m-footnote">
-                    {{ periodNote }} A song counts as played after a minute of listening; songs shorter than a minute count when played start to end.
-                    Compilation songs count toward the song's own artist in the artists list.
+                    Listening time counts the time a song actually played.
+                    @if (logStartText) {
+                        Plays before {{ logStartText }} count as one full song length each.
+                    }
+                    Skip ratio: listens under 30 seconds don't count. A listen counts as heard when the song ends, when you've heard 70% of
+                    it, or when you move on in its last 20 seconds; anything else is a skip.
+                    @if (logStartText) {
+                        Skip ratios start from {{ logStartText }}.
+                    }
+                    A song counts as played after a minute of listening; songs shorter than a minute count when played start to end.
+                    Compilation songs count toward the song's own artist.
                 </div>
                 <div class="m-list-spacer"></div>
             </div>
         </div>
+
+        <ng-template #list let-rows="rows">
+            <div class="s-list">
+                @for (r of rows; track r.id) {
+                    <button class="s-row" (click)="r.open()">
+                        <span class="s-rank">{{ r.rank }}</span>
+                        <span class="s-thumb" [class.is-round]="r.round">
+                            @if (r.photoFor && photos.get(r.photoFor)) {
+                                <img [src]="photos.get(r.photoFor)" alt="" />
+                            } @else if (r.track || r.artLabel) {
+                                <app-mobile-album-art [track]="r.track" [label]="r.artLabel" [size]="120"></app-mobile-album-art>
+                            }
+                        </span>
+                        <span class="s-text">
+                            <span class="s-title">{{ r.title }}</span>
+                            @if (r.sub) {
+                                <span class="s-sub">{{ r.sub }}</span>
+                            }
+                        </span>
+                        <span class="s-nums">
+                            <span class="s-time">{{ r.time }}</span>
+                            <span class="s-meta">{{ r.meta }}</span>
+                        </span>
+                    </button>
+                }
+            </div>
+        </ng-template>
     `,
+    styles: [
+        `
+            .m-seg--small {
+                margin-top: 2px;
+            }
+            .m-seg--small button {
+                height: 30px;
+                font-size: 13px;
+            }
+
+            /* Summary card */
+            .w-card {
+                position: relative;
+                margin: 6px 16px 0;
+                padding: 22px 20px 16px;
+                border-radius: 22px;
+                color: #fff;
+                background:
+                    radial-gradient(circle at 85% 8%, color-mix(in srgb, var(--w-c3) 55%, transparent) 0, transparent 38%),
+                    linear-gradient(160deg, var(--w-c1) 0%, var(--w-c2) 100%);
+                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+                overflow: hidden;
+            }
+            .w-card button {
+                color: #fff;
+                text-align: left;
+            }
+            .w-photo {
+                position: relative;
+                display: block;
+                width: 64%;
+                aspect-ratio: 1;
+                margin: 4px auto 24px;
+            }
+            .w-photo::before {
+                content: '';
+                position: absolute;
+                inset: -9px 9px 9px -9px;
+                background: var(--w-c3);
+                transform: rotate(-4deg);
+            }
+            .w-photo img,
+            .w-photo app-mobile-album-art {
+                position: relative;
+                display: block;
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+            }
+            .w-cols {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 14px;
+            }
+            .w-cols--big {
+                margin-top: 20px;
+            }
+            .w-col {
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+            }
+            .w-h {
+                font-size: 13px;
+                font-weight: 700;
+                opacity: 0.8;
+                margin-bottom: 6px;
+            }
+            .w-item {
+                display: flex;
+                gap: 8px;
+                min-width: 0;
+                padding: 2px 0;
+                font-size: 16px;
+                font-weight: 700;
+                line-height: 1.3;
+            }
+            .w-n {
+                flex: none;
+                width: 0.9em;
+                opacity: 0.65;
+            }
+            .w-name {
+                min-width: 0;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .w-big {
+                font-size: 34px;
+                font-weight: 800;
+                line-height: 1.1;
+                letter-spacing: -0.5px;
+                font-variant-numeric: tabular-nums;
+            }
+            .w-big--text {
+                font-size: 26px;
+                overflow-wrap: anywhere;
+            }
+            .w-foot {
+                display: flex;
+                justify-content: space-between;
+                margin-top: 22px;
+                font-size: 12px;
+                font-weight: 800;
+                letter-spacing: 1px;
+                opacity: 0.75;
+            }
+            .s-facts,
+            .s-tiles {
+                display: grid;
+                grid-template-columns: repeat(4, 1fr);
+                gap: 8px;
+                margin: 14px 16px 0;
+            }
+            .s-facts div,
+            .s-tiles div {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                padding: 10px 4px;
+                border-radius: 12px;
+                background: var(--m-surface);
+                min-width: 0;
+            }
+            .s-facts b,
+            .s-tiles b {
+                font-size: 17px;
+                font-weight: 700;
+                font-variant-numeric: tabular-nums;
+                white-space: nowrap;
+            }
+            .s-facts span,
+            .s-tiles span {
+                font-size: 12px;
+                color: var(--m-text2);
+            }
+
+            /* Lists */
+            .s-sort {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                padding: 0 16px 6px;
+                font-size: 13px;
+                color: var(--m-text2);
+                overflow-x: auto;
+            }
+            .s-list {
+                padding: 2px 0;
+            }
+            .s-row {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                width: 100%;
+                padding: 8px 16px 8px 10px;
+                text-align: left;
+            }
+            .s-row:active {
+                background: var(--m-hover);
+            }
+            .s-rank {
+                flex: none;
+                width: 22px;
+                text-align: center;
+                font-weight: 700;
+                color: var(--m-text2);
+                font-variant-numeric: tabular-nums;
+            }
+            .s-thumb {
+                flex: none;
+                width: 48px;
+                height: 48px;
+                border-radius: 6px;
+                overflow: hidden;
+                background: var(--m-surface);
+            }
+            .s-thumb.is-round {
+                border-radius: 50%;
+            }
+            .s-thumb img,
+            .s-thumb app-mobile-album-art {
+                display: block;
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                font-size: 9px;
+            }
+            .s-text {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+            }
+            .s-title,
+            .s-sub {
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .s-sub {
+                font-size: 13px;
+                color: var(--m-text2);
+            }
+            .s-nums {
+                flex: none;
+                display: flex;
+                flex-direction: column;
+                align-items: flex-end;
+                font-variant-numeric: tabular-nums;
+            }
+            .s-time {
+                font-weight: 700;
+                color: var(--m-accent);
+            }
+            .s-meta {
+                font-size: 12px;
+                color: var(--m-text2);
+                white-space: nowrap;
+            }
+            .s-more {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 4px;
+                width: calc(100% - 32px);
+                margin: 6px 16px 0;
+                height: 38px;
+                border-radius: 19px;
+                background: var(--m-surface);
+                color: var(--m-text2);
+                font-size: 14px;
+            }
+
+            /* Artist / album page */
+            .s-back {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                padding: 2px 16px 8px;
+                color: var(--m-accent);
+            }
+            .s-hero {
+                display: flex;
+                align-items: center;
+                gap: 16px;
+                padding: 4px 16px 0;
+            }
+            .s-hero__art {
+                flex: none;
+                width: 112px;
+                height: 112px;
+                border-radius: 10px;
+                overflow: hidden;
+                background: var(--m-surface);
+                box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+            }
+            .s-hero__art.is-round {
+                border-radius: 50%;
+            }
+            .s-hero__art img,
+            .s-hero__art app-mobile-album-art {
+                display: block;
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+            }
+            .s-hero__text {
+                min-width: 0;
+            }
+            .s-hero__title {
+                font-size: 24px;
+                font-weight: 800;
+                line-height: 1.15;
+                overflow-wrap: anywhere;
+            }
+            .s-hero__sub {
+                margin-top: 4px;
+                color: var(--m-text2);
+            }
+            .s-h {
+                margin: 18px 16px 2px;
+                font-size: 13px;
+                font-weight: 400;
+                color: var(--m-text2);
+                text-transform: uppercase;
+                letter-spacing: 0.5px;
+            }
+        `,
+    ],
 })
 export class MobileStatsComponent implements OnInit, OnDestroy {
     @Output() public toast: EventEmitter<string> = new EventEmitter();
+    /** Play these songs, starting at `index`. */
+    @Output() public play: EventEmitter<{ tracks: TrackModel[]; index: number }> = new EventEmitter();
 
-    public view: 'songs' | 'artists' = 'songs';
+    public readonly top: number = TOP;
+    public screen: Screen = 'summary';
+    public tab: ListTab = 'artists';
+    public sort: StatsSort = 'playtime';
+    public showAll: boolean = false;
+    public drill?: Drill;
     public period: StatsPeriod = 'all';
-    public songs: SongStat[] = [];
-    public artists: ArtistStat[] = [];
     public years: number[] = [];
     public yearMenuOpen: boolean = false;
+
+    public report: StatsReport = EMPTY;
+    public topArtists: ArtistStat[] = [];
+    public topSongs: SongStat[] = [];
+    public topArtist?: ArtistStat;
+    public topArtistPhoto: string = '';
+    public topGenre: string = '–';
+    public minutesListened: string = '0';
+    public overallSkip: string = '–';
+    public palette: [string, string, string] = PALETTES[0];
+    public logStartText: string = '';
+
+    public rows: Row[] = [];
+    public drillAlbumRows: Row[] = [];
+    public drillSongRows: Row[] = [];
+    public drillTitle: string = '';
+    public drillTotals: { playtimeMs: number; plays: number; skips: number; rated: number; songs: number; path: string } = {
+        playtimeMs: 0,
+        plays: 0,
+        skips: 0,
+        rated: 0,
+        songs: 0,
+        path: '',
+    };
+    /** Artist photos found so far, by artist key. */
+    public photos: Map<string, string> = new Map();
+
+    private tracksByPath: Map<string, TrackModel> = new Map();
+    private tracksVersion: number = -1;
+    /** Artists whose photo was asked for already (found or not). */
+    private photoRequested: Set<string> = new Set();
     private subscription?: Subscription;
 
-    public constructor(private history: PlayHistoryService) {}
+    public constructor(
+        private history: PlayHistoryService,
+        private library: MobileLibraryService,
+        private artistPhotos: ArtistPhotoService,
+    ) {}
+
+    public readonly fmtTime = formatPlaytime;
+    public readonly fmtSkip = formatSkipRatio;
 
     public get emptyText(): string {
-        return this.period === 'all' ? 'Nothing played yet. Songs show up here once you have listened to them.' : 'Nothing played in this period.';
+        return this.period === 'all'
+            ? 'Nothing played yet. Your stats show up here once you have listened to some music.'
+            : 'Nothing played in this period.';
     }
 
     public get isYearPeriod(): boolean {
@@ -114,29 +651,18 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         return this.period === 'year' ? '12 months' : 'year';
     }
 
-    private get periodLabel(): string {
+    public get periodTitle(): string {
+        if (typeof this.period === 'number') return String(this.period);
+        return { week: 'PAST 7 DAYS', month: 'PAST 30 DAYS', year: 'PAST 12 MONTHS', all: 'ALL TIME' }[this.period];
+    }
+
+    private get periodFileLabel(): string {
         if (typeof this.period === 'number') return String(this.period);
         return { week: 'week', month: 'month', year: '12-months', all: 'all-time' }[this.period];
     }
 
-    public toggleYearMenu(): void {
-        // Only years that actually have plays are offered.
-        this.years = this.history.getYearsWithPlays();
-        this.yearMenuOpen = !this.yearMenuOpen;
-    }
-
-    public get periodNote(): string {
-        if (typeof this.period === 'number') return `${this.period}.`;
-        switch (this.period) {
-            case 'week':
-                return 'Past 7 days.';
-            case 'month':
-                return 'Past 30 days.';
-            case 'year':
-                return 'Past 12 months.';
-            default:
-                return '';
-        }
+    public get shownRows(): Row[] {
+        return this.showAll ? this.rows : this.rows.slice(0, TOP);
     }
 
     public ngOnInit(): void {
@@ -148,8 +674,33 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         this.subscription?.unsubscribe();
     }
 
-    public setView(v: 'songs' | 'artists'): void {
-        this.view = v;
+    /** Android back: closes the artist/album page, then the lists. False when there's nothing to close. */
+    public back(): boolean {
+        if (this.yearMenuOpen) {
+            this.yearMenuOpen = false;
+            return true;
+        }
+        if (this.screen === 'details' && this.drill) {
+            this.closeDrill();
+            return true;
+        }
+        if (this.screen === 'details') {
+            this.setScreen('summary');
+            return true;
+        }
+        return false;
+    }
+
+    public toggleYearMenu(): void {
+        // Only years that actually have plays are offered.
+        this.years = this.history.getYearsWithPlays();
+        this.yearMenuOpen = !this.yearMenuOpen;
+    }
+
+    public setScreen(screen: Screen): void {
+        this.screen = screen;
+        this.drill = undefined;
+        this.rebuild();
     }
 
     public setPeriod(p: StatsPeriod): void {
@@ -158,21 +709,274 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         this.load();
     }
 
+    public setTab(tab: ListTab): void {
+        this.tab = tab;
+        this.showAll = false;
+        this.rebuild();
+    }
+
+    public setSort(sort: StatsSort): void {
+        this.sort = sort;
+        this.rebuild();
+    }
+
+    public toggleShowAll(): void {
+        this.showAll = !this.showAll;
+        this.requestPhotos(this.shownRows);
+    }
+
+    public openList(tab: ListTab): void {
+        this.screen = 'details';
+        this.drill = undefined;
+        this.setTab(tab);
+    }
+
+    public openArtist(artist: ArtistStat): void {
+        this.screen = 'details';
+        if (this.tab === 'genres') this.tab = 'artists';
+        this.drill = { kind: 'artist', artist };
+        this.rebuild();
+    }
+
+    public openAlbum(album: AlbumStat): void {
+        this.screen = 'details';
+        if (this.tab === 'genres') this.tab = 'albums';
+        this.drill = { kind: 'album', album };
+        this.rebuild();
+    }
+
+    public closeDrill(): void {
+        this.drill = undefined;
+        this.rebuild();
+    }
+
+    public trackFor(path: string | undefined): TrackModel | undefined {
+        if (!path) return undefined;
+        if (this.tracksVersion !== this.library.version) {
+            this.tracksByPath = new Map(this.library.tracks.map((t) => [t.path, t]));
+            this.tracksVersion = this.library.version;
+        }
+        return this.tracksByPath.get(path);
+    }
+
+    /** Plays the listed songs that are still in the library, starting with the tapped one. */
+    public playSongs(songs: SongStat[], index: number): void {
+        const tapped = this.trackFor(songs[index]?.path);
+        if (!tapped) {
+            this.toast.emit('This song is no longer in your library');
+            return;
+        }
+        const tracks = songs.map((s) => this.trackFor(s.path)).filter((t): t is TrackModel => t != undefined);
+        this.play.emit({ tracks, index: tracks.indexOf(tapped) });
+    }
+
     private load(): void {
         try {
-            this.songs = this.history.getSongStats(this.period);
-            this.artists = this.history.getArtistStats(this.period);
+            this.report = this.history.getReport(this.period);
+            const start = this.history.getListenLogStart();
+            this.logStartText = start
+                ? new Date(start).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+                : '';
         } catch {
-            this.songs = [];
-            this.artists = [];
+            this.report = EMPTY;
+            this.logStartText = '';
         }
+        // Keep an open artist or album page, with its new numbers.
+        if (this.drill?.kind === 'artist') {
+            const key = this.drill.artist.key;
+            const artist = this.report.artists.find((a) => a.key === key);
+            this.drill = artist ? { kind: 'artist', artist } : undefined;
+        } else if (this.drill?.kind === 'album') {
+            const key = this.drill.album.key;
+            const album = this.report.albums.find((a) => a.key === key);
+            this.drill = album ? { kind: 'album', album } : undefined;
+        }
+        this.buildSummary();
+        this.rebuild();
+    }
+
+    private buildSummary(): void {
+        const r = this.report;
+        this.topArtists = r.artists.slice(0, TOP);
+        this.topSongs = r.songs.slice(0, TOP);
+        this.topArtist = r.artists[0];
+        this.topGenre = r.genres[0]?.genre ?? '–';
+        this.minutesListened = Math.round(r.playtimeMs / 60_000).toLocaleString();
+        const totals = r.songs.reduce((t, s) => ({ skips: t.skips + s.skips, rated: t.rated + s.rated }), { skips: 0, rated: 0 });
+        this.overallSkip = formatSkipRatio(totals);
+        const index = typeof this.period === 'number' ? 4 + (this.period % 2) : { week: 2, month: 1, year: 0, all: 3 }[this.period];
+        this.palette = PALETTES[index % PALETTES.length];
+
+        this.topArtistPhoto = this.topArtist ? (this.photos.get(this.topArtist.key) ?? '') : '';
+        const wanted = this.topArtist;
+        if (wanted) {
+            this.requestPhoto(wanted.key, wanted.artist, (url) => {
+                if (this.topArtist?.key === wanted.key) this.topArtistPhoto = url;
+            });
+        }
+    }
+
+    private rebuild(): void {
+        if (this.screen !== 'details') return;
+        if (this.drill) {
+            this.buildDrill(this.drill);
+            return;
+        }
+        const r = this.report;
+        switch (this.tab) {
+            case 'artists':
+                this.rows = sortStats(r.artists, this.sort, (a) => a.artist).map((a, i) => this.artistRow(a, i));
+                break;
+            case 'albums':
+                this.rows = sortStats(r.albums, this.sort, (a) => a.album).map((a, i) => this.albumRow(a, i));
+                break;
+            case 'songs': {
+                const songs = sortStats(r.songs, this.sort, (s) => s.song);
+                this.rows = songs.map((s, i) => this.songRow(songs, i));
+                break;
+            }
+            case 'genres':
+                this.rows = r.genres.map((g, i) => this.genreRow(g, i));
+                break;
+        }
+        this.requestPhotos(this.shownRows);
+    }
+
+    private buildDrill(drill: Drill): void {
+        const r = this.report;
+        if (drill.kind === 'artist') {
+            const a = drill.artist;
+            this.drillTitle = a.artist;
+            this.drillTotals = { playtimeMs: a.playtimeMs, plays: a.plays, skips: a.skips, rated: a.rated, songs: a.songs, path: a.path };
+            const songs = sortStats(
+                r.songs.filter((s) => s.artistKey === a.key),
+                this.sort,
+                (s) => s.song,
+            );
+            const albumKeys = new Set(songs.map((s) => s.albumKey));
+            this.drillAlbumRows = sortStats(
+                r.albums.filter((x) => albumKeys.has(x.key)),
+                this.sort,
+                (x) => x.album,
+            ).map((x, i) => this.albumRow(x, i));
+            this.drillSongRows = songs.map((_, i) => this.songRow(songs, i));
+            this.requestPhoto(a.key, a.artist);
+        } else {
+            const al = drill.album;
+            this.drillTitle = al.album;
+            this.drillTotals = {
+                playtimeMs: al.playtimeMs,
+                plays: al.plays,
+                skips: al.skips,
+                rated: al.rated,
+                songs: al.songs,
+                path: al.path,
+            };
+            this.drillAlbumRows = [];
+            const songs = sortStats(
+                r.songs.filter((s) => s.albumKey === al.key),
+                this.sort,
+                (s) => s.song,
+            );
+            this.drillSongRows = songs.map((_, i) => this.songRow(songs, i));
+        }
+    }
+
+    private meta(t: { plays: number; skips: number; rated: number }): string {
+        const plays = t.plays === 1 ? '1 play' : `${t.plays} plays`;
+        return t.rated > 0 ? `${plays} · ${formatSkipRatio(t)} skipped` : plays;
+    }
+
+    private artistRow(a: ArtistStat, i: number): Row {
+        return {
+            id: 'ar:' + a.key,
+            rank: i + 1,
+            title: a.artist,
+            sub: a.songs === 1 ? '1 song' : `${a.songs} songs`,
+            time: formatPlaytime(a.playtimeMs),
+            meta: this.meta(a),
+            track: this.trackFor(a.path),
+            artLabel: a.artist,
+            photoFor: a.key,
+            round: true,
+            open: () => this.openArtist(a),
+        };
+    }
+
+    private albumRow(a: AlbumStat, i: number): Row {
+        return {
+            id: 'al:' + a.key,
+            rank: i + 1,
+            title: a.album,
+            sub: a.artist,
+            time: formatPlaytime(a.playtimeMs),
+            meta: this.meta(a),
+            track: this.trackFor(a.path),
+            artLabel: a.album,
+            round: false,
+            open: () => this.openAlbum(a),
+        };
+    }
+
+    private songRow(songs: SongStat[], i: number): Row {
+        const s = songs[i];
+        return {
+            id: 's:' + s.path,
+            rank: i + 1,
+            title: s.song,
+            sub: s.artist,
+            time: formatPlaytime(s.playtimeMs),
+            meta: this.meta(s),
+            track: this.trackFor(s.path),
+            artLabel: s.album,
+            round: false,
+            open: () => this.playSongs(songs, i),
+        };
+    }
+
+    private genreRow(g: GenreStat, i: number): Row {
+        return {
+            id: 'g:' + g.genre,
+            rank: i + 1,
+            title: g.genre,
+            sub: '',
+            time: formatPlaytime(g.playtimeMs),
+            meta: g.plays === 1 ? '1 play' : `${g.plays} plays`,
+            artLabel: '',
+            round: false,
+            open: () => undefined,
+        };
+    }
+
+    /** Looks up photos for the artists on screen (a handful at a time, only when shown). */
+    private requestPhotos(rows: Row[]): void {
+        for (const r of rows) {
+            if (r.photoFor) this.requestPhoto(r.photoFor, r.title);
+        }
+    }
+
+    private requestPhoto(key: string, artist: string, done?: (url: string) => void): void {
+        if (this.photoRequested.has(key)) return;
+        this.photoRequested.add(key);
+        void this.artistPhotos.getPhotoUrlAsync(artist).then((url) => {
+            if (url) this.photos.set(key, url);
+            done?.(url);
+        });
     }
 
     public async exportAsync(): Promise<void> {
         const date = new Date().toISOString().substring(0, 10);
-        const label = this.periodLabel;
-        const fileName = `Dopamine most played ${this.view} - ${label} - ${date}.csv`;
-        const text = this.view === 'songs' ? songsCsv(this.songs) : artistsCsv(this.artists);
+        const r = this.report;
+        const what: ListTab = this.screen === 'details' ? this.tab : 'songs';
+        const fileName = `Dopamine top ${what} - ${this.periodFileLabel} - ${date}.csv`;
+        const text =
+            what === 'artists'
+                ? artistsCsv(r.artists)
+                : what === 'albums'
+                  ? albumsCsv(r.albums)
+                  : what === 'genres'
+                    ? genresCsv(r.genres)
+                    : songsCsv(r.songs);
         try {
             await DopamineNative.saveToDownloads({ fileName, mimeType: 'text/csv', text });
             this.toast.emit('Saved to Downloads/Dopamine');

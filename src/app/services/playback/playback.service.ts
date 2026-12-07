@@ -506,6 +506,8 @@ export class PlaybackService {
     }
 
     private async stopAndPlayAsync(trackToPlay: TrackModel, isPlayingPreviousTrack: boolean): Promise<void> {
+        // Another song was picked: the one playing stops here (if not settled already).
+        this.increaseCountersForCurrentTrackBasedOnProgress();
         this.audioPlayer.stop();
         this.logger.info(`Stopping '${this.currentTrack?.path ?? ''}'`, 'PlaybackService', 'stopAndPlay');
 
@@ -729,14 +731,16 @@ export class PlaybackService {
     }
 
     private increaseCountersForCurrentTrackBasedOnProgress(): void {
-        this.settleCurrentTrack(false);
+        // The player is still on the song, so where it stopped is known.
+        this.settleCurrentTrack(false, undefined, this.audioPlayer.progressSeconds * 1000);
     }
 
     /**
      * Called when the current song stops: it finished (completed=true) or the user moved on.
-     * Counts it as played or skipped, following PlayCounter's rules.
+     * Counts it as played or skipped, following PlayCounter's rules, and logs the listen for the
+     * stats (listening time and skip ratio). `endPositionMs`: where in the song it stopped, if known.
      */
-    private settleCurrentTrack(completed: boolean, at?: number): void {
+    private settleCurrentTrack(completed: boolean, at?: number, endPositionMs?: number): void {
         if (this.currentTrack == undefined || this.playCounter.currentPath !== this.currentTrack.path) {
             this.logger.info(`Nothing to count: current='${this.currentTrack?.path}' counter='${this.playCounter.currentPath}'`, 'PlaybackService', 'settleCurrentTrack');
             return;
@@ -754,6 +758,20 @@ export class PlaybackService {
             this.recordPlayForCurrentTrack();
         } else if (outcome === 'skipped' && !completed) {
             this.increaseSkipCountForCurrentTrack();
+        }
+
+        if (outcome !== 'none') {
+            try {
+                this.playHistory.recordListen(this.currentTrack, {
+                    startedAt: this.playCounter.startedAt,
+                    listenedMs: listened,
+                    durationMs: this.playCounter.durationMilliseconds || this.currentTrack.durationInMilliseconds,
+                    endPositionMs: endPositionMs ?? -1,
+                    completed,
+                });
+            } catch (e: unknown) {
+                this.logger.error(e, 'Could not save listen', 'PlaybackService', 'settleCurrentTrack');
+            }
         }
     }
 

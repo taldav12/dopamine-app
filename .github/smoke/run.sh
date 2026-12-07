@@ -73,7 +73,7 @@ tap 288 786 3
 shot 06-stats
 
 tap 299 75 2
-shot 07-stats-artists
+shot 07-stats-top-lists
 
 tap 370 786 3
 shot 08-settings

@@ -15,6 +15,7 @@ export class PlayCounter {
     private seeked: boolean = false;
     private counted: boolean = false;
     private active: boolean = false;
+    private startedAtMs: number = 0;
 
     public constructor(private now: () => number = () => Date.now()) {}
 
@@ -24,6 +25,16 @@ export class PlayCounter {
 
     public get isCounted(): boolean {
         return this.counted;
+    }
+
+    /** When the current song started. */
+    public get startedAt(): number {
+        return this.startedAtMs;
+    }
+
+    /** The current song's length, as best known. */
+    public get durationMilliseconds(): number {
+        return this.durationMs;
     }
 
     public get listenedMilliseconds(): number {
@@ -39,6 +50,7 @@ export class PlayCounter {
         this.seeked = false;
         this.counted = false;
         this.active = true;
+        this.startedAtMs = at;
         this.playingSince = isPlaying ? at : undefined;
     }
 
