@@ -242,7 +242,7 @@ const PALETTES: Array<[string, string, string]> = [
                         Skip ratios start from {{ logStartText }}.
                     }
                     A song counts as played after a minute of listening; songs shorter than a minute count when played start to end.
-                    Compilation songs count toward the song's own artist.
+                    Compilation songs count toward the song's own artist. Listening older than 12 months is kept as yearly totals per song.
                 </div>
                 <div class="m-list-spacer"></div>
             </div>

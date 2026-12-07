@@ -768,6 +768,7 @@ export class PlaybackService {
                     durationMs: this.playCounter.durationMilliseconds || this.currentTrack.durationInMilliseconds,
                     endPositionMs: endPositionMs ?? -1,
                     completed,
+                    counted: outcome === 'played' || outcome === 'counted-before',
                 });
             } catch (e: unknown) {
                 this.logger.error(e, 'Could not save listen', 'PlaybackService', 'settleCurrentTrack');
@@ -780,13 +781,8 @@ export class PlaybackService {
             return;
         }
 
+        // The stats get the play when the song stops, with the listen (see settleCurrentTrack).
         this.increasePlayCountAndDateLastPlayedForCurrentTrack();
-
-        try {
-            this.playHistory.recordPlay(this.currentTrack);
-        } catch (e: unknown) {
-            this.logger.error(e, 'Could not save play', 'PlaybackService', 'recordPlayForCurrentTrack');
-        }
     }
 
     private tickPlayCounter(): void {

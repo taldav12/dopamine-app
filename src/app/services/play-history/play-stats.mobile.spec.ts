@@ -4,8 +4,6 @@ import {
     displayAlbumArtist,
     formatPlaytime,
     formatSkipRatio,
-    ListenRow,
-    listenOutcome,
     periodEnd,
     periodStart,
     SongTotalsRow,
@@ -24,16 +22,14 @@ function row(p: Partial<SongTotalsRow>): SongTotalsRow {
         genres: '',
         plays: 1,
         playtimeMs: 0,
+        skips: 0,
+        rated: 0,
         lastPlayed: 0,
         ...p,
     };
 }
 
 const MIN = 60_000;
-
-function listen(p: Partial<ListenRow>): ListenRow {
-    return { path: '/a.mp3', listenedMs: 2 * MIN, durationMs: 4 * MIN, endPositionMs: -1, completed: 0, ...p };
-}
 
 describe('play stats', () => {
     it('shows the album artist, then the song artist, then Unknown', () => {
@@ -49,50 +45,30 @@ describe('play stats', () => {
     });
 
     it('ranks songs by listening time, with names from the file when untagged', () => {
-        const { songs } = buildStatsReport(
-            [
-                row({
-                    path: '1',
-                    title: 'Low',
-                    plays: 3,
-                    playtimeMs: 5 * MIN,
-                    albumArtists: ';Various Artists;',
-                    artists: ';Smash Mouth;',
-                }),
-                row({ path: '2', title: 'High', plays: 2, playtimeMs: 9 * MIN }),
-                row({ path: '3', title: '', fileName: '03 Intro.flac', plays: 9, playtimeMs: MIN }),
-            ],
-            [],
-        );
+        const { songs } = buildStatsReport([
+            row({ path: '1', title: 'Low', plays: 3, playtimeMs: 5 * MIN, albumArtists: ';Various Artists;', artists: ';Smash Mouth;' }),
+            row({ path: '2', title: 'High', plays: 2, playtimeMs: 9 * MIN }),
+            row({ path: '3', title: '', fileName: '03 Intro.flac', plays: 9, playtimeMs: MIN }),
+        ]);
         expect(songs.map((s) => s.song)).toEqual(['High', 'Low', '03 Intro']);
         expect(songs[1].artist).toBe('Various Artists');
         expect(sortStats(songs, 'plays', (s) => s.song).map((s) => s.song)).toEqual(['03 Intro', 'Low', 'High']);
     });
 
     it('adds up artists, albums and genres across songs', () => {
-        const report = buildStatsReport(
-            [
-                row({
-                    path: '1',
-                    plays: 3,
-                    playtimeMs: 3 * MIN,
-                    album: 'Shrek',
-                    albumArtists: ';Various Artists;',
-                    artists: ';Smash Mouth;',
-                    genres: ';Soundtrack;',
-                }),
-                row({
-                    path: '2',
-                    plays: 2,
-                    playtimeMs: 8 * MIN,
-                    album: 'Astro Lounge',
-                    albumArtists: ';Smash Mouth;',
-                    genres: ';Rock;;Pop;',
-                }),
-                row({ path: '3', plays: 4, playtimeMs: 4 * MIN, album: 'Low Tide', albumArtists: ';The Harbors;', genres: ';Rock;' }),
-            ],
-            [],
-        );
+        const report = buildStatsReport([
+            row({
+                path: '1',
+                plays: 3,
+                playtimeMs: 3 * MIN,
+                album: 'Shrek',
+                albumArtists: ';Various Artists;',
+                artists: ';Smash Mouth;',
+                genres: ';Soundtrack;',
+            }),
+            row({ path: '2', plays: 2, playtimeMs: 8 * MIN, album: 'Astro Lounge', albumArtists: ';Smash Mouth;', genres: ';Rock;;Pop;' }),
+            row({ path: '3', plays: 4, playtimeMs: 4 * MIN, album: 'Low Tide', albumArtists: ';The Harbors;', genres: ';Rock;' }),
+        ]);
         expect(report.artists.map((a) => [a.artist, a.plays, a.playtimeMs, a.songs, a.path])).toEqual([
             ['Smash Mouth', 5, 11 * MIN, 2, '2'],
             ['The Harbors', 4, 4 * MIN, 1, '3'],
@@ -113,41 +89,18 @@ describe('play stats', () => {
         expect(report.songs.filter((s) => s.artistKey === smash).map((s) => s.path)).toEqual(['2', '1']);
     });
 
-    it('counts a skip only after 30 seconds, before 70% of the song and before its last 20 seconds', () => {
-        // Under 30 seconds: not counted either way.
-        expect(listenOutcome(listen({ listenedMs: 29_000 }))).toBe('ignored');
-        expect(listenOutcome(listen({ listenedMs: 10_000, completed: 1 }))).toBe('ignored');
-        // Played to the end.
-        expect(listenOutcome(listen({ listenedMs: 40_000, completed: 1 }))).toBe('full');
-        // 70% of a 4 minute song is 168 seconds.
-        expect(listenOutcome(listen({ listenedMs: 168_000 }))).toBe('full');
-        expect(listenOutcome(listen({ listenedMs: 150_000 }))).toBe('skipped');
-        // Jumped ahead and moved on in the last 20 seconds.
-        expect(listenOutcome(listen({ listenedMs: 60_000, endPositionMs: 225_000 }))).toBe('full');
-        expect(listenOutcome(listen({ listenedMs: 60_000, endPositionMs: 200_000 }))).toBe('skipped');
-        // Unknown length: can't tell.
-        expect(listenOutcome(listen({ listenedMs: 60_000, durationMs: 0 }))).toBe('ignored');
-    });
-
-    it('counts skips per song, so the period total can be worked out', () => {
-        const report = buildStatsReport(
-            [row({ path: '1', albumArtists: ';A;' }), row({ path: '2', albumArtists: ';A;' }), row({ path: '3', albumArtists: ';B;' })],
-            [
-                listen({ path: '1', listenedMs: 60_000 }),
-                listen({ path: '1', completed: 1 }),
-                listen({ path: '2', listenedMs: 45_000 }),
-                listen({ path: '2', listenedMs: 50_000 }),
-                listen({ path: '3', listenedMs: 5_000 }),
-            ],
-        );
-        const byPath = new Map(report.songs.map((s) => [s.path, s]));
-        expect(formatSkipRatio(byPath.get('1')!)).toBe('50%');
-        expect(formatSkipRatio(byPath.get('2')!)).toBe('100%');
-        expect(formatSkipRatio(byPath.get('3')!)).toBe('–');
+    it('adds up skips for artists and the whole period', () => {
+        const report = buildStatsReport([
+            row({ path: '1', albumArtists: ';A;', skips: 1, rated: 2 }),
+            row({ path: '2', albumArtists: ';A;', skips: 2, rated: 2 }),
+            row({ path: '3', albumArtists: ';B;' }),
+        ]);
         expect(report.artists.map((a) => [a.artist, a.skips, a.rated])).toEqual([
             ['A', 3, 4],
             ['B', 0, 0],
         ]);
+        expect(formatSkipRatio(report.artists[0])).toBe('75%');
+        expect(formatSkipRatio(report.artists[1])).toBe('–');
     });
 
     it('formats listening time', () => {
@@ -159,11 +112,10 @@ describe('play stats', () => {
     });
 
     it('writes CSV with the requested columns and escapes commas', () => {
-        const [song] = buildStatsReport(
-            [row({ title: 'Hello, world', album: 'A', albumArtists: ';B;', plays: 2, playtimeMs: 7 * MIN })],
-            [listen({ listenedMs: 40_000 })],
-        ).songs;
-        expect(songsCsv([song])).toBe('\ufeffSong Name,Album,Artist,# Plays,Minutes Played\r\n"Hello, world",A,B,2,7\r\n');
+        const [song] = buildStatsReport([
+            row({ title: 'Hello, world', album: 'A', albumArtists: ';B;', plays: 2, playtimeMs: 7 * MIN }),
+        ]).songs;
+        expect(songsCsv([song])).toBe('﻿Song Name,Album,Artist,# Plays,Minutes Played\r\n"Hello, world",A,B,2,7\r\n');
     });
 
     it('uses rolling periods', () => {

@@ -16,18 +16,10 @@ export interface SongTotalsRow {
     plays: number;
     /** Time spent listening. */
     playtimeMs: number;
+    /** Listens that were skipped, out of `rated` listens that count toward the skip ratio. */
+    skips: number;
+    rated: number;
     lastPlayed: number;
-}
-
-/** One time a song was listened to, from start until it ended or you moved on. */
-export interface ListenRow {
-    path: string;
-    listenedMs: number;
-    durationMs: number;
-    /** Where in the song it stopped, or -1 when not known (the app was asleep). */
-    endPositionMs: number;
-    /** 1 when the song played to its end. */
-    completed: number;
 }
 
 interface Totals {
@@ -91,19 +83,22 @@ export const FULL_LISTEN_SHARE = 0.7;
 export const SKIPPABLE_END_MS = 20_000;
 
 /**
- * How a listen counts toward the skip ratio: under 30 seconds it doesn't count at all; it's a
- * full listen when the song ended, when 70% or more of it was heard, or when you moved on only
- * in its last 20 seconds. Anything else is a skip.
+ * How a listen counts toward the skip ratio, as SQL over a listen's columns (ListenedMs,
+ * DurationMs, EndPositionMs, Completed): under 30 seconds it doesn't count at all; it's a full
+ * listen when the song ended, when 70% or more of it was heard, or when you moved on only in its
+ * last 20 seconds. Anything else is a skip. A listen that didn't end, of a song of unknown
+ * length, doesn't count either.
  */
-export function listenOutcome(listen: ListenRow): 'ignored' | 'full' | 'skipped' {
-    if (listen.listenedMs < SKIP_MIN_LISTEN_MS) return 'ignored';
-    if (listen.completed) return 'full';
-    const duration = listen.durationMs;
-    if (!(duration > 0)) return 'ignored';
-    if (listen.listenedMs >= duration * FULL_LISTEN_SHARE) return 'full';
-    const reached = listen.endPositionMs >= 0 ? listen.endPositionMs : listen.listenedMs;
-    if (reached >= duration - SKIPPABLE_END_MS) return 'full';
-    return 'skipped';
+export function ratedListenSql(t: string): string {
+    return `(${t}.ListenedMs >= ${SKIP_MIN_LISTEN_MS} AND (${t}.Completed = 1 OR ${t}.DurationMs > 0))`;
+}
+
+export function skippedListenSql(t: string): string {
+    const reached = `(CASE WHEN ${t}.EndPositionMs >= 0 THEN ${t}.EndPositionMs ELSE ${t}.ListenedMs END)`;
+    return (
+        `(${t}.ListenedMs >= ${SKIP_MIN_LISTEN_MS} AND ${t}.Completed = 0 AND ${t}.DurationMs > 0` +
+        ` AND ${t}.ListenedMs < ${t}.DurationMs * ${FULL_LISTEN_SHARE} AND ${reached} < ${t}.DurationMs - ${SKIPPABLE_END_MS})`
+    );
 }
 
 /** Share of counted listens that were skipped, or undefined when there are none yet. */
@@ -195,17 +190,7 @@ export function sortStats<T extends Totals>(list: T[], by: StatsSort, name: (t: 
 }
 
 /** Songs, albums, artists and genres for a period, each ranked by listening time. */
-export function buildStatsReport(rows: SongTotalsRow[], listens: ListenRow[]): StatsReport {
-    const skipsByPath = new Map<string, { skips: number; rated: number }>();
-    for (const l of listens) {
-        const outcome = listenOutcome(l);
-        if (outcome === 'ignored') continue;
-        const s = skipsByPath.get(l.path) ?? { skips: 0, rated: 0 };
-        s.rated += 1;
-        if (outcome === 'skipped') s.skips += 1;
-        skipsByPath.set(l.path, s);
-    }
-
+export function buildStatsReport(rows: SongTotalsRow[]): StatsReport {
     const songs: SongStat[] = [];
     const albums = new Map<string, AlbumStat & { best: number }>();
     const artists = new Map<string, ArtistStat & { best: number }>();
@@ -214,14 +199,7 @@ export function buildStatsReport(rows: SongTotalsRow[], listens: ListenRow[]): S
     let plays = 0;
 
     for (const r of rows) {
-        const skips = skipsByPath.get(r.path) ?? { skips: 0, rated: 0 };
-        const totals: Totals = {
-            plays: r.plays,
-            playtimeMs: r.playtimeMs,
-            skips: skips.skips,
-            rated: skips.rated,
-            lastPlayed: r.lastPlayed,
-        };
+        const totals: Totals = { plays: r.plays, playtimeMs: r.playtimeMs, skips: r.skips, rated: r.rated, lastPlayed: r.lastPlayed };
         const album = r.album && r.album.trim() ? r.album : UNKNOWN;
         const albumArtist = displayAlbumArtist(r);
         const albumKey = `${album.toLowerCase()}|${albumArtist.toLowerCase()}`;

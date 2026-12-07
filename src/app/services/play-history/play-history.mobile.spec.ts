@@ -13,10 +13,11 @@ const Database = require('../../../mobile/shims/better-sqlite3');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const initSqlJs = require('sql.js');
 
-import { PlayHistoryService } from './play-history.service';
+import { ListenInfo, PlayHistoryService } from './play-history.service';
 
 const MIN = 60_000;
 const DAY = 86_400_000;
+const at = (y: number, m: number, d: number): number => new Date(y, m - 1, d, 12).getTime();
 
 function song(path: string, title: string, artist: string, genres: string, duration: number): any {
     return {
@@ -27,9 +28,12 @@ function song(path: string, title: string, artist: string, genres: string, durat
     };
 }
 
-describe('PlayHistoryService stats', () => {
+function heard(startedAt: number, listenedMs: number, more: Partial<ListenInfo> = {}): ListenInfo {
+    return { startedAt, listenedMs, durationMs: 4 * MIN, endPositionMs: -1, completed: false, counted: false, ...more };
+}
+
+describe('PlayHistoryService', () => {
     let db: any;
-    let service: PlayHistoryService;
     let dbIndex = 0;
 
     beforeAll(async () => {
@@ -41,10 +45,11 @@ describe('PlayHistoryService stats', () => {
         db.exec(
             `CREATE TABLE Track (Path TEXT, TrackTitle TEXT, FileName TEXT, AlbumTitle TEXT, AlbumArtists TEXT, Artists TEXT, Genres TEXT, Duration INTEGER);`,
         );
-        service = new PlayHistoryService({ create: () => db } as any);
     });
 
     afterEach(() => clearTimeout(db._timer));
+
+    const service = (): PlayHistoryService => new PlayHistoryService({ create: () => db } as any);
 
     function addToLibrary(t: any): void {
         db.prepare('INSERT INTO Track VALUES (?, ?, ?, ?, ?, ?, ?, ?);').run(
@@ -59,69 +64,104 @@ describe('PlayHistoryService stats', () => {
         );
     }
 
-    it('combines estimated old plays with logged listening time and skips', () => {
-        const now = Date.now();
-        const a = song('/m/a.mp3', 'Alpha', 'Ara', ';Indie;', 4 * MIN);
-        const b = song('/m/b.mp3', 'Beta', 'Harbors', ';Rock;', 3 * MIN);
-        addToLibrary(a);
-        addToLibrary(b);
+    function tableExists(name: string): boolean {
+        return !!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?;").get(name);
+    }
 
-        // Before the listen log existed: two plays of A, counted as full length each.
-        service.recordPlay(a as any, now - 10 * DAY);
-        service.recordPlay(a as any, now - 9 * DAY);
-        // Since then: one counted play of B, listened to the end, and one skip of B.
-        service.recordListen(b as any, {
-            startedAt: now - 2 * DAY,
-            listenedMs: 3 * MIN,
-            durationMs: 3 * MIN,
-            endPositionMs: -1,
-            completed: true,
-        });
-        service.recordPlay(b as any, now - 2 * DAY + MIN);
-        service.recordListen(b as any, {
-            startedAt: now - DAY,
-            listenedMs: 40_000,
-            durationMs: 3 * MIN,
-            endPositionMs: 40_000,
-            completed: false,
-        });
-        // A quick skip of A: listening time, but no effect on the skip ratio.
-        service.recordListen(a as any, {
-            startedAt: now - DAY,
-            listenedMs: 10_000,
-            durationMs: 4 * MIN,
-            endPositionMs: 10_000,
-            completed: false,
-        });
-
-        const all = service.getReport('all', now);
-        const byTitle = new Map(all.songs.map((s) => [s.song, s]));
-        expect(byTitle.get('Alpha')).toMatchObject({ plays: 2, playtimeMs: 8 * MIN + 10_000, skips: 0, rated: 0 });
-        expect(byTitle.get('Beta')).toMatchObject({ plays: 1, playtimeMs: 3 * MIN + 40_000, skips: 1, rated: 2 });
-        expect(all.genres.map((g) => g.genre)).toEqual(['Indie', 'Rock']);
-        expect(all.artists.map((x) => x.artist)).toEqual(['Ara', 'Harbors']);
-
-        // The past week only has the logged listens.
-        const week = service.getReport('week', now);
-        expect(week.songs.map((s) => [s.song, s.plays, s.playtimeMs])).toEqual([
-            ['Beta', 1, 3 * MIN + 40_000],
-            ['Alpha', 0, 10_000],
-        ]);
-        expect(service.getListenLogStart()).toBe(now - 2 * DAY);
+    it('counts a skip only after 30 seconds, before 70% of the song and before its last 20 seconds', () => {
+        const s = service();
+        const now = at(2026, 7, 1);
+        const cases: Array<[string, ListenInfo, 'ignored' | 'full' | 'skipped']> = [
+            ['under 30 seconds', heard(now - DAY, 29_000), 'ignored'],
+            ['short but ended', heard(now - DAY, 10_000, { completed: true }), 'ignored'],
+            ['ended', heard(now - DAY, 40_000, { completed: true }), 'full'],
+            // 70% of a 4 minute song is 168 seconds.
+            ['70% heard', heard(now - DAY, 168_000), 'full'],
+            ['under 70%', heard(now - DAY, 150_000), 'skipped'],
+            ['moved on in the last 20 seconds', heard(now - DAY, 60_000, { endPositionMs: 225_000 }), 'full'],
+            ['moved on before the last 20 seconds', heard(now - DAY, 60_000, { endPositionMs: 200_000 }), 'skipped'],
+            ['unknown length', heard(now - DAY, 60_000, { durationMs: 0 }), 'ignored'],
+        ];
+        cases.forEach(([name, listen], i) => s.recordListen(song(`/m/${i}.mp3`, name, 'A', '', 4 * MIN), listen));
+        const bySong = new Map(s.getReport('all', now).songs.map((x) => [x.song, x]));
+        for (const [name, , expected] of cases) {
+            const x = bySong.get(name)!;
+            const outcome = x.rated === 0 ? 'ignored' : x.skips === 1 ? 'skipped' : 'full';
+            expect([name, outcome]).toEqual([name, expected]);
+        }
     });
 
-    it('keeps songs that left the library, with the tags saved at the time', () => {
+    it('moves the old play history into the new tables once, counting each play as a full song', () => {
         const now = Date.now();
-        const gone = song('/m/gone.mp3', 'Gone', 'Nobody', ';Jazz;', 2 * MIN);
-        service.recordListen(gone as any, {
-            startedAt: now - DAY,
-            listenedMs: 2 * MIN,
-            durationMs: 2 * MIN,
-            endPositionMs: -1,
-            completed: true,
-        });
-        const report = service.getReport('all', now);
-        expect(report.songs.map((s) => [s.song, s.artist, s.album])).toEqual([['Gone', 'Nobody', 'Album Nobody']]);
-        expect(report.genres.map((g) => g.genre)).toEqual(['Jazz']);
+        const a = song('/m/a.mp3', 'Alpha', 'Ara', ';Indie;', 4 * MIN);
+        addToLibrary(a);
+        db.exec(`CREATE TABLE PlayHistory (PlayHistoryID INTEGER PRIMARY KEY AUTOINCREMENT, TrackPath TEXT, TrackTitle TEXT, FileName TEXT,
+                 AlbumTitle TEXT, AlbumArtists TEXT, TrackArtists TEXT, DatePlayed INTEGER);`);
+        const old = db.prepare(
+            'INSERT INTO PlayHistory (TrackPath, TrackTitle, FileName, AlbumTitle, AlbumArtists, TrackArtists, DatePlayed) VALUES (?, ?, ?, ?, ?, ?, ?);',
+        );
+        old.run(a.path, 'Alpha', 'a.mp3', 'Album Ara', ';Ara;', ';Ara;', now - 10 * DAY);
+        old.run(a.path, 'Alpha', 'a.mp3', 'Album Ara', ';Ara;', ';Ara;', now - 9 * DAY);
+        old.run('/m/gone.mp3', 'Gone', 'gone.mp3', 'Lost', ';Nobody;', ';Nobody;', now - 8 * DAY);
+
+        const s = service();
+        const report = s.getReport('all', now);
+        expect(tableExists('PlayHistory')).toBe(false);
+        const bySong = new Map(report.songs.map((x) => [x.song, x]));
+        expect(bySong.get('Alpha')).toMatchObject({ plays: 2, playtimeMs: 8 * MIN, artist: 'Ara' });
+        // No longer in the library: tags from the old history, no known length.
+        expect(bySong.get('Gone')).toMatchObject({ plays: 1, playtimeMs: 0, artist: 'Nobody', album: 'Lost' });
+        expect(s.getListenLogStart()).toBeGreaterThanOrEqual(now);
+
+        // A fresh start (the app restarting) doesn't convert anything again.
+        expect(service().getReport('all', now).plays).toBe(3);
+    });
+
+    it('adds plays and listens up per song, with the library tags', () => {
+        const s = service();
+        const now = Date.now();
+        const b = song('/m/b.mp3', 'Beta', 'Harbors', ';Rock;', 3 * MIN);
+        addToLibrary(b);
+        s.recordListen(b, heard(now - 2 * DAY, 3 * MIN, { durationMs: 3 * MIN, completed: true, counted: true }));
+        s.recordListen(b, heard(now - DAY, 40_000, { durationMs: 3 * MIN, endPositionMs: 40_000 }));
+        // Tags changed in the library since: the stats follow the library.
+        db.prepare("UPDATE Track SET TrackTitle = 'Beta (new)' WHERE Path = ?;").run(b.path);
+        const [x] = s.getReport('week', now).songs;
+        expect(x).toMatchObject({ song: 'Beta (new)', plays: 1, playtimeMs: 3 * MIN + 40_000, skips: 1, rated: 2 });
+        expect(s.getListenLogStart()).toBeUndefined();
+    });
+
+    it('keeps the last 12 months in detail and adds up older years per song', () => {
+        const s = service();
+        const now = at(2026, 7, 1);
+        const a = song('/m/a.mp3', 'Alpha', 'Ara', ';Indie;', 4 * MIN);
+        addToLibrary(a);
+        // 2024 (rolled up), early 2025 (rolled up), late 2025 and 2026 (kept in detail).
+        for (const when of [at(2024, 3, 10), at(2025, 2, 1), at(2025, 10, 1), at(2026, 5, 1)]) {
+            s.recordListen(a, heard(when, 4 * MIN, { completed: true, counted: true }));
+        }
+        s.recordListen(a, heard(at(2025, 3, 1), 50_000)); // an old skip
+
+        const all = s.getReport('all', now);
+        expect(all.songs[0]).toMatchObject({ plays: 4, playtimeMs: 16 * MIN + 50_000, skips: 1, rated: 5 });
+        // Only what's newer than 12 months is left in detail.
+        expect(db.prepare('SELECT COUNT(*) AS n FROM Listen;').get().n).toBe(2);
+        expect(db.prepare('SELECT Year AS year, Plays AS plays, Skips AS skips FROM YearTotal ORDER BY Year;').all()).toEqual([
+            { year: 2024, plays: 1, skips: 0 },
+            { year: 2025, plays: 1, skips: 1 },
+        ]);
+
+        // 2025: its yearly total plus the part of 2025 still kept in detail.
+        expect(s.getReport(2025, now).songs[0]).toMatchObject({ plays: 2, playtimeMs: 8 * MIN + 50_000, skips: 1, rated: 3 });
+        expect(s.getReport(2024, now).songs[0]).toMatchObject({ plays: 1, playtimeMs: 4 * MIN });
+        // The past 12 months never include the yearly totals.
+        expect(s.getReport('year', now).songs[0]).toMatchObject({ plays: 2, playtimeMs: 8 * MIN, skips: 0, rated: 2 });
+        expect(s.getYearsWithPlays(now)).toEqual([2026, 2025, 2024]);
+
+        // A later roll-up adds to the year's total instead of replacing it.
+        const later = at(2026, 11, 1);
+        const after = service().getReport('all', later);
+        expect(after.songs[0]).toMatchObject({ plays: 4, playtimeMs: 16 * MIN + 50_000, skips: 1, rated: 5 });
+        expect(db.prepare('SELECT Plays AS plays FROM YearTotal WHERE Year = 2025;').get().plays).toBe(2);
     });
 });
