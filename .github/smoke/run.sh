@@ -102,9 +102,9 @@ adb shell log -t SmokeTest "background test start"
 adb shell input keyevent KEYCODE_HOME; sleep 2
 adb shell input keyevent KEYCODE_POWER; sleep 30
 # Media "next" twice and "previous" once while locked, like the widget or lock screen buttons
-adb shell input keyevent KEYCODE_MEDIA_NEXT; sleep 3
-adb shell input keyevent KEYCODE_MEDIA_NEXT; sleep 3
-adb shell input keyevent KEYCODE_MEDIA_PREVIOUS; sleep 20
+adb shell cmd media_session dispatch next; sleep 3
+adb shell cmd media_session dispatch next; sleep 3
+adb shell cmd media_session dispatch previous; sleep 20
 adb shell dumpsys activity processes > $OUT/processes.txt 2>&1 || true
 adb shell ps -A -o PID,S,NAME > $OUT/ps.txt 2>&1 || true
 adb shell log -t SmokeTest "background test end"
