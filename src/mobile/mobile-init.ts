@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from '../../main/common/settings/default-settings';
 import { DopamineNative, MediaTrack } from './native';
 import { MOBILE_APP_DATA } from './mobile-desktop';
 import { backfillMissingTags } from './tag-backfill';
+import { OnlinePolicy } from '../app/common/io/online-policy';
 
 const vfs = require('./shims/vfs');
 const bus = require('./shims/ipc-bus');
@@ -57,6 +58,23 @@ function saveSettings(): void {
 function storageRoot(path: string): string {
     const m = /^(\/storage\/emulated\/\d+|\/storage\/[^/]+)/.exec(path);
     return m ? m[1] : path.substring(0, path.lastIndexOf('/')) || '/';
+}
+
+function wifiOnlySetting(): boolean {
+    try {
+        const file = `${MOBILE_APP_DATA}/mobile-settings.json`;
+        if (!vfs.exists(file)) return true;
+        return JSON.parse(vfs.readFile(file, 'utf-8')).onlineWifiOnly !== false;
+    } catch {
+        return true;
+    }
+}
+
+// "Wi-Fi only" covers every online lookup: album covers, lyrics and missing song info.
+async function onlineAllowedAsync(): Promise<boolean> {
+    if (!wifiOnlySetting()) return true;
+    const { type } = await DopamineNative.getNetworkType();
+    return type === 'wifi';
 }
 
 function chosenMusicFolders(): string[] {
@@ -138,6 +156,7 @@ export async function initializeMobileAsync(): Promise<void> {
     Database.init(SQL);
     vfs.mkdir(MOBILE_APP_DATA);
     loadSettings();
+    OnlinePolicy.use(onlineAllowedAsync);
 
     bus.handleInvoke('settings:getAll', () => ({ ...settings }));
     bus.handleInvoke('settings:set', (key: string, value: any) => {

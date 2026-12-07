@@ -19,6 +19,7 @@ import { PlaybackService } from '../playback/playback.service';
 import { SchedulerBase } from '../../common/scheduling/scheduler.base';
 import { ArtistArtworkIndexer } from './artist-artwork-indexer';
 import { ArtistArtworkRepositoryBase } from '../../data/repositories/artist-artwork-repository.base';
+import { AppConfig } from '../../../environments/environment';
 
 @Injectable()
 export class IndexingService implements OnDestroy {
@@ -77,7 +78,10 @@ export class IndexingService implements OnDestroy {
             this.playbackService.updateQueueTracks(tracks);
         } else {
             await this.albumArtworkIndexer.indexAlbumArtworkAsync();
-            await this.artistArtworkIndexer.indexArtistArtworkAsync();
+            // The phone app doesn't show artist pictures, so it doesn't download them.
+            if (!AppConfig.mobile) {
+                await this.artistArtworkIndexer.indexArtistArtworkAsync();
+            }
         }
 
         this.isIndexingCollection = false;

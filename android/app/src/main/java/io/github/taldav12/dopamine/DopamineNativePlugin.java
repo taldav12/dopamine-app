@@ -5,7 +5,11 @@ import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.Context;
 import android.database.Cursor;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -80,6 +84,32 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
         WidgetUpdater.updateAll(getContext());
         if (controllerFuture != null) MediaController.releaseFuture(controllerFuture);
         controller = null;
+    }
+
+    // ---- Network ----
+
+    @PluginMethod
+    public void getNetworkType(PluginCall call) {
+        String type = "none";
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+            Network active = cm != null ? cm.getActiveNetwork() : null;
+            NetworkCapabilities caps = active != null ? cm.getNetworkCapabilities(active) : null;
+            if (caps != null) {
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
+                    type = "wifi";
+                } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+                    type = "cellular";
+                } else {
+                    type = "other";
+                }
+                // A metered Wi-Fi hotspot (e.g. tethering from another phone) counts as mobile data.
+                if (type.equals("wifi") && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) type = "cellular";
+            }
+        } catch (Exception ignored) {
+            type = "other";
+        }
+        call.resolve(new JSObject().put("type", type));
     }
 
     // ---- Permissions ----

@@ -3,6 +3,7 @@ import { Observable, Subject } from 'rxjs';
 import { DatabaseFactory } from '../../app/data/database-factory';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { chooseRelease, MbRecording, normalizeTitle } from './musicbrainz';
+import { OnlinePolicy } from '../../app/common/io/online-policy';
 
 interface Missing {
     album: string;
@@ -100,16 +101,11 @@ export class MetadataLookupService {
         return now - entry.checkedAt < RETRY_NOT_FOUND_AFTER_MS;
     }
 
-    private onWifiOrUnknown(): boolean {
-        const c = (navigator as unknown as { connection?: { type?: string } }).connection;
-        return !c?.type || c.type !== 'cellular';
-    }
-
     public async runIfEnabledAsync(force: boolean = false): Promise<void> {
         this.applyStoredResults();
         if (!this.settings.fillMissingAlbumArtists && !this.settings.fillMissingYearAndGenre) return;
         if (this.running) return;
-        if (this.settings.onlineWifiOnly && !this.onWifiOrUnknown() && !force) return;
+        if (!force && !(await OnlinePolicy.isAllowedAsync())) return;
         this.running = true;
         try {
             const now = Date.now();

@@ -5,6 +5,7 @@ import { PlaybackProgress } from '../../app/services/playback/playback-progress'
 import { LoopMode } from '../../app/services/playback/loop-mode';
 import { TrackModel } from '../../app/services/track/track-model';
 import { LyricsServiceBase } from '../../app/services/lyrics/lyrics.service.base';
+import { OnlinePolicy } from '../../app/common/io/online-policy';
 import { MobileAlbumArtComponent } from './album-art.component';
 import { MobileBridgeService } from './mobile-bridge.service';
 import { MobileLibraryService } from './mobile-library.service';
@@ -35,7 +36,11 @@ import { MobileLibraryService } from './mobile-library.service';
                                 } @else if (lyrics) {
                                     <pre>{{ lyrics }}</pre>
                                 } @else {
-                                    <div class="m-empty">No lyrics found for this song.</div>
+                                    @if (lyricsWaitingForWifi) {
+                                        <div class="m-empty">No lyrics in this song's file. Online lyrics load on Wi-Fi (see Settings).</div>
+                                    } @else {
+                                        <div class="m-empty">No lyrics found for this song.</div>
+                                    }
                                 }
                             </div>
                         }
@@ -117,6 +122,8 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     private pendingUntil: number = 0;
     public lyrics: string = '';
     public lyricsLoading: boolean = false;
+    // No lyrics because online lookups are limited to Wi-Fi and the phone is on mobile data.
+    public lyricsWaitingForWifi: boolean = false;
     public readonly loopNone = LoopMode.None;
     public readonly loopOne = LoopMode.One;
     private lyricsFor: string = '';
@@ -201,9 +208,14 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         this.lyricsFor = t.path;
         this.lyricsLoading = true;
         this.lyrics = '';
+        this.lyricsWaitingForWifi = false;
         try {
             const result = await this.lyricsService.getLyricsAsync(t);
             if (this.lyricsFor === t.path) this.lyrics = result?.plainText || (result?.textLines ?? []).join('\n');
+            if (this.lyricsFor === t.path && !this.lyrics && !(await OnlinePolicy.isAllowedAsync())) {
+                this.lyricsWaitingForWifi = true;
+                this.lyricsFor = ''; // look again next time, maybe on Wi-Fi by then
+            }
         } catch {
             this.lyrics = '';
         } finally {

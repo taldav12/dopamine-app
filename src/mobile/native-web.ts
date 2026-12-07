@@ -79,6 +79,12 @@ export class DopamineNativeWeb extends WebPlugin {
     }
 
     // Test covers: a colored square per album (only for songs with an album artist tag).
+    public async getNetworkType(): Promise<{ type: 'wifi' | 'cellular' | 'other' | 'none' }> {
+        // Browser tests set window.dopamineNetwork to try mobile data.
+        const forced = (window as unknown as { dopamineNetwork?: 'wifi' | 'cellular' | 'other' | 'none' }).dopamineNetwork;
+        return { type: forced ?? 'wifi' };
+    }
+
     public async getEmbeddedArtwork(o: { path: string }): Promise<{ base64?: string }> {
         if (o.path.includes('/The Harbors/')) return {};
         const canvas = document.createElement('canvas');

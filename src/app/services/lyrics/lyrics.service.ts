@@ -3,6 +3,7 @@ import { TrackModel } from '../track/track-model';
 import { EmbeddedLyricsGetter } from './embedded-lyrics-getter';
 import { LrcLyricsGetter } from './lrc-lyrics-getter';
 import { OnlineLyricsGetter } from './online-lyrics-getter';
+import { OnlinePolicy } from '../../common/io/online-policy';
 import { StringUtils } from '../../common/utils/string-utils';
 import { SettingsBase } from '../../common/settings/settings.base';
 import { LyricsModel } from './lyrics-model';
@@ -54,7 +55,7 @@ export class LyricsService implements LyricsServiceBase {
             return this.cachedOnlineLyrics;
         }
 
-        if (this.settings.downloadLyricsOnline) {
+        if (this.settings.downloadLyricsOnline && (await OnlinePolicy.isAllowedAsync())) {
             const onlineLyrics = await this.tryGetLyricsAsync(track, this.onlineLyricsGetter, 'online');
             this.cachedOnlineLyrics = onlineLyrics;
 

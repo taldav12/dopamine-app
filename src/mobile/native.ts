@@ -50,6 +50,8 @@ export interface DopamineNativePlugin {
     requestAudioPermission(): Promise<{ granted: boolean }>;
     scanAudio(): Promise<{ tracks: MediaTrack[] }>;
     getEmbeddedArtwork(options: { path: string; maxSize?: number }): Promise<{ base64?: string }>;
+    /** How the phone is connected right now. */
+    getNetworkType(): Promise<{ type: 'wifi' | 'cellular' | 'other' | 'none' }>;
 
     playerLoad(options: { track: NowPlayingInfo; positionMs: number; paused: boolean }): Promise<void>;
     /**

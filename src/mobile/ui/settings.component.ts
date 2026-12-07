@@ -83,15 +83,8 @@ import { MobileBridgeService } from './mobile-bridge.service';
             </label>
             <label class="m-set">
                 <div class="m-set__text">
-                    <div>Artist photos</div>
-                    <div class="m-set__sub">From Fanart.tv</div>
-                </div>
-                <input type="checkbox" class="m-switch" [checked]="settings.showArtistImages" (change)="settings.showArtistImages = $any($event.target).checked" />
-            </label>
-            <label class="m-set">
-                <div class="m-set__text">
                     <div>Wi-Fi only</div>
-                    <div class="m-set__sub">Look things up only on Wi-Fi, to save mobile data</div>
+                    <div class="m-set__sub">Download album covers, lyrics and missing song info only on Wi-Fi, to save mobile data</div>
                 </div>
                 <input type="checkbox" class="m-switch" [checked]="mobile.onlineWifiOnly" (change)="mobile.onlineWifiOnly = $any($event.target).checked" />
             </label>

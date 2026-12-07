@@ -4,6 +4,7 @@ import { SettingsBase } from '../../common/settings/settings.base';
 import { EmbeddedAlbumArtworkGetter } from './embedded-album-artwork-getter';
 import { ExternalAlbumArtworkGetter } from './external-album-artwork-getter';
 import { OnlineAlbumArtworkGetter } from './online-album-artwork-getter';
+import { OnlinePolicy } from '../../common/io/online-policy';
 
 @Injectable()
 export class AlbumArtworkGetter {
@@ -27,7 +28,8 @@ export class AlbumArtworkGetter {
             return externalArtwork;
         }
 
-        if (getOnlineArtwork && this.settings.downloadMissingAlbumCovers) {
+        // Albums skipped here (e.g. phone not on Wi-Fi) keep their place and are tried again later.
+        if (getOnlineArtwork && this.settings.downloadMissingAlbumCovers && (await OnlinePolicy.isAllowedAsync())) {
             const onlineArtwork: Buffer | undefined = await this.onlineAlbumArtworkGetter.getOnlineArtworkAsync(fileMetadata);
 
             if (onlineArtwork != undefined) {
