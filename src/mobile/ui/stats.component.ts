@@ -59,7 +59,8 @@ const PALETTES: Array<[string, string, string]> = [
 /**
  * Listening stats: a summary card in the style of a year-in-review (top artist photo, top 5
  * artists and songs, minutes listened, top genre), and ranked lists of artists, albums, songs
- * and genres by listening time with plays and skip ratios, which open into each artist or album.
+ * and genres by listening time and plays, which open into each artist or album. The skip ratio is
+ * shown only as one overall figure for the period.
  */
 @Component({
     selector: 'app-mobile-stats',
@@ -153,20 +154,16 @@ const PALETTES: Array<[string, string, string]> = [
                         </div>
                         <div class="s-facts">
                             <div>
-                                <b>{{ report.plays.toLocaleString() }}</b
-                                ><span>plays</span>
+                                <b>{{ report.plays.toLocaleString() }}</b><span>plays</span>
                             </div>
                             <div>
-                                <b>{{ report.songs.length.toLocaleString() }}</b
-                                ><span>songs</span>
+                                <b>{{ report.songs.length.toLocaleString() }}</b><span>songs</span>
                             </div>
                             <div>
-                                <b>{{ report.artists.length.toLocaleString() }}</b
-                                ><span>artists</span>
+                                <b>{{ report.artists.length.toLocaleString() }}</b><span>artists</span>
                             </div>
                             <div>
-                                <b>{{ overallSkip }}</b
-                                ><span>skipped</span>
+                                <b>{{ overallSkip }}</b><span>skipped</span>
                             </div>
                         </div>
                     }
@@ -191,22 +188,15 @@ const PALETTES: Array<[string, string, string]> = [
                             }
                         </div>
                     </div>
-                    <div class="s-tiles">
+                    <div class="s-tiles s-tiles--3">
                         <div>
-                            <b>{{ fmtTime(drillTotals.playtimeMs) }}</b
-                            ><span>listened</span>
+                            <b>{{ fmtTime(drillTotals.playtimeMs) }}</b><span>listened</span>
                         </div>
                         <div>
-                            <b>{{ drillTotals.plays }}</b
-                            ><span>plays</span>
+                            <b>{{ drillTotals.plays }}</b><span>plays</span>
                         </div>
                         <div>
-                            <b>{{ fmtSkip(drillTotals) }}</b
-                            ><span>skipped</span>
-                        </div>
-                        <div>
-                            <b>{{ drillTotals.songs }}</b
-                            ><span>songs</span>
+                            <b>{{ drillTotals.songs }}</b><span>songs</span>
                         </div>
                     </div>
                     @if (drillAlbumRows.length > 0) {
@@ -227,7 +217,6 @@ const PALETTES: Array<[string, string, string]> = [
                             <span>by</span>
                             <button class="m-chip" [class.is-on]="sort === 'playtime'" (click)="setSort('playtime')">listening time</button>
                             <button class="m-chip" [class.is-on]="sort === 'plays'" (click)="setSort('plays')">plays</button>
-                            <button class="m-chip" [class.is-on]="sort === 'skips'" (click)="setSort('skips')">skip ratio</button>
                         </div>
                     }
                     @if (rows.length === 0) {
@@ -247,8 +236,8 @@ const PALETTES: Array<[string, string, string]> = [
                     @if (logStartText) {
                         Plays before {{ logStartText }} count as one full song length each.
                     }
-                    Skip ratio: listens under 30 seconds don't count. A listen counts as heard when the song ends, when you've heard 70% of
-                    it, or when you move on in its last 20 seconds; anything else is a skip.
+                    Skip ratio (overall, for the period): listens under 30 seconds don't count. A listen counts as heard when the song ends,
+                    when you've heard 70% of it, or when you move on in its last 20 seconds; anything else is a skip.
                     @if (logStartText) {
                         Skip ratios start from {{ logStartText }}.
                     }
@@ -401,6 +390,9 @@ const PALETTES: Array<[string, string, string]> = [
                 grid-template-columns: repeat(4, 1fr);
                 gap: 8px;
                 margin: 14px 16px 0;
+            }
+            .s-tiles--3 {
+                grid-template-columns: repeat(3, 1fr);
             }
             .s-facts div,
             .s-tiles div {
@@ -609,11 +601,9 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     public drillAlbumRows: Row[] = [];
     public drillSongRows: Row[] = [];
     public drillTitle: string = '';
-    public drillTotals: { playtimeMs: number; plays: number; skips: number; rated: number; songs: number; path: string } = {
+    public drillTotals: { playtimeMs: number; plays: number; songs: number; path: string } = {
         playtimeMs: 0,
         plays: 0,
-        skips: 0,
-        rated: 0,
         songs: 0,
         path: '',
     };
@@ -633,7 +623,6 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     ) {}
 
     public readonly fmtTime = formatPlaytime;
-    public readonly fmtSkip = formatSkipRatio;
 
     public get emptyText(): string {
         return this.period === 'all'
@@ -847,7 +836,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         if (drill.kind === 'artist') {
             const a = drill.artist;
             this.drillTitle = a.artist;
-            this.drillTotals = { playtimeMs: a.playtimeMs, plays: a.plays, skips: a.skips, rated: a.rated, songs: a.songs, path: a.path };
+            this.drillTotals = { playtimeMs: a.playtimeMs, plays: a.plays, songs: a.songs, path: a.path };
             const songs = sortStats(
                 r.songs.filter((s) => s.artistKey === a.key),
                 this.sort,
@@ -864,14 +853,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         } else {
             const al = drill.album;
             this.drillTitle = al.album;
-            this.drillTotals = {
-                playtimeMs: al.playtimeMs,
-                plays: al.plays,
-                skips: al.skips,
-                rated: al.rated,
-                songs: al.songs,
-                path: al.path,
-            };
+            this.drillTotals = { playtimeMs: al.playtimeMs, plays: al.plays, songs: al.songs, path: al.path };
             this.drillAlbumRows = [];
             const songs = sortStats(
                 r.songs.filter((s) => s.albumKey === al.key),
@@ -882,9 +864,8 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         }
     }
 
-    private meta(t: { plays: number; skips: number; rated: number }): string {
-        const plays = t.plays === 1 ? '1 play' : `${t.plays} plays`;
-        return t.rated > 0 ? `${plays} · ${formatSkipRatio(t)} skipped` : plays;
+    private meta(t: { plays: number }): string {
+        return t.plays === 1 ? '1 play' : `${t.plays} plays`;
     }
 
     private artistRow(a: ArtistStat, i: number): Row {

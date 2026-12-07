@@ -129,7 +129,7 @@ describe('play stats', () => {
         expect(listenOutcome(listen({ listenedMs: 60_000, durationMs: 0 }))).toBe('ignored');
     });
 
-    it('works out skip ratios per song and artist', () => {
+    it('counts skips per song, so the period total can be worked out', () => {
         const report = buildStatsReport(
             [row({ path: '1', albumArtists: ';A;' }), row({ path: '2', albumArtists: ';A;' }), row({ path: '3', albumArtists: ';B;' })],
             [
@@ -148,7 +148,6 @@ describe('play stats', () => {
             ['A', 3, 4],
             ['B', 0, 0],
         ]);
-        expect(sortStats(report.artists, 'skips', (a) => a.artist)[0].artist).toBe('A');
     });
 
     it('formats listening time', () => {
@@ -164,7 +163,7 @@ describe('play stats', () => {
             [row({ title: 'Hello, world', album: 'A', albumArtists: ';B;', plays: 2, playtimeMs: 7 * MIN })],
             [listen({ listenedMs: 40_000 })],
         ).songs;
-        expect(songsCsv([song])).toBe('\ufeffSong Name,Album,Artist,# Plays,Minutes Played,Skip Ratio\r\n"Hello, world",A,B,2,7,100%\r\n');
+        expect(songsCsv([song])).toBe('\ufeffSong Name,Album,Artist,# Plays,Minutes Played\r\n"Hello, world",A,B,2,7\r\n');
     });
 
     it('uses rolling periods', () => {

@@ -81,7 +81,7 @@ export interface StatsReport {
     plays: number;
 }
 
-export type StatsSort = 'playtime' | 'plays' | 'skips';
+export type StatsSort = 'playtime' | 'plays';
 
 /** Listens shorter than this don't count toward the skip ratio. */
 export const SKIP_MIN_LISTEN_MS = 30_000;
@@ -186,15 +186,9 @@ function add(into: Totals, from: Totals): void {
     into.lastPlayed = Math.max(into.lastPlayed, from.lastPlayed);
 }
 
-/** Orders a list: most listening time first (the default), most plays, or most skipped. */
+/** Orders a list: most listening time first (the default), or most plays. */
 export function sortStats<T extends Totals>(list: T[], by: StatsSort, name: (t: T) => string): T[] {
     return [...list].sort((a, b) => {
-        if (by === 'skips') {
-            const ra = skipRatio(a) ?? -1;
-            const rb = skipRatio(b) ?? -1;
-            if (ra !== rb) return rb - ra;
-            if (a.rated !== b.rated) return b.rated - a.rated;
-        }
         if (by === 'plays' && a.plays !== b.plays) return b.plays - a.plays;
         return b.playtimeMs - a.playtimeMs || b.plays - a.plays || b.lastPlayed - a.lastPlayed || name(a).localeCompare(name(b));
     });
@@ -309,22 +303,17 @@ function minutes(ms: number): number {
     return Math.round(ms / 60_000);
 }
 
-function csvSkipRatio(t: Pick<Totals, 'skips' | 'rated'>): string {
-    const r = skipRatio(t);
-    return r === undefined ? '' : `${Math.round(r * 100)}%`;
-}
-
 export function songsCsv(stats: SongStat[]): string {
     return toCsv(
-        ['Song Name', 'Album', 'Artist', '# Plays', 'Minutes Played', 'Skip Ratio'],
-        stats.map((s) => [s.song, s.album, s.artist, s.plays, minutes(s.playtimeMs), csvSkipRatio(s)]),
+        ['Song Name', 'Album', 'Artist', '# Plays', 'Minutes Played'],
+        stats.map((s) => [s.song, s.album, s.artist, s.plays, minutes(s.playtimeMs)]),
     );
 }
 
 export function albumsCsv(stats: AlbumStat[]): string {
     return toCsv(
-        ['Album', 'Artist', '# Plays', '# Songs', 'Minutes Played', 'Skip Ratio'],
-        stats.map((s) => [s.album, s.artist, s.plays, s.songs, minutes(s.playtimeMs), csvSkipRatio(s)]),
+        ['Album', 'Artist', '# Plays', '# Songs', 'Minutes Played'],
+        stats.map((s) => [s.album, s.artist, s.plays, s.songs, minutes(s.playtimeMs)]),
     );
 }
 
@@ -337,7 +326,7 @@ export function genresCsv(stats: GenreStat[]): string {
 
 export function artistsCsv(stats: ArtistStat[]): string {
     return toCsv(
-        ['Artist', '# Plays', '# Songs', 'Minutes Played', 'Skip Ratio'],
-        stats.map((s) => [s.artist, s.plays, s.songs, minutes(s.playtimeMs), csvSkipRatio(s)]),
+        ['Artist', '# Plays', '# Songs', 'Minutes Played'],
+        stats.map((s) => [s.artist, s.plays, s.songs, minutes(s.playtimeMs)]),
     );
 }
