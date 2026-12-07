@@ -92,4 +92,17 @@ describe('PlayCounter', () => {
         expect(counter.tick()).toBe(false);
         expect(counter.currentPath).toBe('b');
     });
+
+    it('counts songs by their real times when the app catches up after sleeping', () => {
+        // Song a started at 0 and ended at 200 s, song b then ended at 290 s, but the app only
+        // heard about it all at 300 s.
+        counter.start('a', 200_000, 0);
+        now = 300_000;
+        expect(counter.finish(true, 200_000)).toBe('played');
+        counter.start('b', 90_000, 0, true, 200_000);
+        expect(counter.finish(true, 290_000)).toBe('played');
+        // A short song only partly heard is still a skip.
+        counter.start('c', 50_000, 0, true, 290_000);
+        expect(counter.finish(true, 300_000)).toBe('skipped');
+    });
 });

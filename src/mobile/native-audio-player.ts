@@ -13,7 +13,9 @@ export class NativeAudioPlayer implements IAudioPlayer {
     private playingPreloadedTrack: Subject<TrackModel> = new Subject();
 
     private current?: TrackModel;
-    private next?: TrackModel;
+    // Songs handed to the native player to play after the current one (see preloadUpcoming).
+    private upcoming: TrackModel[] = [];
+    public lastTransitionAt?: number;
     private _isPaused: boolean = false;
     private _isPlaying: boolean = false;
     private positionMs: number = 0;
@@ -69,10 +71,14 @@ export class NativeAudioPlayer implements IAudioPlayer {
         );
         this.handles.push(
             await DopamineNative.addListener('playerTransitioned', (e) => {
-                if (this.next && e.path === this.next.path) {
-                    const started = this.next;
+                // While the app was asleep the player may have moved through several songs; these
+                // events then arrive late but in order, and each one finds its song here.
+                const index = this.upcoming.findIndex((t) => t.path === e.path);
+                if (index >= 0) {
+                    const started = this.upcoming[index];
+                    this.lastTransitionAt = typeof e.at === 'number' ? e.at : Date.now();
                     this.current = started;
-                    this.next = undefined;
+                    this.upcoming = this.upcoming.slice(index + 1);
                     this.durationMs = started.durationInMilliseconds;
                     this.setPosition(0, true);
                     this.playingPreloadedTrack.next(started);
@@ -157,7 +163,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
 
     public async playAsync(track: TrackModel): Promise<void> {
         this.current = track;
-        this.next = undefined;
+        this.upcoming = [];
         this.durationMs = track.durationInMilliseconds;
         this._isPaused = false;
         this.setPosition(0, true);
@@ -183,7 +189,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
 
     public async startPausedAsync(track: TrackModel, skipSeconds: number): Promise<void> {
         this.current = track;
-        this.next = undefined;
+        this.upcoming = [];
         this.durationMs = track.durationInMilliseconds;
         this._isPaused = true;
         this.setPosition(skipSeconds * 1000, false);
@@ -234,12 +240,21 @@ export class NativeAudioPlayer implements IAudioPlayer {
     }
 
     public preloadNext(track: TrackModel): void {
-        this.next = track;
+        this.preloadUpcoming(track ? [track] : []);
+    }
+
+    /**
+     * Hands the native player the next songs in the queue, so it can keep playing through them
+     * by itself when Android puts the app to sleep in the background.
+     */
+    public preloadUpcoming(tracks: TrackModel[]): void {
+        this.upcoming = [...tracks];
+        const afterPath = this.current?.path;
         const load = this.loadCounter;
         void this.run('setNext', async () => {
-            // A newer song was started meanwhile; Dopamine will queue its own next track.
+            // A newer song was started meanwhile; Dopamine will queue its own next songs.
             if (load !== this.loadCounter) return;
-            await DopamineNative.playerSetNext({ track: track ? this.info(track) : undefined });
+            await DopamineNative.playerSetNext({ tracks: tracks.map((t) => this.info(t)), afterPath });
         });
     }
 

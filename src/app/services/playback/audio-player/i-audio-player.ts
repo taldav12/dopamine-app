@@ -18,6 +18,10 @@ export interface IAudioPlayer {
     setPlaybackRate(rate: number): void;
     skipToSecondsAsync(seconds: number): Promise<void>;
     preloadNext(track: TrackModel): void;
+    /** Optional: several songs to play after the current one (the phone's native player). */
+    preloadUpcoming?(tracks: TrackModel[]): void;
+    /** Optional: when the preloaded song really started (ms since epoch), if the player reports it. */
+    readonly lastTransitionAt?: number;
     getAudio(): HTMLAudioElement | undefined;
     setAudioOutputDeviceAsync(deviceId: string): Promise<void>;
 }

@@ -18,13 +18,22 @@ const DEMO: Array<[string, string, string, string, string, number, number]> = [
 
 export class DopamineNativeWeb extends WebPlugin {
     private current?: NowPlayingInfo;
-    private next?: NowPlayingInfo;
+    private upcoming: NowPlayingInfo[] = [];
+    // Browser tests set window.dopamineHoldEvents = true to act like an app asleep in the
+    // background: player events wait until it is set back to false.
+    private held: Array<[string, unknown]> = [];
     private positionMs = 0;
     private isPlaying = false;
     private lastTick = 0;
     private timer?: ReturnType<typeof setInterval>;
     private rate = 1;
     public lastWidgetState?: WidgetState;
+
+    public constructor() {
+        super();
+        // Browser tests reach the stand-in player through this.
+        (window as unknown as { dopamineNativeWeb?: DopamineNativeWeb }).dopamineNativeWeb = this;
+    }
 
     public async checkAudioPermission(): Promise<{ granted: boolean }> {
         return { granted: true };
@@ -83,24 +92,41 @@ export class DopamineNativeWeb extends WebPlugin {
     }
 
     private tick(): void {
+        this.flushHeld();
         const now = Date.now();
         if (this.isPlaying && this.current) {
             this.positionMs += (now - this.lastTick) * this.rate;
             if (this.positionMs >= this.current.durationMs) {
                 const ended = this.current;
-                if (this.next) {
-                    this.current = this.next;
-                    this.next = undefined;
+                const next = this.upcoming.shift();
+                if (next) {
+                    this.current = next;
                     this.positionMs = 0;
-                    this.notifyListeners('playerTransitioned', { path: this.current.path });
+                    this.emit('playerTransitioned', { path: next.path, at: Date.now() });
                 } else {
                     this.isPlaying = false;
                     this.positionMs = 0;
-                    this.notifyListeners('playerEnded', { path: ended.path });
+                    this.emit('playerEnded', { path: ended.path });
                 }
             }
         }
         this.lastTick = now;
+    }
+
+    private emit(name: string, data: unknown): void {
+        const w = window as unknown as { dopamineHoldEvents?: boolean };
+        if (w.dopamineHoldEvents) {
+            this.held.push([name, data]);
+            return;
+        }
+        this.flushHeld();
+        this.notifyListeners(name, data as never);
+    }
+
+    private flushHeld(): void {
+        const w = window as unknown as { dopamineHoldEvents?: boolean };
+        if (w.dopamineHoldEvents) return;
+        for (const [n, d] of this.held.splice(0)) this.notifyListeners(n, d as never);
     }
 
     private ensureTimer(): void {
@@ -113,14 +139,20 @@ export class DopamineNativeWeb extends WebPlugin {
     public async playerLoad(o: { track: NowPlayingInfo; positionMs: number; paused: boolean }): Promise<void> {
         this.tick();
         this.current = o.track;
-        this.next = undefined;
+        this.upcoming = [];
         this.positionMs = o.positionMs;
         this.isPlaying = !o.paused;
         this.ensureTimer();
     }
 
-    public async playerSetNext(o: { track?: NowPlayingInfo }): Promise<void> {
-        this.next = o.track;
+    public async playerSetNext(o: { track?: NowPlayingInfo; tracks?: NowPlayingInfo[]; afterPath?: string }): Promise<void> {
+        let list = o.tracks ?? (o.track ? [o.track] : []);
+        if (o.afterPath && this.current && o.afterPath !== this.current.path) {
+            const k = list.findIndex((t) => t.path === this.current!.path);
+            if (k < 0) return;
+            list = list.slice(k + 1);
+        }
+        this.upcoming = [...list];
     }
 
     public async playerPlay(): Promise<void> {

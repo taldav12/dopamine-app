@@ -210,6 +210,7 @@ export class PlaybackService {
 
         this.queue.addTracks(tracksToAdd);
         this.scheduleQueueSave();
+        this.refreshUpcomingOnMobile();
         await this.notifyOfTracksAddedToPlaybackQueueAsync(tracksToAdd.length);
     }
 
@@ -251,16 +252,19 @@ export class PlaybackService {
 
         this.queue.removeTracks(tracksToRemove);
         this.scheduleQueueSave();
+        this.refreshUpcomingOnMobile();
     }
 
     public clearQueue(): void {
         this.queue.removeTracks(this.queue.tracks);
         this.scheduleQueueSave();
+        this.refreshUpcomingOnMobile();
     }
 
     public reorderQueue(previousIndex: number, currentIndex: number): void {
         this.queue.moveTrackInPlaybackOrder(previousIndex, currentIndex);
         this.scheduleQueueSave();
+        this.refreshUpcomingOnMobile();
     }
 
     public async playQueuedTrackAsync(trackToPlay: TrackModel): Promise<void> {
@@ -281,6 +285,7 @@ export class PlaybackService {
             this.settings.playbackControlsLoop = 0;
         }
 
+        this.refreshUpcomingOnMobile();
         this.logger.info(`Toggled loopMode from ${oldLoopMode} to ${this._loopMode}`, 'PlaybackService', 'toggleLoopMode');
     }
 
@@ -296,6 +301,7 @@ export class PlaybackService {
         }
 
         this.scheduleQueueSave();
+        this.refreshUpcomingOnMobile();
 
         this.logger.info(`Toggled isShuffled from ${!this._isShuffled} to ${this._isShuffled}`, 'PlaybackService', 'toggleIsShuffled');
     }
@@ -304,6 +310,7 @@ export class PlaybackService {
         this._isShuffled = true;
         this.queue.shuffle();
         this.scheduleQueueSave();
+        this.refreshUpcomingOnMobile();
 
         this.logger.info(`Forced isShuffled`, 'PlaybackService', 'forceShuffled');
     }
@@ -472,7 +479,7 @@ export class PlaybackService {
         }
     }
 
-    private postPlay(trackToPlay: TrackModel, isPlayingPreviousTrack: boolean): void {
+    private postPlay(trackToPlay: TrackModel, isPlayingPreviousTrack: boolean, startedAt?: number): void {
         this.currentTrack = trackToPlay;
         this._isPlaying = true;
         this._canPause = true;
@@ -488,6 +495,7 @@ export class PlaybackService {
             trackToPlay.durationInMilliseconds,
             this.audioPlayer.progressSeconds * 1000,
             !this.audioPlayer.isPaused,
+            startedAt,
         );
 
         this.startUpdatingProgress();
@@ -498,7 +506,43 @@ export class PlaybackService {
         this.preloadNextTrackAfterDelay();
     }
 
+    /** The songs after the current one in playback order (up to `max`, not past the queue's end). */
+    private upcomingTracks(max: number): TrackModel[] {
+        const upcoming: TrackModel[] = [];
+        let track: TrackModel | undefined = this.currentTrack;
+        while (upcoming.length < max) {
+            const next: TrackModel | undefined = this.queue.getNextTrack(track, false);
+            if (next == undefined || next === this.currentTrack || upcoming.includes(next)) break;
+            upcoming.push(next);
+            track = next;
+        }
+        return upcoming;
+    }
+
+    /**
+     * Phone app: the native player gets the next songs of the queue, so it keeps playing through
+     * them by itself even when Android puts the app to sleep in the background. Called whenever
+     * the song or the queue changes, so the list always matches the queue.
+     */
+    private refreshUpcomingOnMobile(): boolean {
+        if (!AppConfig.mobile || this._audioPlayer.preloadUpcoming == undefined) {
+            return false;
+        }
+        if (this.currentTrack == undefined) {
+            return true;
+        }
+        if (this._preloadTimeoutId !== undefined && this._preloadTimeoutId !== null) {
+            clearTimeout(this._preloadTimeoutId);
+        }
+        this._audioPlayer.preloadUpcoming(this.loopMode === LoopMode.One ? [] : this.upcomingTracks(10));
+        return true;
+    }
+
     private preloadNextTrackAfterDelay(): void {
+        if (this.refreshUpcomingOnMobile()) {
+            return;
+        }
+
         if (this.loopMode === LoopMode.One) {
             return;
         }
@@ -603,14 +647,17 @@ export class PlaybackService {
     }
 
     private async playingPreloadedTrackHandler(preloadedTrack: TrackModel): Promise<void> {
-        this.settleCurrentTrack(true);
+        // The player reports when the song really changed; after a sleep in the background that
+        // can be well before now, and play counts should follow the real times.
+        const at: number | undefined = this._audioPlayer.lastTransitionAt;
+        this.settleCurrentTrack(true, at);
 
         if (this.loopMode === LoopMode.One && this.currentTrack != undefined) {
             await this.playAsync(this.currentTrack, false);
             return;
         }
 
-        this.postPlay(preloadedTrack, false);
+        this.postPlay(preloadedTrack, false, at);
     }
 
     private increaseCountersForCurrentTrackBasedOnProgress(): void {
@@ -621,14 +668,14 @@ export class PlaybackService {
      * Called when the current song stops: it finished (completed=true) or the user moved on.
      * Counts it as played or skipped, following PlayCounter's rules.
      */
-    private settleCurrentTrack(completed: boolean): void {
+    private settleCurrentTrack(completed: boolean, at?: number): void {
         if (this.currentTrack == undefined || this.playCounter.currentPath !== this.currentTrack.path) {
             this.logger.info(`Nothing to count: current='${this.currentTrack?.path}' counter='${this.playCounter.currentPath}'`, 'PlaybackService', 'settleCurrentTrack');
             return;
         }
 
+        const outcome = this.playCounter.finish(completed, at);
         const listened = this.playCounter.listenedMilliseconds;
-        const outcome = this.playCounter.finish(completed);
         this.logger.info(
             `'${this.currentTrack.path}' stopped (completed=${completed}) after ${Math.round(listened / 1000)}s of listening: ${outcome}`,
             'PlaybackService',

@@ -52,7 +52,12 @@ export interface DopamineNativePlugin {
     getEmbeddedArtwork(options: { path: string; maxSize?: number }): Promise<{ base64?: string }>;
 
     playerLoad(options: { track: NowPlayingInfo; positionMs: number; paused: boolean }): Promise<void>;
-    playerSetNext(options: { track?: NowPlayingInfo }): Promise<void>;
+    /**
+     * Songs to play after the current one, in order. The native player moves through them on its
+     * own, so music keeps going while the app is asleep in the background. `afterPath` is the song
+     * the app thinks is playing; if the player has already moved on, it keeps only what follows.
+     */
+    playerSetNext(options: { track?: NowPlayingInfo; tracks?: NowPlayingInfo[]; afterPath?: string }): Promise<void>;
     playerPlay(): Promise<void>;
     playerPause(): Promise<void>;
     playerStop(): Promise<void>;
@@ -67,7 +72,7 @@ export interface DopamineNativePlugin {
     getPendingLaunchAction(): Promise<{ action?: string }>;
 
     addListener(event: 'playerEnded', fn: (e: { path: string }) => void): Promise<PluginListenerHandle>;
-    addListener(event: 'playerTransitioned', fn: (e: { path: string }) => void): Promise<PluginListenerHandle>;
+    addListener(event: 'playerTransitioned', fn: (e: { path: string; at?: number }) => void): Promise<PluginListenerHandle>;
     addListener(event: 'playerError', fn: (e: { path: string; message: string }) => void): Promise<PluginListenerHandle>;
     addListener(event: 'playerState', fn: (e: { isPlaying: boolean; positionMs: number }) => void): Promise<PluginListenerHandle>;
     addListener(event: 'mediaButton', fn: (e: { button: MediaButton }) => void): Promise<PluginListenerHandle>;

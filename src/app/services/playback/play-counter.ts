@@ -30,7 +30,8 @@ export class PlayCounter {
         return this.listenedMs + (this.playingSince !== undefined ? this.now() - this.playingSince : 0);
     }
 
-    public start(path: string, durationMs: number, startPositionMs: number, isPlaying: boolean = true): void {
+    /** `at`: when the song really started, if that was earlier than now (the app was asleep). */
+    public start(path: string, durationMs: number, startPositionMs: number, isPlaying: boolean = true, at: number = this.now()): void {
         this.path = path;
         this.durationMs = durationMs;
         this.listenedMs = 0;
@@ -38,7 +39,7 @@ export class PlayCounter {
         this.seeked = false;
         this.counted = false;
         this.active = true;
-        this.playingSince = isPlaying ? this.now() : undefined;
+        this.playingSince = isPlaying ? at : undefined;
     }
 
     /** The player knows the real length once the song loads; tags are sometimes wrong. */
@@ -46,12 +47,12 @@ export class PlayCounter {
         if (this.active && durationMs > 0) this.durationMs = durationMs;
     }
 
-    public setPlaying(isPlaying: boolean): void {
+    public setPlaying(isPlaying: boolean, at: number = this.now()): void {
         if (!this.active) return;
         if (isPlaying && this.playingSince === undefined) {
-            this.playingSince = this.now();
+            this.playingSince = at;
         } else if (!isPlaying && this.playingSince !== undefined) {
-            this.listenedMs += this.now() - this.playingSince;
+            this.listenedMs += Math.max(0, at - this.playingSince);
             this.playingSince = undefined;
         }
     }
@@ -74,10 +75,13 @@ export class PlayCounter {
         return false;
     }
 
-    /** Call when the song stops: it finished (completed=true), or the user skipped away. */
-    public finish(completed: boolean): PlayOutcome {
+    /**
+     * Call when the song stops: it finished (completed=true), or the user skipped away.
+     * `at`: when it really stopped, if that was earlier than now (the app was asleep).
+     */
+    public finish(completed: boolean, at: number = this.now()): PlayOutcome {
         if (!this.active) return 'none';
-        this.setPlaying(false);
+        this.setPlaying(false, at);
         this.active = false;
         if (this.counted) return 'counted-before';
         if (this.isShort) {

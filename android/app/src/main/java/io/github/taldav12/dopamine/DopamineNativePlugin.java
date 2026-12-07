@@ -24,6 +24,9 @@ import androidx.media3.common.Player;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
 
+import java.util.ArrayList;
+import java.util.List;
+import org.json.JSONObject;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -214,14 +217,45 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
 
     @PluginMethod
     public void playerSetNext(PluginCall call) {
-        JSObject track = call.getObject("track");
-        Log.i("DopaminePlayer", "setNext " + (track != null ? track.optString("path") : "none"));
+        // The songs Dopamine's queue says come next, in order. The player moves through them by
+        // itself, so music keeps going while the app is asleep in the background.
+        List<JSObject> tracks = new ArrayList<>();
+        JSArray list = call.getArray("tracks");
+        if (list != null) {
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject o = list.optJSONObject(i);
+                if (o == null) continue;
+                try {
+                    tracks.add(JSObject.fromJSONObject(o));
+                } catch (Exception ignored) {
+                }
+            }
+        } else {
+            JSObject track = call.getObject("track");
+            if (track != null && track.has("path")) tracks.add(track);
+        }
+        String afterPath = call.getString("afterPath");
+        Log.i("DopaminePlayer", "setNext " + tracks.size() + " songs" + (tracks.isEmpty() ? "" : ", first " + tracks.get(0).optString("path")));
         withController(call, c -> {
-            // Keep exactly one item after the current one: the track Dopamine's queue says is next.
             int current = c.getCurrentMediaItemIndex();
+            MediaItem playing = c.getCurrentMediaItem();
+            int start = 0;
+            if (afterPath != null && playing != null && !afterPath.equals(playing.mediaId)) {
+                // The player already moved on while the app was asleep: keep what follows it.
+                start = -1;
+                for (int i = 0; i < tracks.size(); i++) {
+                    if (playing.mediaId.equals(tracks.get(i).optString("path"))) {
+                        start = i + 1;
+                        break;
+                    }
+                }
+                if (start < 0) return;
+            }
             int count = c.getMediaItemCount();
             if (count > current + 1) c.removeMediaItems(current + 1, count);
-            if (track != null && track.has("path")) c.addMediaItem(toMediaItem(track));
+            List<MediaItem> items = new ArrayList<>();
+            for (int i = start; i < tracks.size(); i++) items.add(toMediaItem(tracks.get(i)));
+            if (!items.isEmpty()) c.addMediaItems(items);
         });
     }
 
@@ -299,7 +333,8 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
     @Override
     public void onTransitioned(String path) {
         Log.i("DopaminePlayer", "transitioned " + path);
-        notifyListeners("playerTransitioned", new JSObject().put("path", path));
+        // "at": when the song changed, so play counts stay right if the app was asleep.
+        notifyListeners("playerTransitioned", new JSObject().put("path", path).put("at", System.currentTimeMillis()), true);
     }
 
     @Override
