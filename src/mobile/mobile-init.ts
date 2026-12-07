@@ -5,7 +5,8 @@ import initSqlJs from 'sql.js';
 import { DEFAULT_SETTINGS } from '../../main/common/settings/default-settings';
 import { DopamineNative, MediaTrack } from './native';
 import { MOBILE_APP_DATA } from './mobile-desktop';
-import { backfillMissingTags } from './tag-backfill';
+import { backfillMissingTags, splitJoinedArtists } from './tag-backfill';
+import { namesWithSeparators, splitArtistTag } from '../app/common/utils/artist-names';
 import { OnlinePolicy } from '../app/common/io/online-policy';
 
 const vfs = require('./shims/vfs');
@@ -114,6 +115,9 @@ export async function scanMediaAsync(): Promise<MediaTrack[]> {
     if (!granted) ({ granted } = await DopamineNative.requestAudioPermission());
     if (!granted) return [];
     const { tracks } = await DopamineNative.scanAudio();
+    // Android reports several artists as one name ("Fort Minor/Styles of Beyond").
+    const keepWhole = namesWithSeparators(tracks.map((t) => t.albumArtist));
+    for (const t of tracks) t.artists = splitArtistTag(t.artist, keepWhole);
     lastScan = tracks;
     mediaIndex.set(tracks);
     return tracks;
@@ -140,7 +144,9 @@ async function runIndexerAsync(arg: any): Promise<void> {
         if (arg.task === 'always') await indexer.indexCollectionAlwaysAsync();
         else if (arg.task === 'replaygain') indexer.reindexReplayGainForExistingTracks();
         else await indexer.indexCollectionIfOutdatedAsync();
-        backfillMissingTags(new Database(`${MOBILE_APP_DATA}/Dopamine.db`), tracks);
+        const db = new Database(`${MOBILE_APP_DATA}/Dopamine.db`);
+        backfillMissingTags(db, tracks);
+        splitJoinedArtists(db, tracks);
         Database.saveAll();
     } catch (e) {
         console.error('Indexing failed', e);

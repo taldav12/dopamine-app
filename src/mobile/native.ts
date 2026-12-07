@@ -6,6 +6,8 @@ export interface MediaTrack {
     title: string;
     album: string;
     artist: string;
+    /** The artist tag split into names (filled in by the app after the scan, see splitArtistTag). */
+    artists?: string[];
     albumArtist: string;
     composer: string;
     genre: string;

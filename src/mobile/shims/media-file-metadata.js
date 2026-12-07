@@ -17,7 +17,8 @@ class TagLibFileMetadata {
         this.title = m.title || '';
         this.album = m.album || '';
         this.albumArtists = split(m.albumArtist);
-        this.artists = split(m.artist);
+        // Split into names after the scan ("Fort Minor/Styles of Beyond" → two artists).
+        this.artists = Array.isArray(m.artists) ? m.artists : split(m.artist);
         this.genres = split(m.genre);
         this.comment = '';
         this.grouping = '';

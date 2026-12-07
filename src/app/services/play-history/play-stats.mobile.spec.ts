@@ -42,6 +42,7 @@ describe('play stats', () => {
         expect(creditedArtist(row({ albumArtists: ';Various Artists;', artists: ';Smash Mouth;' }))).toBe('Smash Mouth');
         expect(creditedArtist(row({ albumArtists: ';VA;', artists: ';Smash Mouth;' }))).toBe('Smash Mouth');
         expect(creditedArtist(row({ albumArtists: ';Ara Okafor;', artists: ';Ara Okafor feat. X;' }))).toBe('Ara Okafor');
+        expect(creditedArtist(row({ albumArtists: ';Various Artists;', artists: ';Smash Mouth;;Guest;' }))).toBe('Smash Mouth');
     });
 
     it('ranks songs by listening time, with names from the file when untagged', () => {

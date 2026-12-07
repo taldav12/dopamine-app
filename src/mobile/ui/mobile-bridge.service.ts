@@ -5,6 +5,7 @@ import { PlaybackService } from '../../app/services/playback/playback.service';
 import { MetadataService } from '../../app/services/metadata/metadata.service';
 import { TrackModel } from '../../app/services/track/track-model';
 import { DopamineNative, MediaButton } from '../native';
+import { songMainArtist } from '../../app/common/utils/artist-names';
 import { MobileSettingsStore } from './mobile-settings.store';
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
 const vfs = require('../shims/vfs');
@@ -127,7 +128,7 @@ export class MobileBridgeService {
             await DopamineNative.updateWidgets({
                 path: track?.path ?? '',
                 title: track?.title ?? '',
-                artist: track ? track.artists || track.albumArtists : '',
+                artist: track ? songMainArtist(track) : '',
                 album: track?.albumTitle ?? '',
                 artworkBase64: track ? this.artworkBase64 : undefined,
                 isPlaying: this.playback.isPlaying && this.playback.canPause,

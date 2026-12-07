@@ -1,5 +1,7 @@
 // Builds the listening stats (top songs, albums, artists, genres) from the play history.
 
+import { isCompilationArtist, mainArtist, splitDelimited, UNKNOWN_ARTIST } from '../../common/utils/artist-names';
+
 /** Rolling windows ('year' = past 12 months), all time, or a calendar year such as 2026. */
 export type StatsPeriod = 'week' | 'month' | 'year' | 'all' | number;
 
@@ -106,7 +108,7 @@ export function skipRatio(t: Pick<Totals, 'skips' | 'rated'>): number | undefine
     return t.rated > 0 ? t.skips / t.rated : undefined;
 }
 
-export const UNKNOWN = 'Unknown';
+export const UNKNOWN = UNKNOWN_ARTIST;
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Start of the period, as ms since epoch (rolling windows: past 7 days, 30 days, 12 months). */
@@ -130,38 +132,18 @@ export function periodEnd(period: StatsPeriod, now: number): number {
     return now + DAY;
 }
 
-export function splitDelimited(value: string | undefined | null): string[] {
-    if (!value) return [];
-    return value
-        .split(';')
-        .map((s) => s.trim())
-        .filter((s) => s.length > 0);
-}
+export { isCompilationArtist, splitDelimited };
 
-const COMPILATION = /^(various( artists)?|va|v\.a\.|soundtrack|original soundtrack|ost|compilation)$/i;
-
-export function isCompilationArtist(name: string): boolean {
-    return COMPILATION.test(name.trim());
-}
-
-/** Album artist, falling back to the song's own artist, then "Unknown". */
+/** Album artist, falling back to the song's first artist, then "Unknown". */
 export function displayAlbumArtist(row: Pick<SongTotalsRow, 'albumArtists' | 'artists'>): string {
     const albumArtists = splitDelimited(row.albumArtists);
     if (albumArtists.length > 0) return albumArtists.join(', ');
-    const artists = splitDelimited(row.artists);
-    if (artists.length > 0) return artists.join(', ');
-    return UNKNOWN;
+    return splitDelimited(row.artists)[0] ?? UNKNOWN;
 }
 
-/** Who gets the credit in the artists ranking: the album artist, except on compilations. */
+/** Who gets the credit in the artists ranking: the main artist (see mainArtist). */
 export function creditedArtist(row: Pick<SongTotalsRow, 'albumArtists' | 'artists'>): string {
-    const albumArtists = splitDelimited(row.albumArtists);
-    const artists = splitDelimited(row.artists);
-    const isCompilation = albumArtists.length === 0 || albumArtists.every(isCompilationArtist);
-    if (!isCompilation) return albumArtists.join(', ');
-    if (artists.length > 0) return artists.join(', ');
-    if (albumArtists.length > 0) return albumArtists.join(', ');
-    return UNKNOWN;
+    return mainArtist(row);
 }
 
 function songName(row: Pick<SongTotalsRow, 'title' | 'fileName'>): string {

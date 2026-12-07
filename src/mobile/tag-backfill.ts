@@ -12,6 +12,9 @@ export interface ScannedTags {
     path: string;
     year: number;
     genre: string;
+    /** The artist tag as Android reports it, and split into names. */
+    artist?: string;
+    artists?: string[];
 }
 
 export function backfillMissingTags(db: BackfillDb, tracks: ScannedTags[]): number {
@@ -34,6 +37,24 @@ export function backfillMissingTags(db: BackfillDb, tracks: ScannedTags[]): numb
             setGenres.run(DataDelimiter.toDelimitedString([t.genre]), row.Path);
             changed++;
         }
+    }
+    return changed;
+}
+
+/**
+ * Songs indexed while several artists were kept as one name ("Fort Minor/Styles of Beyond") get
+ * them split, like newly scanned songs. Only rows still holding exactly the old joined value change.
+ */
+export function splitJoinedArtists(db: BackfillDb, tracks: ScannedTags[]): number {
+    const update = db.prepare('UPDATE Track SET Artists = ? WHERE Path = ? AND Artists = ?');
+    let changed = 0;
+    for (const t of tracks) {
+        if (!t.artist || !t.artists || t.artists.length < 2) continue;
+        const joined = DataDelimiter.toDelimitedString([t.artist]);
+        const split = DataDelimiter.toDelimitedString(t.artists);
+        if (joined === split) continue;
+        const result = update.run(split, t.path, joined) as { changes?: number } | undefined;
+        changed += result?.changes ?? 0;
     }
     return changed;
 }

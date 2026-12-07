@@ -6,6 +6,7 @@ import { TrackModel } from '../../app/services/track/track-model';
 import { GenreServiceBase } from '../../app/services/genre/genre.service.base';
 import { GenreModel } from '../../app/services/genre/genre-model';
 import { displayAlbumArtist } from '../../app/services/play-history/play-stats';
+import { mainArtist } from '../../app/common/utils/artist-names';
 
 export interface MobileArtist {
     name: string;
@@ -121,10 +122,10 @@ export class MobileLibraryService {
         return displayAlbumArtist({ albumArtists: raw.track.albumArtists ?? '', artists: raw.track.artists ?? '' });
     }
 
-    /** Who performs the song: its own artist tag, then the album artist. */
+    /** Who the song is by: the main artist (album artist; on compilations the song's first artist). */
     public performerOf(track: TrackModel): string {
         const raw = track as unknown as { track: { albumArtists?: string; artists?: string } };
-        return displayAlbumArtist({ albumArtists: raw.track.artists ?? '', artists: raw.track.albumArtists ?? '' });
+        return mainArtist({ albumArtists: raw.track.albumArtists, artists: raw.track.artists });
     }
 
     private buildArtists(tracks: TrackModel[]): MobileArtist[] {

@@ -1,6 +1,6 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const initSqlJs = require('sql.js');
-import { backfillMissingTags, BackfillDb } from './tag-backfill';
+import { backfillMissingTags, BackfillDb, splitJoinedArtists } from './tag-backfill';
 
 // Minimal better-sqlite3 style wrapper over sql.js, like the app's shim.
 function wrap(db: any): BackfillDb {
@@ -41,6 +41,37 @@ describe('backfillMissingTags', () => {
             ['/m/gone.mp3', null, null, 333, 0],
             ['/m/old.mp3', 1999, ';Rock;', 222, 3],
             ['/m/risk.mp3', 2024, ';Pop;', 111, 7],
+        ]);
+    });
+});
+
+describe('splitJoinedArtists', () => {
+    it('splits artists that were kept as one name, and nothing else', async () => {
+        const SQL = await initSqlJs();
+        const raw = new SQL.Database();
+        raw.run('CREATE TABLE Track (Path TEXT, Artists TEXT, PlayCount INTEGER)');
+        raw.run("INSERT INTO Track VALUES ('/m/remember.mp3', ';Fort Minor/Styles of Beyond;', 5)");
+        raw.run("INSERT INTO Track VALUES ('/m/acdc.mp3', ';AC/DC;', 2)");
+        raw.run("INSERT INTO Track VALUES ('/m/edited.mp3', ';Someone Else;', 1)");
+
+        splitJoinedArtists(wrap(raw), [
+            {
+                path: '/m/remember.mp3',
+                year: 0,
+                genre: '',
+                artist: 'Fort Minor/Styles of Beyond',
+                artists: ['Fort Minor', 'Styles of Beyond'],
+            },
+            { path: '/m/acdc.mp3', year: 0, genre: '', artist: 'AC/DC', artists: ['AC/DC'] },
+            // Changed in the library since (e.g. filled in from MusicBrainz): left alone.
+            { path: '/m/edited.mp3', year: 0, genre: '', artist: 'A/B', artists: ['A', 'B'] },
+        ]);
+
+        const rows = raw.exec('SELECT Path, Artists, PlayCount FROM Track ORDER BY Path')[0].values;
+        expect(rows).toEqual([
+            ['/m/acdc.mp3', ';AC/DC;', 2],
+            ['/m/edited.mp3', ';Someone Else;', 1],
+            ['/m/remember.mp3', ';Fort Minor;;Styles of Beyond;', 5],
         ]);
     });
 });

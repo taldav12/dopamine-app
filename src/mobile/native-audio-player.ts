@@ -3,6 +3,7 @@ import { PluginListenerHandle } from '@capacitor/core';
 import { IAudioPlayer } from '../app/services/playback/audio-player/i-audio-player';
 import { TrackModel } from '../app/services/track/track-model';
 import { DopamineNative, NowPlayingInfo } from './native';
+import { songMainArtist } from '../app/common/utils/artist-names';
 
 // Plays audio through Android's own media player (ExoPlayer, in a foreground service) instead
 // of the WebView. That gives screen-off playback, lock screen and notification controls, and
@@ -165,7 +166,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
         return {
             path: track.path,
             title: track.title,
-            artist: track.artists,
+            artist: songMainArtist(track),
             album: track.albumTitle,
             durationMs: track.durationInMilliseconds,
             loved: track.love === 1,
