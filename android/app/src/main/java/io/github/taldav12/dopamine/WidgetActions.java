@@ -50,6 +50,9 @@ public class WidgetActions extends BroadcastReceiver {
 
     /** Widget button: handled in the background while music is loaded, otherwise opens the app. */
     static PendingIntent button(Context c, String action) {
+        // Heart and shuffle need the app; if it isn't running, the tap opens it (Android lets a
+        // widget tap open the app, but not a background receiver).
+        if ((LOVE.equals(action) || SHUFFLE.equals(action)) && !PlaybackService.hasAppListener()) return openAppWith(c, action);
         return PlaybackService.getInstance() != null || PlaybackService.hasAppListener() ? pending(c, action) : openAppWith(c, action);
     }
 

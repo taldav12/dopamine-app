@@ -22,6 +22,14 @@ export interface IAudioPlayer {
     preloadUpcoming?(tracks: TrackModel[]): void;
     /** Optional: when the preloaded song really started (ms since epoch), if the player reports it. */
     readonly lastTransitionAt?: number;
+    /** Optional: why the player moved to the preloaded song: it ended ("auto"), or next/previous. */
+    readonly lastTransitionReason?: 'auto' | 'next' | 'previous';
+    /** Optional (phone): the player moved to a song the app didn't expect; the app then catches up. */
+    unknownTransition$?: Observable<void>;
+    /** Optional (phone): what the native player is playing right now. */
+    getNativeStateAsync?(): Promise<{ path: string; positionMs: number; isPlaying: boolean } | undefined>;
+    /** Optional (phone): follow a song the native player is already playing, without restarting it. */
+    adopt?(track: TrackModel, positionMs: number, isPlaying: boolean): void;
     getAudio(): HTMLAudioElement | undefined;
     setAudioOutputDeviceAsync(deviceId: string): Promise<void>;
 }

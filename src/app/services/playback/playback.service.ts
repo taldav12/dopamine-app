@@ -503,6 +503,11 @@ export class PlaybackService {
 
         this.logger.info(`Playing '${this.currentTrack.path}'`, 'PlaybackService', 'play');
 
+        if (AppConfig.mobile) {
+            // Remember the song, so a restart (Android may close the app) comes back to it.
+            this.scheduleQueueSave();
+        }
+
         this.preloadNextTrackAfterDelay();
     }
 
@@ -650,14 +655,17 @@ export class PlaybackService {
         // The player reports when the song really changed; after a sleep in the background that
         // can be well before now, and play counts should follow the real times.
         const at: number | undefined = this._audioPlayer.lastTransitionAt;
-        this.settleCurrentTrack(true, at);
+        // The phone's player also handles next/previous from the widget and lock screen itself;
+        // those count as skips, not as songs heard to the end.
+        const reason: 'auto' | 'next' | 'previous' = this._audioPlayer.lastTransitionReason ?? 'auto';
+        this.settleCurrentTrack(reason === 'auto', at);
 
-        if (this.loopMode === LoopMode.One && this.currentTrack != undefined) {
+        if (reason === 'auto' && this.loopMode === LoopMode.One && this.currentTrack != undefined) {
             await this.playAsync(this.currentTrack, false);
             return;
         }
 
-        this.postPlay(preloadedTrack, false, at);
+        this.postPlay(preloadedTrack, reason === 'previous', at);
     }
 
     private increaseCountersForCurrentTrackBasedOnProgress(): void {
@@ -749,6 +757,13 @@ export class PlaybackService {
                 void this.playingPreloadedTrackHandler(preloadedTrack);
             }),
         );
+        if (this.audioPlayer.unknownTransition$ != undefined) {
+            this.subscription.add(
+                this.audioPlayer.unknownTransition$.subscribe(() => {
+                    void this.syncWithNativePlayerAsync();
+                }),
+            );
+        }
 
         this.subscription.add(
             this.mediaSessionService.playEvent$.subscribe(() => {
@@ -977,6 +992,12 @@ export class PlaybackService {
         this.queue.restoreTracks(info.tracks, info.playbackOrder);
         this.logger.info(`Restored ${info.tracks.length} tracks to playback queue`, 'PlaybackService', 'restoreQueue');
 
+        // Phone: Android may have closed the app while the music kept going. Then carry on with
+        // the song that is actually playing instead of loading the saved one over it.
+        if (await this.syncWithNativePlayerAsync()) {
+            return;
+        }
+
         if (info.playingTrack) {
             this.logger.info(
                 `Restoring playback to track: ${info.playingTrack.path} at ${info.progressSeconds} seconds`,
@@ -985,6 +1006,41 @@ export class PlaybackService {
             );
             await this.startPausedAsync(info.playingTrack, info.progressSeconds);
         }
+    }
+
+    /**
+     * Phone app: if the native player is on a different song than the app thinks (the app was
+     * asleep or had been closed by Android), follow it without restarting the music.
+     * Returns true when the app now follows a song the player is on.
+     */
+    public async syncWithNativePlayerAsync(): Promise<boolean> {
+        if (!AppConfig.mobile || this._audioPlayer.getNativeStateAsync == undefined || this._audioPlayer.adopt == undefined) {
+            return false;
+        }
+
+        const state = await this._audioPlayer.getNativeStateAsync();
+        if (state == undefined || !state.path) {
+            return false;
+        }
+
+        if (this.currentTrack?.path === state.path) {
+            return true;
+        }
+
+        const track: TrackModel | undefined = this.queue.tracks.find((t: TrackModel): boolean => t.path === state.path);
+        if (track == undefined) {
+            return false;
+        }
+
+        this.logger.info(`Following the song the player is on: '${track.path}'`, 'PlaybackService', 'syncWithNativePlayerAsync');
+        this.settleCurrentTrack(false);
+        this._audioPlayer.adopt(track, state.positionMs, state.isPlaying);
+        this.postPlay(track, false, Date.now() - state.positionMs);
+        if (!state.isPlaying) {
+            this.postPause();
+        }
+
+        return true;
     }
 
     public getCurrentProgress(): PlaybackProgress {

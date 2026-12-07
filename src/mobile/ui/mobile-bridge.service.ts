@@ -43,10 +43,15 @@ export class MobileBridgeService {
 
         try {
             await App.addListener('backButton', () => this.zone.run(() => this.handleBack()));
-            await App.addListener('resume', () => this.zone.run(() => void this.runPendingLaunchActionAsync()));
+            await App.addListener('resume', () => this.zone.run(() => void this.onResumeAsync()));
         } catch {
             // Not running on Android (browser preview)
         }
+
+        // Also when the page itself becomes visible again (and in the browser preview).
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') this.zone.run(() => void this.playback.syncWithNativePlayerAsync());
+        });
 
         await this.runPendingLaunchActionAsync();
         await this.updateWidgetsAsync();
@@ -63,6 +68,16 @@ export class MobileBridgeService {
             if (this.backHandlers[i]()) return;
         }
         void App.minimizeApp();
+    }
+
+    /**
+     * Back on screen: the music may have moved on while Android had the app asleep (widget,
+     * lock screen, songs ending). Catch up with the player first, then do what was tapped.
+     */
+    private async onResumeAsync(): Promise<void> {
+        await this.playback.syncWithNativePlayerAsync();
+        await this.updateWidgetsAsync();
+        await this.runPendingLaunchActionAsync();
     }
 
     private async runPendingLaunchActionAsync(): Promise<void> {

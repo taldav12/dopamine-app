@@ -19,6 +19,7 @@ const DEMO: Array<[string, string, string, string, string, number, number]> = [
 export class DopamineNativeWeb extends WebPlugin {
     private current?: NowPlayingInfo;
     private upcoming: NowPlayingInfo[] = [];
+    private played: NowPlayingInfo[] = [];
     // Browser tests set window.dopamineHoldEvents = true to act like an app asleep in the
     // background: player events wait until it is set back to false.
     private held: Array<[string, unknown]> = [];
@@ -106,6 +107,7 @@ export class DopamineNativeWeb extends WebPlugin {
                 const ended = this.current;
                 const next = this.upcoming.shift();
                 if (next) {
+                    this.played.push(this.current);
                     this.current = next;
                     this.positionMs = 0;
                     this.emit('playerTransitioned', { path: next.path, at: Date.now() });
@@ -117,6 +119,36 @@ export class DopamineNativeWeb extends WebPlugin {
             }
         }
         this.lastTick = now;
+    }
+
+    /** Browser tests: the widget/lock screen "next" and "previous", handled by the player itself. */
+    public pressNext(): void {
+        this.tick();
+        const next = this.upcoming.shift();
+        if (!next || !this.current) return;
+        this.played.push(this.current);
+        this.current = next;
+        this.positionMs = 0;
+        this.emit('playerTransitioned', { path: next.path, at: Date.now(), reason: 'next' });
+    }
+
+    public pressPrevious(): void {
+        this.tick();
+        const previous = this.played.pop();
+        if (this.positionMs > 3000 || !previous || !this.current) {
+            this.positionMs = 0;
+            if (previous) this.played.push(previous);
+            return;
+        }
+        this.upcoming.unshift(this.current);
+        this.current = previous;
+        this.positionMs = 0;
+        this.emit('playerTransitioned', { path: previous.path, at: Date.now(), reason: 'previous' });
+    }
+
+    /** Browser tests: forget events the app never got (as if Android had closed it). */
+    public dropHeldEvents(): void {
+        this.held = [];
     }
 
     private emit(name: string, data: unknown): void {
@@ -146,6 +178,7 @@ export class DopamineNativeWeb extends WebPlugin {
         this.tick();
         this.current = o.track;
         this.upcoming = [];
+        this.played = [];
         this.positionMs = o.positionMs;
         this.isPlaying = !o.paused;
         this.ensureTimer();

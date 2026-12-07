@@ -31,7 +31,8 @@ public class PlaybackService extends MediaSessionService {
     public interface Listener {
         void onEnded(String path);
 
-        void onTransitioned(String path);
+        /** reason: "auto" (the song ended), "next" or "previous" (a button, handled here). */
+        void onTransitioned(String path, String reason);
 
         void onError(String path, PlaybackException error);
 
@@ -69,6 +70,15 @@ public class PlaybackService extends MediaSessionService {
     static PlaybackService getInstance() {
         return instance;
     }
+
+    /** The player, when the music service is running (main thread only). */
+    static Player currentPlayer() {
+        return instance != null ? instance.player : null;
+    }
+
+    /** Finished songs kept in the player, so "previous" can go back without the app. */
+    private static final int HISTORY = 20;
+    private String pendingSkipReason = "next";
 
     static boolean hasAppListener() {
         return listener != null;
@@ -108,11 +118,13 @@ public class PlaybackService extends MediaSessionService {
                 WidgetState.setTrack(PlaybackService.this, item);
                 WidgetState.setPlaying(PlaybackService.this, player.getPlayWhenReady(), player.getCurrentPosition(), getDurationMs());
                 WidgetUpdater.updateAll(PlaybackService.this);
-                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
-                    // Drop the finished track so the player only holds current + next.
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
+                    // Keep a few finished songs so "previous" works without the app.
                     int index = player.getCurrentMediaItemIndex();
-                    if (index > 0) player.removeMediaItems(0, index);
-                    if (listener != null) listener.onTransitioned(item.mediaId);
+                    if (index > HISTORY) player.removeMediaItems(0, index - HISTORY);
+                    String why = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ? "auto" : pendingSkipReason;
+                    pendingSkipReason = "next";
+                    if (listener != null) listener.onTransitioned(item.mediaId, why);
                 }
             }
 
@@ -182,14 +194,27 @@ public class PlaybackService extends MediaSessionService {
                 previous();
             }
 
+            // Next and previous are handled right here, so the widget, notification and lock screen
+            // respond at once even while Android has the app asleep or closed. The app follows
+            // along through onTransitioned. Only at the end of the queue does the app decide
+            // (it starts over or reshuffles).
             private void next() {
-                if (hasAppListener()) sendButton("next");
-                else if (player.hasNextMediaItem()) player.seekToNextMediaItem();
+                if (player.hasNextMediaItem()) {
+                    pendingSkipReason = "next";
+                    player.seekToNextMediaItem();
+                } else if (hasAppListener()) {
+                    sendButton("next");
+                }
             }
 
             private void previous() {
-                if (hasAppListener()) sendButton("previous");
-                else player.seekTo(0);
+                // Like the app: past the first 3 seconds, "previous" restarts the song.
+                if (player.getCurrentPosition() > 3000 || !player.hasPreviousMediaItem()) {
+                    player.seekTo(0);
+                } else {
+                    pendingSkipReason = "previous";
+                    player.seekToPreviousMediaItem();
+                }
             }
         };
 
@@ -232,7 +257,12 @@ public class PlaybackService extends MediaSessionService {
                     seekToZone(action);
                     break;
                 }
-                // Love and shuffle live in the app's data.
+                // Love and shuffle live in the app's data. Show the change on the widget at once;
+                // the app applies it (right away, or as soon as Android lets it run again).
+                if (WidgetActions.LOVE.equals(action) || WidgetActions.SHUFFLE.equals(action)) {
+                    WidgetState.toggle(this, WidgetActions.LOVE.equals(action) ? "isLoved" : "isShuffle");
+                    WidgetUpdater.updateAll(this);
+                }
                 if (hasAppListener()) sendButton(action);
                 else WidgetActions.launchApp(this, action);
                 break;

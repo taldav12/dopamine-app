@@ -27,6 +27,8 @@ export interface NowPlayingInfo {
     artist: string;
     album: string;
     durationMs: number;
+    /** A favorite: lets the widget show the right heart when the player moves on by itself. */
+    loved?: boolean;
 }
 
 export interface WidgetState {
@@ -74,7 +76,7 @@ export interface DopamineNativePlugin {
     getPendingLaunchAction(): Promise<{ action?: string }>;
 
     addListener(event: 'playerEnded', fn: (e: { path: string }) => void): Promise<PluginListenerHandle>;
-    addListener(event: 'playerTransitioned', fn: (e: { path: string; at?: number }) => void): Promise<PluginListenerHandle>;
+    addListener(event: 'playerTransitioned', fn: (e: { path: string; at?: number; reason?: 'auto' | 'next' | 'previous' }) => void): Promise<PluginListenerHandle>;
     addListener(event: 'playerError', fn: (e: { path: string; message: string }) => void): Promise<PluginListenerHandle>;
     addListener(event: 'playerState', fn: (e: { isPlaying: boolean; positionMs: number }) => void): Promise<PluginListenerHandle>;
     addListener(event: 'mediaButton', fn: (e: { button: MediaButton }) => void): Promise<PluginListenerHandle>;

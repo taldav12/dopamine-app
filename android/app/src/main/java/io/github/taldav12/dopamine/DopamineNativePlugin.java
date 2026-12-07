@@ -12,6 +12,7 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
@@ -214,7 +215,12 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
 
     private MediaItem toMediaItem(JSObject t) {
         String path = t.getString("path", "");
+        // Whether the song is a favorite, so the widget heart is right when the player moves on
+        // to it by itself.
+        Bundle extras = new Bundle();
+        extras.putBoolean("loved", t.optBoolean("loved", false));
         MediaMetadata md = new MediaMetadata.Builder()
+            .setExtras(extras)
             .setTitle(t.getString("title", ""))
             .setArtist(t.getString("artist", ""))
             .setAlbumTitle(t.getString("album", ""))
@@ -335,12 +341,15 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
     public void playerGetState(PluginCall call) {
         main.post(() -> {
             JSObject r = new JSObject();
-            if (controller != null && controller.isConnected()) {
-                MediaItem item = controller.getCurrentMediaItem();
-                r.put("positionMs", controller.getCurrentPosition());
-                long d = controller.getDuration();
+            Player p = controller != null && controller.isConnected() ? controller : PlaybackService.currentPlayer();
+            if (p != null) {
+                // Read straight from the music service too, so an app that was just reopened
+                // learns what is playing before its own connection is ready.
+                MediaItem item = p.getCurrentMediaItem();
+                r.put("positionMs", p.getCurrentPosition());
+                long d = p.getDuration();
                 r.put("durationMs", d > 0 ? d : 0);
-                r.put("isPlaying", controller.isPlaying());
+                r.put("isPlaying", p.isPlaying());
                 r.put("path", item != null ? item.mediaId : "");
             } else {
                 r.put("positionMs", 0);
@@ -361,10 +370,14 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
     }
 
     @Override
-    public void onTransitioned(String path) {
-        Log.i("DopaminePlayer", "transitioned " + path);
+    public void onTransitioned(String path, String reason) {
+        Log.i("DopaminePlayer", "transitioned (" + reason + ") " + path);
         // "at": when the song changed, so play counts stay right if the app was asleep.
-        notifyListeners("playerTransitioned", new JSObject().put("path", path).put("at", System.currentTimeMillis()), true);
+        notifyListeners(
+            "playerTransitioned",
+            new JSObject().put("path", path).put("at", System.currentTimeMillis()).put("reason", reason),
+            true
+        );
     }
 
     @Override

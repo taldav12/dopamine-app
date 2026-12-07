@@ -122,8 +122,15 @@ final class WidgetState {
             .putLong("positionAt", System.currentTimeMillis())
             .putBoolean("hasArt", false)
             .putBoolean("nativeArt", false)
+            .putBoolean("isLoved", item.mediaMetadata.extras != null && item.mediaMetadata.extras.getBoolean("loved", false))
             .apply();
         loadArtAsync(c, item.mediaId);
+    }
+
+    /** Flips the heart or shuffle icon straight away when tapped on the widget. */
+    static synchronized void toggle(Context c, String key) {
+        SharedPreferences p = prefs(c);
+        p.edit().putBoolean(key, !p.getBoolean(key, false)).apply();
     }
 
     private static void loadArtAsync(Context c, String path) {

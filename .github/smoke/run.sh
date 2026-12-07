@@ -100,12 +100,19 @@ tap 180 725 3
 tap 371 626 2
 adb shell log -t SmokeTest "background test start"
 adb shell input keyevent KEYCODE_HOME; sleep 2
-adb shell input keyevent KEYCODE_POWER; sleep 60
+adb shell input keyevent KEYCODE_POWER; sleep 30
+# Media "next" twice and "previous" once while locked, like the widget or lock screen buttons
+adb shell input keyevent KEYCODE_MEDIA_NEXT; sleep 3
+adb shell input keyevent KEYCODE_MEDIA_NEXT; sleep 3
+adb shell input keyevent KEYCODE_MEDIA_PREVIOUS; sleep 20
 adb shell dumpsys activity processes > $OUT/processes.txt 2>&1 || true
 adb shell ps -A -o PID,S,NAME > $OUT/ps.txt 2>&1 || true
 adb shell log -t SmokeTest "background test end"
 adb shell input keyevent KEYCODE_WAKEUP; sleep 2
 adb logcat -d -s SmokeTest:I DopaminePlayer:I > $OUT/background-player.txt || true
+adb shell dumpsys media_session | grep -E "description=" | head -3 > $OUT/background-session.txt || true
+adb shell am start -n $PKG/.MainActivity; sleep 4
+shot 08b-reopened-after-background
 
 adb shell content query --uri content://media/external/audio/media --projection title:year > $OUT/mediastore-years.txt || true
 adb logcat -d > $OUT/logcat-full.txt
