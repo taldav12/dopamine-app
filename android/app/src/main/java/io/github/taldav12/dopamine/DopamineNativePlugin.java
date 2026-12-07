@@ -13,6 +13,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.media3.common.MediaItem;
@@ -195,6 +196,7 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
 
     @PluginMethod
     public void playerLoad(PluginCall call) {
+        Log.i("DopaminePlayer", "load " + call.getObject("track", new JSObject()).optString("path"));
         JSObject track = call.getObject("track");
         long position = msOf(call, "positionMs");
         boolean paused = Boolean.TRUE.equals(call.getBoolean("paused", false));
@@ -213,6 +215,7 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
     @PluginMethod
     public void playerSetNext(PluginCall call) {
         JSObject track = call.getObject("track");
+        Log.i("DopaminePlayer", "setNext " + (track != null ? track.optString("path") : "none"));
         withController(call, c -> {
             // Keep exactly one item after the current one: the track Dopamine's queue says is next.
             int current = c.getCurrentMediaItemIndex();
@@ -289,11 +292,13 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
 
     @Override
     public void onEnded(String path) {
+        Log.i("DopaminePlayer", "ended " + path);
         notifyListeners("playerEnded", new JSObject().put("path", path));
     }
 
     @Override
     public void onTransitioned(String path) {
+        Log.i("DopaminePlayer", "transitioned " + path);
         notifyListeners("playerTransitioned", new JSObject().put("path", path));
     }
 

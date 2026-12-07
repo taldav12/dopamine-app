@@ -94,6 +94,19 @@ tap 41 786 2
 tap 167 72 2
 shot 11-songs
 
+# Background playback: start near the end of a song, lock the screen, and check the app keeps
+# lining up the following songs (setNext/load) while it is not on screen.
+tap 180 725 3
+tap 371 626 2
+adb shell log -t SmokeTest "background test start"
+adb shell input keyevent KEYCODE_HOME; sleep 2
+adb shell input keyevent KEYCODE_POWER; sleep 60
+adb shell dumpsys activity processes > $OUT/processes.txt 2>&1 || true
+adb shell ps -A -o PID,S,NAME > $OUT/ps.txt 2>&1 || true
+adb shell log -t SmokeTest "background test end"
+adb shell input keyevent KEYCODE_WAKEUP; sleep 2
+adb logcat -d -s SmokeTest:I DopaminePlayer:I > $OUT/background-player.txt || true
+
 adb shell content query --uri content://media/external/audio/media --projection title:year > $OUT/mediastore-years.txt || true
 adb logcat -d > $OUT/logcat-full.txt
 grep -E "DopamineScan" $OUT/logcat-full.txt > $OUT/scan-fallback.txt || true
