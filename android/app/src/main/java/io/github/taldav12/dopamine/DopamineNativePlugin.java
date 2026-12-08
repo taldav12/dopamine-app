@@ -451,22 +451,30 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
 
     // ---- Files and links ----
 
+    /**
+     * Saves a file where the person can find it: Downloads/Dopamine, or Pictures/Dopamine for
+     * pictures (collection "pictures"), so they show up in the gallery. The content is either
+     * text or base64 bytes.
+     */
     @PluginMethod
     public void saveToDownloads(PluginCall call) {
         String name = call.getString("fileName", "export.txt");
         String mime = call.getString("mimeType", "text/plain");
         String text = call.getString("text", "");
+        String base64 = call.getString("base64");
+        boolean pictures = "pictures".equals(call.getString("collection", "downloads"));
         io.execute(() -> {
             try {
-                byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+                byte[] bytes = base64 != null ? Base64.decode(base64, Base64.DEFAULT) : text.getBytes(StandardCharsets.UTF_8);
                 Uri uri;
                 if (Build.VERSION.SDK_INT >= 29) {
                     ContentResolver cr = getContext().getContentResolver();
                     ContentValues v = new ContentValues();
-                    v.put(MediaStore.Downloads.DISPLAY_NAME, name);
-                    v.put(MediaStore.Downloads.MIME_TYPE, mime);
-                    v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Dopamine");
-                    uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                    v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, (pictures ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS) + "/Dopamine");
+                    Uri collection = pictures ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                    uri = cr.insert(collection, v);
                     if (uri == null) throw new IllegalStateException("Could not create file");
                     try (OutputStream os = cr.openOutputStream(uri)) {
                         if (os == null) throw new IllegalStateException("Could not open file");
@@ -483,6 +491,46 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
                 call.resolve(new JSObject().put("uri", uri.toString()));
             } catch (Exception e) {
                 call.reject("Export failed: " + e.getMessage(), e);
+            }
+        });
+    }
+
+    /** Opens Android's share sheet for a file (base64 bytes), e.g. the stats picture. */
+    @PluginMethod
+    public void shareFile(PluginCall call) {
+        String name = call.getString("fileName", "share.png");
+        String mime = call.getString("mimeType", "image/png");
+        String base64 = call.getString("base64", "");
+        String title = call.getString("title", "Share");
+        io.execute(() -> {
+            try {
+                File dir = new File(getContext().getCacheDir(), "shared");
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+                // Only the latest shared file is kept.
+                File[] old = dir.listFiles();
+                if (old != null) for (File f : old) //noinspection ResultOfMethodCallIgnored
+                    f.delete();
+                File f = new File(dir, name);
+                java.nio.file.Files.write(f.toPath(), Base64.decode(base64, Base64.DEFAULT));
+                Uri uri = androidx.core.content.FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType(mime);
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.setClipData(android.content.ClipData.newRawUri(name, uri));
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                Intent chooser = Intent.createChooser(send, title);
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                main.post(() -> {
+                    try {
+                        getContext().startActivity(chooser);
+                        call.resolve();
+                    } catch (Exception e) {
+                        call.reject("No app to share with", e);
+                    }
+                });
+            } catch (Exception e) {
+                call.reject("Share failed: " + e.getMessage(), e);
             }
         });
     }

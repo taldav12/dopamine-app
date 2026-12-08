@@ -244,13 +244,19 @@ export class DopamineNativeWeb extends WebPlugin {
         this.lastWidgetState = o;
     }
 
-    public async saveToDownloads(o: { fileName: string; mimeType: string; text: string }): Promise<{ uri: string }> {
-        const url = URL.createObjectURL(new Blob([o.text], { type: o.mimeType }));
+    public async saveToDownloads(o: { fileName: string; mimeType: string; text?: string; base64?: string }): Promise<{ uri: string }> {
+        const content: BlobPart = o.base64 != undefined ? Uint8Array.from(atob(o.base64), (c) => c.charCodeAt(0)) : (o.text ?? '');
+        const url = URL.createObjectURL(new Blob([content], { type: o.mimeType }));
         const a = document.createElement('a');
         a.href = url;
         a.download = o.fileName;
         a.click();
         return { uri: url };
+    }
+
+    // The browser has no share sheet: the file is downloaded instead.
+    public async shareFile(o: { fileName: string; mimeType: string; base64: string }): Promise<void> {
+        await this.saveToDownloads(o);
     }
 
     public async openUrl(o: { url: string }): Promise<void> {

@@ -1,6 +1,10 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, EventEmitter, OnDestroy, OnInit, Output } from '@angular/core';
 import { Subscription } from 'rxjs';
+import { CapacitorHttp } from '@capacitor/core';
+import { Constants } from '../../app/common/application/constants';
+import { toFileUrl } from '../../app/common/utils/file-url';
+import { MetadataService } from '../../app/services/metadata/metadata.service';
 import { PlayHistoryService } from '../../app/services/play-history/play-history.service';
 import {
     AlbumStat,
@@ -23,6 +27,7 @@ import { DopamineNative } from '../native';
 import { MobileAlbumArtComponent } from './album-art.component';
 import { ArtistPhotoService } from './artist-photo.service';
 import { MobileLibraryService } from './mobile-library.service';
+import { loadImageAsync, renderSummaryPngAsync } from './summary-image';
 
 type Screen = 'summary' | 'details';
 type ListTab = 'artists' | 'albums' | 'songs' | 'genres';
@@ -80,8 +85,38 @@ const PALETTES: Array<[string, string, string]> = [
                 </button>
                 <button class="m-chip" [class.is-on]="period === 'all'" (click)="setPeriod('all')">all time</button>
                 <div class="m-header__spacer"></div>
-                <button class="m-iconbtn" aria-label="Export to CSV" (click)="exportAsync()"><i class="las la-file-export"></i></button>
+                @if (screen === 'summary') {
+                    <button
+                        class="m-iconbtn"
+                        aria-label="Share or save"
+                        [disabled]="makingImage"
+                        (click)="exportMenuOpen = !exportMenuOpen"
+                    >
+                        <i
+                            class="las"
+                            [class.la-share-alt]="!makingImage"
+                            [class.la-spinner]="makingImage"
+                            [class.m-spin]="makingImage"
+                        ></i>
+                    </button>
+                } @else {
+                    <button class="m-iconbtn" aria-label="Export to CSV" (click)="exportAsync()"><i class="las la-file-export"></i></button>
+                }
             </div>
+            @if (exportMenuOpen) {
+                <div class="m-menu-backdrop" (click)="exportMenuOpen = false"></div>
+                <div class="m-menu s-export-menu">
+                    <button class="m-menu__item" [disabled]="!hasSummary" (click)="shareImageAsync()">
+                        Share image <i class="las la-share-alt"></i>
+                    </button>
+                    <button class="m-menu__item" [disabled]="!hasSummary" (click)="saveImageAsync()">
+                        Save image to Pictures <i class="las la-image"></i>
+                    </button>
+                    <button class="m-menu__item" (click)="exportMenuOpen = false; exportAsync()">
+                        Export songs as CSV <i class="las la-file-export"></i>
+                    </button>
+                </div>
+            }
             @if (yearMenuOpen) {
                 <div class="m-menu-backdrop" (click)="yearMenuOpen = false"></div>
                 <div class="m-menu">
@@ -279,6 +314,14 @@ const PALETTES: Array<[string, string, string]> = [
         `
             .m-seg--small {
                 margin-top: 2px;
+            }
+            .m-menu.s-export-menu {
+                left: auto;
+                right: 12px;
+                min-width: 230px;
+            }
+            .m-menu__item:disabled {
+                opacity: 0.45;
             }
             .m-seg--small button {
                 height: 30px;
@@ -585,6 +628,8 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     public period: StatsPeriod = 'all';
     public years: number[] = [];
     public yearMenuOpen: boolean = false;
+    public exportMenuOpen: boolean = false;
+    public makingImage: boolean = false;
 
     public report: StatsReport = EMPTY;
     public topArtists: ArtistStat[] = [];
@@ -620,6 +665,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         private history: PlayHistoryService,
         private library: MobileLibraryService,
         private artistPhotos: ArtistPhotoService,
+        private metadata: MetadataService,
     ) {}
 
     public readonly fmtTime = formatPlaytime;
@@ -650,6 +696,11 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         return { week: 'week', month: 'month', year: '12-months', all: 'all-time' }[this.period];
     }
 
+    /** True when the summary card has something on it. */
+    public get hasSummary(): boolean {
+        return this.report.plays > 0 || this.report.playtimeMs > 0;
+    }
+
     public get shownRows(): Row[] {
         return this.showAll ? this.rows : this.rows.slice(0, TOP);
     }
@@ -665,6 +716,10 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
 
     /** Android back: closes the artist/album page, then the lists. False when there's nothing to close. */
     public back(): boolean {
+        if (this.exportMenuOpen) {
+            this.exportMenuOpen = false;
+            return true;
+        }
         if (this.yearMenuOpen) {
             this.yearMenuOpen = false;
             return true;
@@ -943,6 +998,98 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
             if (url) this.photos.set(key, url);
             done?.(url);
         });
+    }
+
+    /** Opens the phone's share sheet with the summary card as a picture. */
+    public async shareImageAsync(): Promise<void> {
+        const png = await this.makeImageAsync();
+        if (!png) return;
+        try {
+            await DopamineNative.shareFile({
+                fileName: this.imageFileName(),
+                mimeType: 'image/png',
+                base64: png,
+                title: 'Share your stats',
+            });
+        } catch {
+            this.toast.emit("Couldn't share the picture");
+        }
+    }
+
+    /** Saves the summary card as a picture in Pictures/Dopamine. */
+    public async saveImageAsync(): Promise<void> {
+        const png = await this.makeImageAsync();
+        if (!png) return;
+        try {
+            await DopamineNative.saveToDownloads({
+                fileName: this.imageFileName(),
+                mimeType: 'image/png',
+                base64: png,
+                collection: 'pictures',
+            });
+            this.toast.emit('Saved to Pictures/Dopamine');
+        } catch {
+            this.toast.emit("Couldn't save the picture");
+        }
+    }
+
+    private imageFileName(): string {
+        const date = new Date().toISOString().substring(0, 10);
+        return `Dopamine stats - ${this.periodFileLabel} - ${date}.png`;
+    }
+
+    private async makeImageAsync(): Promise<string | undefined> {
+        this.exportMenuOpen = false;
+        if (!this.hasSummary || this.makingImage) return undefined;
+        this.makingImage = true;
+        try {
+            return await renderSummaryPngAsync({
+                palette: this.palette,
+                topArtists: this.topArtists.map((a) => a.artist),
+                topSongs: this.topSongs.map((s) => s.song),
+                minutesListened: this.minutesListened,
+                topGenre: this.topGenre,
+                periodTitle: this.periodTitle,
+                photo: await this.loadTopPhotoAsync(),
+                photoLabel: this.topArtist?.artist ?? '',
+            });
+        } catch {
+            this.toast.emit("Couldn't make the picture");
+            return undefined;
+        } finally {
+            this.makingImage = false;
+        }
+    }
+
+    /**
+     * The top artist's photo in a form the canvas may read. Online photos are fetched through
+     * the phone (no browser cross-site rules); without one, the top artist's album cover.
+     */
+    private async loadTopPhotoAsync(): Promise<HTMLImageElement | undefined> {
+        if (this.topArtistPhoto) {
+            try {
+                const response = await CapacitorHttp.get({ url: this.topArtistPhoto, responseType: 'blob' });
+                if (response.status >= 200 && response.status < 300 && typeof response.data === 'string') {
+                    const mime = /\.png(\?|$)/i.test(this.topArtistPhoto) ? 'image/png' : 'image/jpeg';
+                    const img = await loadImageAsync(`data:${mime};base64,${response.data}`);
+                    if (img) return img;
+                }
+            } catch {
+                // Try the browser's way, then the album cover.
+            }
+            const img = await loadImageAsync(this.topArtistPhoto);
+            if (img) return img;
+        }
+        const track = this.trackFor(this.topArtist?.path);
+        if (!track) return undefined;
+        try {
+            const cached = this.metadata.getAlbumArtworkPath(track.albumKey);
+            let url = cached ? toFileUrl(cached) : '';
+            if (!url) url = await this.metadata.createAlbumImageUrlAsync(track, 800);
+            return url && url !== Constants.emptyImage ? await loadImageAsync(url) : undefined;
+        } catch {
+            return undefined;
+        }
     }
 
     public async exportAsync(): Promise<void> {

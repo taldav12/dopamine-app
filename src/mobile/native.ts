@@ -76,7 +76,19 @@ export interface DopamineNativePlugin {
     playerGetState(): Promise<{ positionMs: number; durationMs: number; isPlaying: boolean; path: string }>;
 
     updateWidgets(options: WidgetState): Promise<void>;
-    saveToDownloads(options: { fileName: string; mimeType: string; text: string }): Promise<{ uri: string }>;
+    /**
+     * Saves a file to Downloads/Dopamine, or Pictures/Dopamine with collection "pictures".
+     * The content is `text`, or `base64` for bytes such as a picture.
+     */
+    saveToDownloads(options: {
+        fileName: string;
+        mimeType: string;
+        text?: string;
+        base64?: string;
+        collection?: 'downloads' | 'pictures';
+    }): Promise<{ uri: string }>;
+    /** Opens the phone's share sheet for a file (bytes as base64). */
+    shareFile(options: { fileName: string; mimeType: string; base64: string; title?: string }): Promise<void>;
     openUrl(options: { url: string }): Promise<void>;
     getPendingLaunchAction(): Promise<{ action?: string }>;
 
