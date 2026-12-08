@@ -76,7 +76,7 @@ import { clampSongVolume, SONG_VOLUME_MAX, SONG_VOLUME_MIN, SONG_VOLUME_STEP, So
                 margin-top: 20px;
             }
             .sv__number {
-                font-size: 44px;
+                font-size: 26px;
                 font-weight: 700;
                 font-variant-numeric: tabular-nums;
             }
