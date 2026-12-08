@@ -8,11 +8,41 @@ import { MobileLibraryService } from './mobile-library.service';
 import { DopamineNative } from '../native';
 import { MobileFolderPickerComponent } from './folder-picker.component';
 import { MobileBridgeService } from './mobile-bridge.service';
+import { BackupService } from './backup.service';
+import { BackupFile, BackupSummary, formatBytes, summarizeBackup } from './backup';
 
 @Component({
     selector: 'app-mobile-settings',
     standalone: true,
     imports: [MobileFolderPickerComponent],
+    styles: [
+        `
+            .m-restore {
+                padding: 4px 18px 8px;
+            }
+            .m-restore__date {
+                font-size: 18px;
+                font-weight: 700;
+            }
+            .m-restore p {
+                margin: 12px 0 0;
+                font-size: 14px;
+                line-height: 1.45;
+                color: var(--m-text2);
+            }
+            .m-restore__buttons {
+                display: flex;
+                justify-content: flex-end;
+                gap: 10px;
+                padding: 10px 18px 6px;
+            }
+            .m-pill--accent {
+                background: var(--m-accent);
+                border-color: var(--m-accent) !important;
+                color: #fff;
+            }
+        `,
+    ],
     template: `
         <div class="m-scroll m-settings">
             <h2>library</h2>
@@ -104,6 +134,23 @@ import { MobileBridgeService } from './mobile-bridge.service';
                 </div>
             </button>
 
+            <h2>backup</h2>
+            <button class="m-set m-set--action" [disabled]="backupBusy" (click)="backUpAsync()">
+                <i class="las la-download"></i>
+                <div class="m-set__text">
+                    <div>Back up your data</div>
+                    <div class="m-set__sub">{{ backupSummary }}</div>
+                </div>
+            </button>
+            <button class="m-set m-set--action" [disabled]="backupBusy" (click)="restoreInput.click()">
+                <i class="las la-upload"></i>
+                <div class="m-set__text">
+                    <div>Restore from a backup</div>
+                    <div class="m-set__sub">Pick a Dopamine backup file to bring your data back, on this phone or a new one</div>
+                </div>
+            </button>
+            <input #restoreInput type="file" accept="application/json,.json" hidden (change)="pickedAsync(restoreInput)" />
+
             <h2>about</h2>
             <div class="m-set">
                 <div class="m-set__text">
@@ -117,6 +164,27 @@ import { MobileBridgeService } from './mobile-bridge.service';
             </button>
             <div class="m-list-spacer"></div>
         </div>
+        @if (restoring; as r) {
+            <div class="m-sheet-backdrop" (click)="cancelRestore()"></div>
+            <div class="m-sheet">
+                <div class="m-sheet__handle"></div>
+                <div class="m-sheet__header"><span>Restore this backup?</span></div>
+                <div class="m-restore">
+                    <div class="m-restore__date">{{ restoreDate(r.summary) }}</div>
+                    <div class="m-set__sub">{{ restoreDetails(r.summary) }}</div>
+                    <p>
+                        Your playlists, ratings, favorites, play history, song volumes and settings on this phone are replaced with the ones in the
+                        backup. Your music files aren't touched. The app restarts when it's done.
+                    </p>
+                </div>
+                <div class="m-restore__buttons">
+                    <button class="m-pill" (click)="cancelRestore()">Cancel</button>
+                    <button class="m-pill m-pill--accent" [disabled]="backupBusy" (click)="restoreAsync(r.backup)">
+                        <i class="las la-upload"></i> {{ backupBusy ? 'Restoring…' : 'Restore' }}
+                    </button>
+                </div>
+            </div>
+        }
         @if (pickingFolders) {
             <app-mobile-folder-picker [initial]="folderSnapshot" (saved)="saveFoldersAsync($event)" (cancel)="closeFolders()"></app-mobile-folder-picker>
         }
@@ -132,6 +200,9 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
     private removeBack?: () => void;
     public missing: number = 0;
     public lookupStatus: string = '';
+    public backupBusy: boolean = false;
+    public restoring?: { backup: BackupFile; summary: BackupSummary };
+    private removeRestoreBack?: () => void;
     private subscriptions: Subscription = new Subscription();
 
     public constructor(
@@ -141,6 +212,7 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
         public indexing: IndexingService,
         public library: MobileLibraryService,
         private bridge: MobileBridgeService,
+        private backups: BackupService,
     ) {}
 
     public ngOnInit(): void {
@@ -154,6 +226,7 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
     public ngOnDestroy(): void {
         this.subscriptions.unsubscribe();
         this.removeBack?.();
+        this.removeRestoreBack?.();
     }
 
     private refreshPending(): void {
@@ -228,6 +301,73 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
         await this.lookup.runIfEnabledAsync(true);
         this.refreshPending();
         this.toast.emit('Library check finished');
+    }
+
+    public get backupSummary(): string {
+        const what = 'Playlists, ratings, favorites, play history, song volumes and settings, in one file in Downloads/Dopamine';
+        const last = this.mobile.lastBackupAt;
+        if (!last) return what;
+        const when = new Date(last).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+        return `Last backup: ${when}. ${what}`;
+    }
+
+    public async backUpAsync(): Promise<void> {
+        if (this.backupBusy) return;
+        this.backupBusy = true;
+        try {
+            await this.backups.exportAsync();
+            this.mobile.lastBackupAt = Date.now();
+            this.toast.emit('Backup saved to Downloads/Dopamine');
+        } catch {
+            this.toast.emit("Couldn't save the backup");
+        } finally {
+            this.backupBusy = false;
+        }
+    }
+
+    public async pickedAsync(input: HTMLInputElement): Promise<void> {
+        const file = input.files?.[0];
+        // Lets the same file be picked again later.
+        input.value = '';
+        if (!file) return;
+        try {
+            const backup = await this.backups.readAsync(file);
+            this.restoring = { backup, summary: summarizeBackup(backup) };
+            this.removeRestoreBack = this.bridge.pushBackHandler(() => {
+                this.cancelRestore();
+                return true;
+            });
+        } catch (e) {
+            this.toast.emit(e instanceof Error ? e.message : "Couldn't read that file");
+        }
+    }
+
+    public cancelRestore(): void {
+        if (this.backupBusy) return;
+        this.restoring = undefined;
+        this.removeRestoreBack?.();
+        this.removeRestoreBack = undefined;
+    }
+
+    public async restoreAsync(backup: BackupFile): Promise<void> {
+        if (this.backupBusy) return;
+        this.backupBusy = true;
+        try {
+            await this.backups.restoreAsync(backup);
+        } catch {
+            this.backupBusy = false;
+            this.toast.emit("Couldn't restore the backup. Close the app, open it again and try once more.");
+        }
+    }
+
+    public restoreDate(s: BackupSummary): string {
+        if (s.createdAt.getTime() === 0) return 'Backup';
+        return `Backup from ${s.createdAt.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+    }
+
+    public restoreDetails(s: BackupSummary): string {
+        const playlists = s.playlists === 1 ? '1 playlist' : `${s.playlists} playlists`;
+        return `${playlists} · ${formatBytes(s.bytes)}`;
     }
 
     public openSource(): void {

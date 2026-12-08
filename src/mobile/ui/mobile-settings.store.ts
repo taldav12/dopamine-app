@@ -15,6 +15,8 @@ interface MobileSettingsData {
     widgetOpacity: number;
     // A speaker and the level next to songs whose own volume was changed.
     songVolumeBadges: boolean;
+    // When the last backup was saved (ms since epoch), 0 for never.
+    lastBackupAt: number;
 }
 
 const DEFAULTS: MobileSettingsData = {
@@ -24,6 +26,7 @@ const DEFAULTS: MobileSettingsData = {
     musicFolders: [],
     widgetOpacity: 95,
     songVolumeBadges: true,
+    lastBackupAt: 0,
 };
 
 /** Settings that only exist in the Android version. */
@@ -94,6 +97,15 @@ export class MobileSettingsStore {
 
     public set onlineWifiOnly(v: boolean) {
         this.data.onlineWifiOnly = v;
+        this.save();
+    }
+
+    public get lastBackupAt(): number {
+        return this.data.lastBackupAt ?? 0;
+    }
+
+    public set lastBackupAt(v: number) {
+        this.data.lastBackupAt = v;
         this.save();
     }
 }

@@ -86,11 +86,15 @@ class Database {
         open.set(path, this);
     }
     _dirty() {
+        if (this._discarded) return;
         clearTimeout(this._timer);
         this._timer = setTimeout(() => this.save(), 1500);
     }
     save() {
         clearTimeout(this._timer);
+        // A database dropped by discardAll (restoring a backup) must never write its old
+        // contents over the restored file.
+        if (this._discarded) return;
         v.writeFile(this._path, this._db.export());
     }
     prepare(sql) {
@@ -124,5 +128,14 @@ Database.init = (sqlModule) => {
     SQL = sqlModule;
 };
 Database.saveAll = () => open.forEach((d) => d.save());
+// Forgets every open database without saving it: the next `new Database(path)` reads the file
+// again. Used when a backup is restored, right before the app reloads.
+Database.discardAll = () => {
+    open.forEach((d) => {
+        clearTimeout(d._timer);
+        d._discarded = true;
+    });
+    open.clear();
+};
 Database.default = Database;
 module.exports = Database;
