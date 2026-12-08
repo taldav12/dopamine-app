@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from 
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { TrackModel } from '../../app/services/track/track-model';
 import { PlaybackService } from '../../app/services/playback/playback.service';
+import { MobileSettingsStore } from './mobile-settings.store';
+import { SongVolumeService } from './song-volume.service';
 
 export interface TrackMenuRequest {
     track: TrackModel;
@@ -47,7 +49,12 @@ export interface TrackMenuRequest {
                 }
                 <div class="m-track__text">
                     <div class="m-track__title">{{ t.title }}</div>
-                    <div class="m-track__sub">{{ subtitle ? subtitle(t) : t.artists }}</div>
+                    <div class="m-track__sub">
+                        @if (volumeBadge(t); as b) {
+                            <span class="m-volbadge"><i class="las la-volume-up"></i>{{ b }}</span>
+                        }
+                        {{ subtitle ? subtitle(t) : t.artists }}
+                    </div>
                 </div>
                 <div class="m-track__dur">{{ duration(t) }}</div>
                 <button class="m-iconbtn" aria-label="Song options" (click)="$event.stopPropagation(); menu.emit({ track: t, index: i })">
@@ -70,7 +77,16 @@ export class MobileTrackListComponent {
     @Output() public play: EventEmitter<number> = new EventEmitter();
     @Output() public menu: EventEmitter<TrackMenuRequest> = new EventEmitter();
 
-    public constructor(private playback: PlaybackService) {}
+    public constructor(
+        private playback: PlaybackService,
+        private songVolumes: SongVolumeService,
+        private mobileSettings: MobileSettingsStore,
+    ) {}
+
+    /** "140%" next to songs whose own volume was changed, if the badges are switched on. */
+    public volumeBadge(t: TrackModel): string {
+        return this.mobileSettings.songVolumeBadges && this.songVolumes.isAdjusted(t.path) ? `${this.songVolumes.get(t.path)}%` : '';
+    }
 
     public trackByPath = (_: number, t: TrackModel): string => t.path;
 

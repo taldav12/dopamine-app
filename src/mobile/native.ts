@@ -65,6 +65,8 @@ export interface DopamineNativePlugin {
      * With `append`, the songs are added after the ones the player already has.
      */
     playerSetNext(options: { track?: NowPlayingInfo; tracks?: NowPlayingInfo[]; afterPath?: string; append?: boolean }): Promise<void>;
+    /** Song volume: the level of every song that isn't at 100% (path → percent, 50 to 200). */
+    playerSetSongVolumes(options: { volumes: Record<string, number> }): Promise<void>;
     playerPlay(): Promise<void>;
     playerPause(): Promise<void>;
     playerStop(): Promise<void>;

@@ -7,6 +7,7 @@ import { TrackModel } from '../../app/services/track/track-model';
 import { DopamineNative, MediaButton } from '../native';
 import { songMainArtist } from '../../app/common/utils/artist-names';
 import { MobileSettingsStore } from './mobile-settings.store';
+import { SongVolumeService } from './song-volume.service';
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
 const vfs = require('../shims/vfs');
 
@@ -27,12 +28,15 @@ export class MobileBridgeService {
         private metadata: MetadataService,
         private zone: NgZone,
         private mobileSettings: MobileSettingsStore,
+        private songVolumes: SongVolumeService,
     ) {}
 
     public async startAsync(): Promise<void> {
         if (this.started) return;
         this.started = true;
 
+        // The player needs every song's own volume before it plays anything.
+        await this.songVolumes.sendToPlayerAsync();
         await DopamineNative.addListener('mediaButton', (e) => this.zone.run(() => void this.handleButtonAsync(e.button)));
 
         this.subscriptions.add(this.playback.playbackStarted$.subscribe(() => void this.updateWidgetsAsync()));

@@ -2,8 +2,10 @@ package io.github.taldav12.dopamine;
 
 import android.app.PendingIntent;
 import android.content.Intent;
+import android.media.audiofx.LoudnessEnhancer;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -19,6 +21,10 @@ import androidx.media3.extractor.DefaultExtractorsFactory;
 import androidx.media3.extractor.mp3.Mp3Extractor;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Plays music in the background with ExoPlayer. Android shows the media notification and lock
@@ -63,6 +69,60 @@ public class PlaybackService extends MediaSessionService {
         }
     };
     private MediaSession session;
+
+    // Song volume: a level per song (by path), 1 = as recorded, set in the app. Below 1 the
+    // player is simply turned down; above 1 Android's loudness enhancer boosts it, compressing
+    // peaks instead of letting them distort. Kept here so it applies the moment each song
+    // starts, also when the player moves on while the app is asleep.
+    private static volatile Map<String, Float> songGains = Collections.emptyMap();
+    /** The app's own volume setting, which song volume multiplies. */
+    private float appVolume = 1f;
+    @Nullable
+    private LoudnessEnhancer enhancer;
+
+    /** Called by the app with every song whose volume isn't 100% (main thread). */
+    static void setSongGains(Map<String, Float> gains) {
+        songGains = new HashMap<>(gains);
+        if (instance != null) instance.applySongGain();
+    }
+
+    /** Sets the volume for the song that's playing now. */
+    private void applySongGain() {
+        if (player == null) return;
+        MediaItem item = player.getCurrentMediaItem();
+        Float g = item != null ? songGains.get(item.mediaId) : null;
+        float gain = g != null && g > 0 ? g : 1f;
+        player.setVolume(appVolume * Math.min(gain, 1f));
+        setBoost(gain > 1f ? Math.round(2000f * (float) Math.log10(gain)) : 0);
+    }
+
+    /** Boost in millibels (600 ≈ twice as loud), or 0 for none. */
+    private void setBoost(int millibels) {
+        try {
+            if (millibels <= 0) {
+                if (enhancer != null) enhancer.setEnabled(false);
+                return;
+            }
+            int sessionId = player.getAudioSessionId();
+            if (sessionId == C.AUDIO_SESSION_ID_UNSET) return;
+            if (enhancer == null) enhancer = new LoudnessEnhancer(sessionId);
+            enhancer.setTargetGain(millibels);
+            enhancer.setEnabled(true);
+        } catch (RuntimeException e) {
+            // Some phones don't offer the effect: the song then plays at 100%.
+            Log.w("DopaminePlayer", "Loudness enhancer unavailable", e);
+            releaseEnhancer();
+        }
+    }
+
+    private void releaseEnhancer() {
+        if (enhancer == null) return;
+        try {
+            enhancer.release();
+        } catch (RuntimeException ignored) {
+        }
+        enhancer = null;
+    }
 
     static void setAppListener(@Nullable Listener l) {
         listener = l;
@@ -116,6 +176,7 @@ public class PlaybackService extends MediaSessionService {
             @Override
             public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
                 if (item == null) return;
+                applySongGain();
                 // Update the widgets straight away, whatever started the song.
                 WidgetState.setTrack(PlaybackService.this, item);
                 WidgetState.setPlaying(PlaybackService.this, player.getPlayWhenReady(), player.getCurrentPosition(), getDurationMs());
@@ -153,6 +214,12 @@ public class PlaybackService extends MediaSessionService {
             }
 
             @Override
+            public void onAudioSessionIdChanged(int audioSessionId) {
+                releaseEnhancer();
+                applySongGain();
+            }
+
+            @Override
             public void onPlayerError(@NonNull PlaybackException error) {
                 MediaItem item = player.getCurrentMediaItem();
                 if (listener != null) listener.onError(item != null ? item.mediaId : "", error);
@@ -174,6 +241,18 @@ public class PlaybackService extends MediaSessionService {
             @Override
             public boolean isCommandAvailable(int command) {
                 return getAvailableCommands().contains(command);
+            }
+
+            // The app's volume; the song's own volume is applied on top (applySongGain).
+            @Override
+            public void setVolume(float volume) {
+                appVolume = Math.max(0f, Math.min(1f, volume));
+                applySongGain();
+            }
+
+            @Override
+            public float getVolume() {
+                return appVolume;
             }
 
             @Override
@@ -312,6 +391,7 @@ public class PlaybackService extends MediaSessionService {
     public void onDestroy() {
         instance = null;
         ticker.removeCallbacks(tick);
+        releaseEnhancer();
         if (session != null) {
             session.release();
             session = null;

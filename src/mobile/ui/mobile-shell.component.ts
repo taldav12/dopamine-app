@@ -17,6 +17,8 @@ import { MobileArtist, MobileFolder, MobileLibraryService } from './mobile-libra
 import { MobileBridgeService } from './mobile-bridge.service';
 import { MobileTrackListComponent, TrackMenuRequest } from './track-list.component';
 import { MobileStatsComponent } from './stats.component';
+import { MobileSongVolumeComponent } from './song-volume.component';
+import { SongVolumeService } from './song-volume.service';
 import { MobileSettingsComponent } from './settings.component';
 import { MobileAddToPlaylistComponent } from './add-to-playlist.component';
 import { MobileNowPlayingComponent } from './now-playing.component';
@@ -44,6 +46,7 @@ type View =
     imports: [
         MobileTrackListComponent,
         MobileStatsComponent,
+        MobileSongVolumeComponent,
         MobileSettingsComponent,
         MobileAddToPlaylistComponent,
         MobileNowPlayingComponent,
@@ -73,6 +76,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public playlists: PlaylistModel[] = [];
     public nowPlayingOpen: boolean = false;
     public addToPlaylistTracks: TrackModel[] | undefined;
+    /** The song whose volume sheet is open. */
+    public songVolumeTrack: TrackModel | undefined;
     public menu: { track: TrackModel; list: TrackModel[]; index: number; playlist?: PlaylistModel } | undefined;
     public progress: PlaybackProgress = new PlaybackProgress(0, 0);
     public toast: string = '';
@@ -95,6 +100,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         private metadata: MetadataService,
         private zone: NgZone,
         private cd: ChangeDetectorRef,
+        public songVolumes: SongVolumeService,
     ) {}
 
     public async ngOnInit(): Promise<void> {
@@ -196,6 +202,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public back(): boolean {
         if (this.menu) {
             this.menu = undefined;
+            return true;
+        }
+        if (this.songVolumeTrack) {
+            this.songVolumeTrack = undefined;
             return true;
         }
         if (this.addToPlaylistTracks) {
@@ -391,6 +401,9 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             }
             case 'love':
                 this.bridge.toggleLove(m.track);
+                break;
+            case 'volume':
+                this.songVolumeTrack = m.track;
                 break;
             case 'remove':
                 if (m.playlist) {

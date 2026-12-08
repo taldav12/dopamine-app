@@ -13,6 +13,8 @@ interface MobileSettingsData {
     musicFolders: string[];
     // Home screen widget background, 0 (see-through) to 100 (solid).
     widgetOpacity: number;
+    // A speaker and the level next to songs whose own volume was changed.
+    songVolumeBadges: boolean;
 }
 
 const DEFAULTS: MobileSettingsData = {
@@ -21,6 +23,7 @@ const DEFAULTS: MobileSettingsData = {
     onlineWifiOnly: true,
     musicFolders: [],
     widgetOpacity: 95,
+    songVolumeBadges: true,
 };
 
 /** Settings that only exist in the Android version. */
@@ -73,6 +76,15 @@ export class MobileSettingsStore {
 
     public set widgetOpacity(v: number) {
         this.data.widgetOpacity = Math.max(0, Math.min(100, Math.round(v)));
+        this.save();
+    }
+
+    public get songVolumeBadges(): boolean {
+        return this.data.songVolumeBadges ?? true;
+    }
+
+    public set songVolumeBadges(v: boolean) {
+        this.data.songVolumeBadges = v;
         this.save();
     }
 

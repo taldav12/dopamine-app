@@ -30,7 +30,10 @@ import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import org.json.JSONObject;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -300,6 +303,23 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
             List<MediaItem> items = new ArrayList<>();
             for (int i = start; i < tracks.size(); i++) items.add(toMediaItem(tracks.get(i)));
             if (!items.isEmpty()) c.addMediaItems(items);
+        });
+    }
+
+    /** Song volume: { volumes: { path: percent } } for every song that isn't at 100%. */
+    @PluginMethod
+    public void playerSetSongVolumes(PluginCall call) {
+        JSObject volumes = call.getObject("volumes", new JSObject());
+        Map<String, Float> gains = new HashMap<>();
+        Iterator<String> paths = volumes.keys();
+        while (paths.hasNext()) {
+            String path = paths.next();
+            double percent = volumes.optDouble(path, 100);
+            if (percent > 0 && Math.abs(percent - 100) > 0.01) gains.put(path, (float) (percent / 100.0));
+        }
+        main.post(() -> {
+            PlaybackService.setSongGains(gains);
+            call.resolve();
         });
     }
 

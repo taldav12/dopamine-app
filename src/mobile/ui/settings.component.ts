@@ -35,6 +35,14 @@ import { MobileBridgeService } from './mobile-bridge.service';
                 <i class="las la-angle-right m-set__chevron"></i>
             </button>
 
+            <label class="m-set">
+                <div class="m-set__text">
+                    <div>Song volume badges</div>
+                    <div class="m-set__sub">Show a speaker and the level next to songs whose volume you changed</div>
+                </div>
+                <input type="checkbox" class="m-switch" [checked]="mobile.songVolumeBadges" (change)="mobile.songVolumeBadges = $any($event.target).checked" />
+            </label>
+
             <h2>widgets</h2>
             <div class="m-set m-set--slider">
                 <div class="m-set__text">

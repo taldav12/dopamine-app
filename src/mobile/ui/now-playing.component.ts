@@ -9,6 +9,8 @@ import { OnlinePolicy } from '../../app/common/io/online-policy';
 import { MobileAlbumArtComponent } from './album-art.component';
 import { MobileBridgeService } from './mobile-bridge.service';
 import { MobileLibraryService } from './mobile-library.service';
+import { MobileSettingsStore } from './mobile-settings.store';
+import { SongVolumeService } from './song-volume.service';
 
 /** Full-screen player: cover, progress, controls, lyrics and the queue. */
 @Component({
@@ -51,7 +53,12 @@ import { MobileLibraryService } from './mobile-library.service';
                                         <div class="m-track__lead">{{ i + 1 }}</div>
                                         <div class="m-track__text">
                                             <div class="m-track__title">{{ q.title }}</div>
-                                            <div class="m-track__sub">{{ library.performerOf(q) }}</div>
+                                            <div class="m-track__sub">
+                                                @if (volumeBadge(q); as b) {
+                                                    <span class="m-volbadge"><i class="las la-volume-up"></i>{{ b }}</span>
+                                                }
+                                                {{ library.performerOf(q) }}
+                                            </div>
                                         </div>
                                         <button class="m-iconbtn" aria-label="Remove from queue" (click)="$event.stopPropagation(); playback.removeFromQueue([q])">
                                             <i class="las la-times"></i>
@@ -104,6 +111,7 @@ import { MobileLibraryService } from './mobile-library.service';
                 <div class="m-np__panels">
                     <button [class.is-on]="panel === 'lyrics'" (click)="togglePanel('lyrics')"><i class="las la-microphone-alt"></i> lyrics</button>
                     <button [class.is-on]="panel === 'queue'" (click)="togglePanel('queue')"><i class="las la-stream"></i> queue</button>
+                    <button [class.is-on]="songVolumes.isAdjusted(t.path)" (click)="songVolume.emit(t)"><i class="las la-volume-up"></i> volume</button>
                 </div>
             }
         </div>
@@ -112,6 +120,8 @@ import { MobileLibraryService } from './mobile-library.service';
 export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     @Output() public close: EventEmitter<void> = new EventEmitter();
     @Output() public addToPlaylist: EventEmitter<TrackModel> = new EventEmitter();
+    /** Open the song volume sheet for this song. */
+    @Output() public songVolume: EventEmitter<TrackModel> = new EventEmitter();
 
     public panel: 'cover' | 'lyrics' | 'queue' = 'cover';
     public progress: PlaybackProgress = new PlaybackProgress(0, 0);
@@ -136,7 +146,14 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         public bridge: MobileBridgeService,
         private lyricsService: LyricsServiceBase,
         private host: ElementRef<HTMLElement>,
+        public songVolumes: SongVolumeService,
+        private mobileSettings: MobileSettingsStore,
     ) {}
+
+    /** "140%" next to songs whose own volume was changed, if the badges are switched on. */
+    public volumeBadge(t: TrackModel): string {
+        return this.mobileSettings.songVolumeBadges && this.songVolumes.isAdjusted(t.path) ? `${this.songVolumes.get(t.path)}%` : '';
+    }
 
     public get track(): TrackModel | undefined {
         return this.playback.currentTrack;

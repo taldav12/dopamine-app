@@ -322,7 +322,11 @@
 
     <!-- Overlays -->
     @if (nowPlayingOpen) {
-        <app-mobile-now-playing (close)="nowPlayingOpen = false" (addToPlaylist)="addToPlaylistTracks = [$event]"></app-mobile-now-playing>
+        <app-mobile-now-playing
+            (close)="nowPlayingOpen = false"
+            (addToPlaylist)="addToPlaylistTracks = [$event]"
+            (songVolume)="songVolumeTrack = $event"
+        ></app-mobile-now-playing>
     }
 
     @if (menu; as m) {
@@ -344,12 +348,18 @@
             </button>
             <button class="m-sheet__item" (click)="menuActionAsync('album')"><i class="las la-compact-disc"></i> go to album</button>
             <button class="m-sheet__item" (click)="menuActionAsync('artist')"><i class="las la-microphone"></i> go to artist</button>
+            <button class="m-sheet__item" (click)="menuActionAsync('volume')">
+                <i class="las la-volume-up"></i> song volume…<span class="m-sheet__value">{{ songVolumes.get(m.track.path) }}%</span>
+            </button>
             @if (m.playlist && !m.playlist.isSmartPlaylist) {
                 <button class="m-sheet__item m-sheet__item--danger" (click)="menuActionAsync('remove')"><i class="las la-minus-circle"></i> remove from this playlist</button>
             }
         </div>
     }
 
+    @if (songVolumeTrack) {
+        <app-mobile-song-volume [track]="songVolumeTrack" (close)="songVolumeTrack = undefined"></app-mobile-song-volume>
+    }
     @if (addToPlaylistTracks) {
         <app-mobile-add-to-playlist [tracks]="addToPlaylistTracks" (done)="onAddedToPlaylists($event)" (cancel)="addToPlaylistTracks = undefined"></app-mobile-add-to-playlist>
     }
