@@ -37,7 +37,8 @@ public class PlaybackService extends MediaSessionService {
 
         void onError(String path, PlaybackException error);
 
-        void onStateChanged(boolean isPlaying, long positionMs);
+        /** playWhenReady: false when paused (by you or Android), true while playing, buffering or held up by a call. */
+        void onStateChanged(boolean isPlaying, boolean playWhenReady, long positionMs);
 
         void onButton(String button);
     }
@@ -144,7 +145,7 @@ public class PlaybackService extends MediaSessionService {
 
             @Override
             public void onIsPlayingChanged(boolean isPlaying) {
-                if (listener != null) listener.onStateChanged(isPlaying, player.getCurrentPosition());
+                if (listener != null) listener.onStateChanged(isPlaying, player.getPlayWhenReady(), player.getCurrentPosition());
                 WidgetState.setPlaying(PlaybackService.this, isPlaying, player.getCurrentPosition(), getDurationMs());
                 WidgetUpdater.updateAll(PlaybackService.this);
                 ticker.removeCallbacks(tick);
@@ -284,7 +285,7 @@ public class PlaybackService extends MediaSessionService {
         player.seekTo(target);
         WidgetState.setPlaying(this, player.isPlaying(), target, duration);
         WidgetUpdater.updateAll(this);
-        if (listener != null) listener.onStateChanged(player.isPlaying(), target);
+        if (listener != null) listener.onStateChanged(player.isPlaying(), player.getPlayWhenReady(), target);
     }
 
     long getPositionMs() {

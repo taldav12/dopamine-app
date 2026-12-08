@@ -3,14 +3,18 @@
 // only sends the new songs at the end when the queue moves on.
 
 const calls: { method: string; options: any }[] = [];
+const listeners: Record<string, (e: any) => void> = {};
 
 jest.mock('./native', () => ({
     DopamineNative: new Proxy(
         {},
         {
-            get: (_target, method: string) => async (options: unknown) => {
+            get: (_target, method: string) => async (options: unknown, fn?: (e: any) => void) => {
                 calls.push({ method, options });
-                if (method === 'addListener') return { remove: async () => undefined };
+                if (method === 'addListener') {
+                    listeners[options as string] = fn!;
+                    return { remove: async () => undefined };
+                }
                 return undefined;
             },
         },
@@ -137,5 +141,30 @@ describe('NativeAudioPlayer upcoming songs', () => {
         expect(sent.length).toBe(2);
         expect(sent[1].append).toBeFalsy();
         expect(sent[1].tracks[0].loved).toBe(true);
+    });
+});
+
+describe('NativeAudioPlayer pauses from outside the app', () => {
+    it('passes on when the player paused and resumed, with the times it reported', async () => {
+        const player = new NativeAudioPlayer();
+        await new Promise((r) => setTimeout(r, 0));
+        const seen: any[] = [];
+        player.playingChanged$.subscribe((e) => seen.push(e));
+        await player.playAsync(track('a'));
+
+        // Paused on the lock screen at 10:00:30, reported once the app wakes.
+        listeners['playerState']({ isPlaying: false, playWhenReady: false, positionMs: 30_000, at: 1_000 });
+        expect(player.isPaused).toBe(true);
+        // A call holds the music up: not playing, but not paused either.
+        listeners['playerState']({ isPlaying: true, playWhenReady: true, positionMs: 30_000, at: 2_000 });
+        listeners['playerState']({ isPlaying: false, playWhenReady: true, positionMs: 40_000, at: 3_000 });
+        expect(player.isPaused).toBe(false);
+
+        expect(seen).toEqual([
+            { isPlaying: false, playWhenReady: false, at: 1_000 },
+            { isPlaying: true, playWhenReady: true, at: 2_000 },
+            { isPlaying: false, playWhenReady: true, at: 3_000 },
+        ]);
+        player.stop();
     });
 });

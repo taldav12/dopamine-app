@@ -351,7 +351,14 @@ export class PlaybackService {
         }
 
         await this.audioPlayer.resumeAsync();
-        this.playCounter.setPlaying(true);
+        // The player may already have reported that it's playing (see nativePlayingChanged).
+        if (this._canResume) {
+            this.postResume();
+        }
+    }
+
+    private postResume(at?: number): void {
+        this.playCounter.setPlaying(true, at);
 
         this._canPause = true;
         this._canResume = false;
@@ -360,6 +367,26 @@ export class PlaybackService {
 
         if (this.currentTrack != undefined) {
             this.logger.info(`Resuming '${this.currentTrack.path}'`, 'PlaybackService', 'resume');
+        }
+    }
+
+    /**
+     * Phone: the native player started or stopped by itself or from outside the app (notification,
+     * lock screen, widget, headphones, a call, another app playing). Listening time follows the
+     * player exactly, using the time the player reported (the app may have been asleep), and the
+     * app shows paused or playing to match.
+     */
+    private nativePlayingChanged(e: { isPlaying: boolean; playWhenReady: boolean; at: number }): void {
+        if (this.currentTrack == undefined || !this._isPlaying) {
+            return;
+        }
+
+        this.playCounter.setPlaying(e.isPlaying, e.at);
+
+        if (!e.playWhenReady && this._canPause) {
+            this.postPause();
+        } else if (e.playWhenReady && e.isPlaying && this._canResume) {
+            this.postResume(e.at);
         }
     }
 
@@ -831,6 +858,13 @@ export class PlaybackService {
                 void this.playingPreloadedTrackHandler(preloadedTrack);
             }),
         );
+        if (this.audioPlayer.playingChanged$ != undefined) {
+            this.subscription.add(
+                this.audioPlayer.playingChanged$.subscribe((e) => {
+                    this.nativePlayingChanged(e);
+                }),
+            );
+        }
         if (this.audioPlayer.unknownTransition$ != undefined) {
             this.subscription.add(
                 this.audioPlayer.unknownTransition$.subscribe(() => {

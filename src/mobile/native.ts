@@ -81,7 +81,10 @@ export interface DopamineNativePlugin {
     addListener(event: 'playerEnded', fn: (e: { path: string }) => void): Promise<PluginListenerHandle>;
     addListener(event: 'playerTransitioned', fn: (e: { path: string; at?: number; reason?: 'auto' | 'next' | 'previous' }) => void): Promise<PluginListenerHandle>;
     addListener(event: 'playerError', fn: (e: { path: string; message: string }) => void): Promise<PluginListenerHandle>;
-    addListener(event: 'playerState', fn: (e: { isPlaying: boolean; positionMs: number }) => void): Promise<PluginListenerHandle>;
+    addListener(
+        event: 'playerState',
+        fn: (e: { isPlaying: boolean; playWhenReady?: boolean; positionMs: number; at?: number }) => void,
+    ): Promise<PluginListenerHandle>;
     addListener(event: 'mediaButton', fn: (e: { button: MediaButton }) => void): Promise<PluginListenerHandle>;
 }
 

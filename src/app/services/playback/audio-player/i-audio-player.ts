@@ -26,6 +26,11 @@ export interface IAudioPlayer {
     readonly lastTransitionReason?: 'auto' | 'next' | 'previous';
     /** Optional (phone): the player moved to a song the app didn't expect; the app then catches up. */
     unknownTransition$?: Observable<void>;
+    /**
+     * Optional (phone): the player started or stopped producing sound, whatever caused it.
+     * playWhenReady is false when it's paused (rather than waiting, or held up by a call).
+     */
+    playingChanged$?: Observable<{ isPlaying: boolean; playWhenReady: boolean; at: number }>;
     /** Optional (phone): what the native player is playing right now. */
     getNativeStateAsync?(): Promise<{ path: string; positionMs: number; isPlaying: boolean } | undefined>;
     /** Optional (phone): follow a song the native player is already playing, without restarting it. */

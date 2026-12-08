@@ -18,6 +18,12 @@ export class NativeAudioPlayer implements IAudioPlayer {
     private unknownTransition: Subject<void> = new Subject();
     /** The player moved to a song this player object doesn't know (e.g. after a restart). */
     public unknownTransition$: Observable<void> = this.unknownTransition.asObservable();
+    private playingChanged: Subject<{ isPlaying: boolean; playWhenReady: boolean; at: number }> = new Subject();
+    /**
+     * The player started or stopped producing sound, whatever caused it: the app, the notification,
+     * lock screen or widget, headphones, a call. `at`: when, as the player saw it.
+     */
+    public playingChanged$: Observable<{ isPlaying: boolean; playWhenReady: boolean; at: number }> = this.playingChanged.asObservable();
 
     private current?: TrackModel;
     // Songs handed to the native player to play after the current one (see preloadUpcoming).
@@ -124,6 +130,9 @@ export class NativeAudioPlayer implements IAudioPlayer {
         this.handles.push(
             await DopamineNative.addListener('playerState', (e) => {
                 if (this.acceptReported(e.positionMs)) this.setPosition(e.positionMs, e.isPlaying);
+                const playWhenReady = e.playWhenReady ?? e.isPlaying;
+                this._isPaused = !playWhenReady;
+                this.playingChanged.next({ isPlaying: e.isPlaying, playWhenReady, at: typeof e.at === 'number' ? e.at : Date.now() });
             }),
         );
     }

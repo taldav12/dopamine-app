@@ -397,10 +397,13 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
     }
 
     @Override
-    public void onStateChanged(boolean isPlaying, long positionMs) {
+    public void onStateChanged(boolean isPlaying, boolean playWhenReady, long positionMs) {
         JSObject e = new JSObject();
         e.put("isPlaying", isPlaying);
+        e.put("playWhenReady", playWhenReady);
         e.put("positionMs", positionMs);
+        // "at": when it happened, so listening time stays right if the app was asleep.
+        e.put("at", System.currentTimeMillis());
         notifyListeners("playerState", e);
     }
 

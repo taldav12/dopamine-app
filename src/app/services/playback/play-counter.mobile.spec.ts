@@ -105,4 +105,16 @@ describe('PlayCounter', () => {
         counter.start('c', 50_000, 0, true, 290_000);
         expect(counter.finish(true, 300_000)).toBe('skipped');
     });
+
+    it('leaves out time paused from outside the app, even when told late', () => {
+        counter.start('a', 300_000, 0);
+        now = 200_000;
+        // Paused on the lock screen at 30 s and resumed at 90 s; the app hears of it at 200 s.
+        counter.setPlaying(false, 30_000);
+        counter.setPlaying(true, 90_000);
+        // Paused again at 110 s: 30 + 20 seconds heard.
+        counter.setPlaying(false, 110_000);
+        expect(counter.finish(false, 200_000)).toBe('skipped');
+        expect(counter.listenedMilliseconds).toBe(50_000);
+    });
 });
