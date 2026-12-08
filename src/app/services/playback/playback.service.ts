@@ -1033,11 +1033,12 @@ export class PlaybackService {
     }
 
     private async notifyOfTracksAddedToPlaybackQueueAsync(numberOfAddedTracks: number): Promise<void> {
-        if (numberOfAddedTracks === 1) {
-            await this.notificationService.singleTrackAddedToPlaybackQueueAsync();
-        } else {
-            await this.notificationService.multipleTracksAddedToPlaybackQueueAsync(numberOfAddedTracks);
-        }
+        // Show the message, but don't wait the few seconds until it goes away again.
+        const notified: Promise<void> =
+            numberOfAddedTracks === 1
+                ? this.notificationService.singleTrackAddedToPlaybackQueueAsync()
+                : this.notificationService.multipleTracksAddedToPlaybackQueueAsync(numberOfAddedTracks);
+        notified.catch((e: unknown) => this.logger.error(e, 'Could not show notification', 'PlaybackService', 'notifyOfTracksAddedToPlaybackQueue'));
     }
 
     public async RestoreQueueIfNeededAsync(): Promise<void> {

@@ -81,6 +81,7 @@ export class MobileAddToPlaylistComponent implements OnInit {
     public creating: boolean = false;
     public newName: string = '';
     public error: string = '';
+    private saving: boolean = false;
 
     public constructor(
         private playlistService: PlaylistServiceBase,
@@ -136,14 +137,21 @@ export class MobileAddToPlaylistComponent implements OnInit {
     }
 
     public async saveAsync(): Promise<void> {
+        // A second tap on Done while saving does nothing.
+        if (this.saving) return;
+        this.saving = true;
         const added: string[] = [];
-        for (const c of this.choices.filter((x) => x.checked && !x.alreadyIn)) {
-            const existing = new Set((await this.playlistService.getTracksAsync([c.playlist])).tracks.map((t) => t.path));
-            const toAdd = this.tracks.filter((t) => !existing.has(t.path));
-            if (toAdd.length > 0) {
-                await this.playlistService.addTracksToPlaylistAsync(c.playlist.path, c.playlist.name, toAdd);
+        try {
+            for (const c of this.choices.filter((x) => x.checked && !x.alreadyIn)) {
+                const existing = new Set((await this.playlistService.getTracksAsync([c.playlist])).tracks.map((t) => t.path));
+                const toAdd = this.tracks.filter((t) => !existing.has(t.path));
+                if (toAdd.length > 0) {
+                    await this.playlistService.addTracksToPlaylistAsync(c.playlist.path, c.playlist.name, toAdd);
+                }
+                added.push(c.playlist.name);
             }
-            added.push(c.playlist.name);
+        } finally {
+            this.saving = false;
         }
         if (added.length > 0) this.playlistService.notifyPlaylistTracksChanged();
         this.done.emit(added);

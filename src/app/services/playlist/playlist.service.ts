@@ -139,11 +139,12 @@ export class PlaylistService implements PlaylistServiceBase {
                 await this.fileAccess.appendTextToFileAsync(playlistPath, path);
             }
 
-            if (tracksToAdd.length === 1) {
-                await this.notificationService.singleTrackAddedToPlaylistAsync(playlistName);
-            } else {
-                await this.notificationService.multipleTracksAddedToPlaylistAsync(playlistName, tracksToAdd.length);
-            }
+            // Show the message, but don't wait the few seconds until it goes away again.
+            const notified: Promise<void> =
+                tracksToAdd.length === 1
+                    ? this.notificationService.singleTrackAddedToPlaylistAsync(playlistName)
+                    : this.notificationService.multipleTracksAddedToPlaylistAsync(playlistName, tracksToAdd.length);
+            notified.catch((e: unknown) => this.logger.error(e, 'Could not show notification', 'PlaylistService', 'addTracksToPlaylist'));
         } catch (e: unknown) {
             this.logger.error(e, `Could not add tracks to playlist '${playlistPath}'`, 'PlaylistService', 'addTracksToPlaylist');
             throw new Error(e instanceof Error ? e.message : 'Unknown error');
