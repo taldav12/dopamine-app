@@ -1,4 +1,5 @@
 import { Component, ElementRef, EventEmitter, OnDestroy, OnInit, Output } from '@angular/core';
+import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import { Subscription } from 'rxjs';
 import { PlaybackService } from '../../app/services/playback/playback.service';
 import { PlaybackProgress } from '../../app/services/playback/playback-progress';
@@ -17,7 +18,7 @@ import { SleepTimerService } from './sleep-timer.service';
 @Component({
     selector: 'app-mobile-now-playing',
     standalone: true,
-    imports: [MobileAlbumArtComponent],
+    imports: [MobileAlbumArtComponent, CdkDropList, CdkDrag, CdkDragHandle],
     template: `
         <div class="m-np">
             <div class="m-np__top">
@@ -53,9 +54,23 @@ import { SleepTimerService } from './sleep-timer.service';
                             </div>
                         }
                         @case ('queue') {
-                            <div class="m-np__queue">
+                            <div
+                                class="m-np__queue"
+                                cdkDropList
+                                cdkDropListLockAxis="y"
+                                [class.is-dragging]="dragging"
+                                (cdkDropListDropped)="moveInQueue($event)"
+                            >
                                 @for (q of playback.playbackQueue.tracks; track q.path + $index; let i = $index) {
-                                    <div class="m-track" [class.m-track--playing]="q.path === t.path" (click)="playback.playQueuedTrackAsync(q)">
+                                    <div
+                                        class="m-track"
+                                        cdkDrag
+                                        cdkDragPreviewContainer="parent"
+                                        cdkDragBoundary=".m-np__queue"
+                                        (cdkDragStarted)="dragging = true"
+                                        [class.m-track--playing]="q.path === t.path"
+                                        (click)="playQueued(q)"
+                                    >
                                         <div class="m-track__lead">{{ i + 1 }}</div>
                                         <div class="m-track__text">
                                             <div class="m-track__title">{{ q.title }}</div>
@@ -69,6 +84,9 @@ import { SleepTimerService } from './sleep-timer.service';
                                         <button class="m-iconbtn" aria-label="Remove from queue" (click)="$event.stopPropagation(); playback.removeFromQueue([q])">
                                             <i class="las la-times"></i>
                                         </button>
+                                        <div class="m-np__grip" cdkDragHandle aria-label="Drag to move" (click)="$event.stopPropagation()">
+                                            <i class="las la-grip-lines"></i>
+                                        </div>
                                     </div>
                                 }
                             </div>
@@ -150,6 +168,8 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     public lyricsLoading: boolean = false;
     // No lyrics because online lookups are limited to Wi-Fi and the phone is on mobile data.
     public lyricsWaitingForWifi: boolean = false;
+    /** A queue song is being dragged; taps that end a drag don't play anything. */
+    public dragging: boolean = false;
     public readonly loopNone = LoopMode.None;
     public readonly loopOne = LoopMode.One;
     private lyricsFor: string = '';
@@ -213,6 +233,18 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     public ngOnDestroy(): void {
         this.subscriptions.unsubscribe();
         this.removeBack?.();
+    }
+
+    public playQueued(q: TrackModel): void {
+        if (this.dragging) return;
+        void this.playback.playQueuedTrackAsync(q);
+    }
+
+    /** A song was dragged to a new place in the queue. */
+    public moveInQueue(e: CdkDragDrop<unknown>): void {
+        this.playback.reorderQueue(e.previousIndex, e.currentIndex);
+        // The click that follows letting go must not play the song.
+        setTimeout(() => (this.dragging = false), 50);
     }
 
     public togglePanel(p: 'lyrics' | 'queue'): void {

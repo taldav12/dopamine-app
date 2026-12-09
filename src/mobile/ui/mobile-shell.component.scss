@@ -1020,6 +1020,42 @@
             }
         }
     }
+    // Queue: drag a song by its grip to move it.
+    .m-np__grip {
+        width: 44px;
+        height: 64px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 22px;
+        color: var(--m-text2);
+        touch-action: none;
+        cursor: grab;
+    }
+    .m-np__queue {
+        position: relative;
+        &.is-dragging .m-track:not(.cdk-drag-placeholder) {
+            transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
+        }
+        .m-track.cdk-drag-preview {
+            box-sizing: border-box;
+            background: var(--m-surface);
+            background: color-mix(in srgb, var(--m-bg) 86%, var(--m-text));
+            border-radius: 10px;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+            .m-np__grip {
+                color: var(--m-accent);
+                cursor: grabbing;
+            }
+        }
+        .m-track.cdk-drag-placeholder {
+            opacity: 0.25;
+        }
+        .m-track.cdk-drag-animating {
+            transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
+        }
+    }
     .m-np__queue .m-track {
         height: 64px;
         .m-track__title {
@@ -1028,6 +1064,7 @@
         .m-track__sub {
             font-size: 13px;
         }
+        padding-right: 0;
     }
 
     // Stats
