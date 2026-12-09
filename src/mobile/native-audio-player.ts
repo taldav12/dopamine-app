@@ -18,6 +18,9 @@ export class NativeAudioPlayer implements IAudioPlayer {
     private unknownTransition: Subject<void> = new Subject();
     /** The player moved to a song this player object doesn't know (e.g. after a restart). */
     public unknownTransition$: Observable<void> = this.unknownTransition.asObservable();
+    private queueReplaced: Subject<void> = new Subject();
+    /** Android Auto gave the player a new list of songs. */
+    public queueReplaced$: Observable<void> = this.queueReplaced.asObservable();
     private playingChanged: Subject<{ isPlaying: boolean; playWhenReady: boolean; at: number }> = new Subject();
     /**
      * The player started or stopped producing sound, whatever caused it: the app, the notification,
@@ -122,6 +125,13 @@ export class NativeAudioPlayer implements IAudioPlayer {
             }),
         );
         this.handles.push(
+            await DopamineNative.addListener('playerQueueReplaced', () => {
+                this.upcoming = [];
+                this.upcomingKnown = false;
+                this.queueReplaced.next();
+            }),
+        );
+        this.handles.push(
             await DopamineNative.addListener('playerError', (e) => {
                 this.setPosition(0, false);
                 this.playbackFailed.next(e.path);
@@ -187,6 +197,14 @@ export class NativeAudioPlayer implements IAudioPlayer {
             this.history = [...this.history.filter((t) => t !== track), this.current].slice(-HISTORY);
         }
         this.current = track;
+    }
+
+    public async getNativeQueueAsync(): Promise<{ paths: string[]; index: number } | undefined> {
+        try {
+            return await DopamineNative.playerGetQueue();
+        } catch {
+            return undefined;
+        }
     }
 
     /** What the native player is doing right now (it keeps playing while the app sleeps). */

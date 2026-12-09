@@ -21,9 +21,13 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.extractor.DefaultExtractorsFactory;
 import androidx.media3.extractor.mp3.Mp3Extractor;
+import androidx.media3.common.Timeline;
 import androidx.media3.session.CommandButton;
+import androidx.media3.session.LibraryResult;
+import androidx.media3.session.MediaConstants;
+import androidx.media3.session.MediaLibraryService;
 import androidx.media3.session.MediaSession;
-import androidx.media3.session.MediaSessionService;
+import androidx.media3.session.SessionError;
 import androidx.media3.session.SessionCommand;
 import androidx.media3.session.SessionCommands;
 import androidx.media3.session.SessionResult;
@@ -32,8 +36,11 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 
+import java.io.File;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -42,8 +49,11 @@ import java.util.Map;
  * next songs of the queue (up to a thousand, running on into the next pass through the queue).
  * Like a built-in music player, "next" and "previous" are handled right here, so they keep
  * working however long Android keeps the app asleep.
+ *
+ * It's also what Android Auto talks to: the car browses the library (CarLibrary, a copy the app
+ * keeps up to date) and plays from it, also while the app isn't running.
  */
-public class PlaybackService extends MediaSessionService {
+public class PlaybackService extends MediaLibraryService {
 
     public interface Listener {
         void onEnded(String path);
@@ -63,6 +73,9 @@ public class PlaybackService extends MediaSessionService {
          * only for "time". finished: the timer ran out and paused the music.
          */
         void onSleepTimer(String mode, long remainingMs, long totalMs, boolean fade, boolean finished);
+
+        /** Android Auto (or the system, resuming) gave the player a new list of songs; path: the one playing. */
+        void onQueueReplaced(String path);
     }
 
     @Nullable
@@ -84,7 +97,7 @@ public class PlaybackService extends MediaSessionService {
             ticker.postDelayed(this, 3000);
         }
     };
-    private MediaSession session;
+    private MediaLibrarySession session;
 
     // Song volume: a level per song (by path), 1 = as recorded, set in the app. Below 1 the
     // player is simply turned down; above 1 Android's loudness enhancer boosts it, compressing
@@ -205,6 +218,8 @@ public class PlaybackService extends MediaSessionService {
                 applySongGain();
                 // "End of the queue": stop once the queue's last song has played.
                 if (SLEEP_QUEUE.equals(sleepMode)) armSongEnd();
+                updateButtons();
+                rememberQueue();
                 // Update the widgets straight away, whatever started the song.
                 WidgetState.setTrack(PlaybackService.this, item);
                 WidgetState.setPlaying(PlaybackService.this, player.getPlayWhenReady(), player.getCurrentPosition(), getDurationMs());
@@ -235,6 +250,15 @@ public class PlaybackService extends MediaSessionService {
             }
 
             @Override
+            public void onTimelineChanged(@NonNull Timeline timeline, int reason) {
+                // The car's songs are in the player now: tell the app, which takes them as its queue.
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && externalQueuePending) {
+                    externalQueuePending = false;
+                    ticker.post(PlaybackService.this::reportQueueReplaced);
+                }
+            }
+
+            @Override
             public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
                 // The song the sleep timer was waiting for has ended, and the player paused.
                 if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
@@ -250,6 +274,7 @@ public class PlaybackService extends MediaSessionService {
                 WidgetUpdater.updateAll(PlaybackService.this);
                 ticker.removeCallbacks(tick);
                 if (isPlaying) ticker.postDelayed(tick, 3000);
+                else rememberQueue();
             }
 
             @Override
@@ -343,37 +368,286 @@ public class PlaybackService extends MediaSessionService {
         PendingIntent contentIntent = PendingIntent.getActivity(this, 0, open,
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
-        session = new MediaSession.Builder(this, forwarding)
+        session = new MediaLibrarySession.Builder(this, forwarding, new LibraryCallback())
             .setSessionActivity(contentIntent)
-            .setCallback(new MediaSession.Callback() {
-                // The notification and lock screen get a "+5 min" button while a sleep timer runs.
-                @NonNull
-                @Override
-                public MediaSession.ConnectionResult onConnect(@NonNull MediaSession s, @NonNull MediaSession.ControllerInfo controller) {
-                    SessionCommands commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
-                        .add(addFiveCommand)
-                        .build();
-                    return new MediaSession.ConnectionResult.AcceptedResultBuilder(s)
-                        .setAvailableSessionCommands(commands)
-                        .build();
-                }
-
-                @NonNull
-                @Override
-                public ListenableFuture<SessionResult> onCustomCommand(
-                    @NonNull MediaSession s,
-                    @NonNull MediaSession.ControllerInfo controller,
-                    @NonNull SessionCommand command,
-                    @NonNull Bundle args
-                ) {
-                    if (SLEEP_ADD_FIVE.equals(command.customAction)) {
-                        addSleepMinutes(5);
-                        return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
-                    }
-                    return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED));
-                }
-            })
             .build();
+        updateButtons();
+    }
+
+    // ---- Android Auto, the notification and the lock screen ----
+
+    private static final String TOGGLE_LOVE = "io.github.taldav12.dopamine.TOGGLE_LOVE";
+    private final SessionCommand loveCommand = new SessionCommand(TOGGLE_LOVE, Bundle.EMPTY);
+    /** Songs from the car are on their way into the player; the app hears once they're there. */
+    private boolean externalQueuePending;
+
+    private final class LibraryCallback implements MediaLibrarySession.Callback {
+        @NonNull
+        @Override
+        public MediaSession.ConnectionResult onConnect(@NonNull MediaSession s, @NonNull MediaSession.ControllerInfo controller) {
+            // The heart, and "+5 min" while a sleep timer runs, next to the usual buttons.
+            SessionCommands commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                .add(addFiveCommand)
+                .add(loveCommand)
+                .build();
+            return new MediaSession.ConnectionResult.AcceptedResultBuilder(s)
+                .setAvailableSessionCommands(commands)
+                .build();
+        }
+
+        @NonNull
+        @Override
+        public ListenableFuture<SessionResult> onCustomCommand(
+            @NonNull MediaSession s,
+            @NonNull MediaSession.ControllerInfo controller,
+            @NonNull SessionCommand command,
+            @NonNull Bundle args
+        ) {
+            if (SLEEP_ADD_FIVE.equals(command.customAction)) {
+                addSleepMinutes(5);
+                return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
+            }
+            if (TOGGLE_LOVE.equals(command.customAction)) {
+                toggleLove();
+                return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
+            }
+            return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED));
+        }
+
+        @NonNull
+        @Override
+        public ListenableFuture<LibraryResult<MediaItem>> onGetLibraryRoot(
+            @NonNull MediaLibrarySession s,
+            @NonNull MediaSession.ControllerInfo browser,
+            @Nullable LibraryParams params
+        ) {
+            // Covers in a grid for albums and artists, songs as a list.
+            Bundle extras = new Bundle();
+            extras.putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM);
+            extras.putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM);
+            LibraryParams rootParams = new LibraryParams.Builder().setExtras(extras).build();
+            return Futures.immediateFuture(LibraryResult.ofItem(carLibrary().root(), rootParams));
+        }
+
+        @NonNull
+        @Override
+        public ListenableFuture<LibraryResult<MediaItem>> onGetItem(
+            @NonNull MediaLibrarySession s,
+            @NonNull MediaSession.ControllerInfo browser,
+            @NonNull String mediaId
+        ) {
+            MediaItem item = carLibrary().itemFor(mediaId);
+            if (item == null) return Futures.immediateFuture(LibraryResult.<MediaItem>ofError(SessionError.ERROR_BAD_VALUE));
+            return Futures.immediateFuture(LibraryResult.ofItem(item, null));
+        }
+
+        @NonNull
+        @Override
+        public ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> onGetChildren(
+            @NonNull MediaLibrarySession s,
+            @NonNull MediaSession.ControllerInfo browser,
+            @NonNull String parentId,
+            int page,
+            int pageSize,
+            @Nullable LibraryParams params
+        ) {
+            List<MediaItem> children = carLibrary().children(parentId);
+            if (children == null) return Futures.immediateFuture(LibraryResult.<ImmutableList<MediaItem>>ofError(SessionError.ERROR_BAD_VALUE));
+            return Futures.immediateFuture(LibraryResult.ofItemList(page(children, page, pageSize), params));
+        }
+
+        @NonNull
+        @Override
+        public ListenableFuture<LibraryResult<Void>> onSearch(
+            @NonNull MediaLibrarySession s,
+            @NonNull MediaSession.ControllerInfo browser,
+            @NonNull String query,
+            @Nullable LibraryParams params
+        ) {
+            s.notifySearchResultChanged(browser, query, carLibrary().search(query).size(), params);
+            return Futures.immediateFuture(LibraryResult.ofVoid());
+        }
+
+        @NonNull
+        @Override
+        public ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> onGetSearchResult(
+            @NonNull MediaLibrarySession s,
+            @NonNull MediaSession.ControllerInfo browser,
+            @NonNull String query,
+            int page,
+            int pageSize,
+            @Nullable LibraryParams params
+        ) {
+            return Futures.immediateFuture(LibraryResult.ofItemList(page(carLibrary().search(query), page, pageSize), params));
+        }
+
+        /**
+         * Something to play. The app sends songs ready to play (with their file); the car sends
+         * the id of what you tapped (or what you asked for by voice), which becomes a whole list:
+         * tapping a song plays its album or playlist from that song.
+         */
+        @NonNull
+        @Override
+        public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onSetMediaItems(
+            @NonNull MediaSession s,
+            @NonNull MediaSession.ControllerInfo controller,
+            @NonNull List<MediaItem> mediaItems,
+            int startIndex,
+            long startPositionMs
+        ) {
+            if (isOwnApp(controller) || allReadyToPlay(mediaItems)) {
+                return MediaLibrarySession.Callback.super.onSetMediaItems(s, controller, mediaItems, startIndex, startPositionMs);
+            }
+            int at = startIndex == C.INDEX_UNSET ? 0 : Math.max(0, Math.min(startIndex, mediaItems.size() - 1));
+            CarLibrary.Playable playable = mediaItems.isEmpty() ? null : resolveRequest(mediaItems.get(at));
+            if (playable == null) return Futures.immediateFailedFuture(new UnsupportedOperationException("Nothing to play"));
+            externalQueuePending = true;
+            return Futures.immediateFuture(new MediaSession.MediaItemsWithStartPosition(playable.items, playable.startIndex, C.TIME_UNSET));
+        }
+
+        @NonNull
+        @Override
+        public ListenableFuture<List<MediaItem>> onAddMediaItems(
+            @NonNull MediaSession s,
+            @NonNull MediaSession.ControllerInfo controller,
+            @NonNull List<MediaItem> mediaItems
+        ) {
+            if (allReadyToPlay(mediaItems)) return MediaLibrarySession.Callback.super.onAddMediaItems(s, controller, mediaItems);
+            // Added from the car: each tapped song (or the songs of a tapped list).
+            List<MediaItem> out = new ArrayList<>();
+            for (MediaItem item : mediaItems) {
+                if (item.localConfiguration != null) {
+                    out.add(item);
+                    continue;
+                }
+                CarLibrary.Playable playable = resolveRequest(item);
+                if (playable == null) continue;
+                if (item.mediaId.startsWith("song:")) out.add(playable.items.get(playable.startIndex));
+                else out.addAll(playable.items);
+            }
+            if (!isOwnApp(controller) && !out.isEmpty()) externalQueuePending = true;
+            return Futures.immediateFuture(out);
+        }
+
+        /** Android (or the car) asks to carry on where you left off, maybe after a restart. */
+        @NonNull
+        @Override
+        public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onPlaybackResumption(
+            @NonNull MediaSession s,
+            @NonNull MediaSession.ControllerInfo controller
+        ) {
+            PlayerMemory.Saved saved = PlayerMemory.load(PlaybackService.this);
+            if (saved == null) return Futures.immediateFailedFuture(new UnsupportedOperationException("Nothing played yet"));
+            CarLibrary lib = carLibrary();
+            List<MediaItem> items = new ArrayList<>();
+            int start = 0;
+            for (int i = 0; i < saved.paths.size(); i++) {
+                String path = saved.paths.get(i);
+                if (!new File(path).exists()) continue;
+                if (i == saved.index) start = items.size();
+                items.add(lib.playerItem(path));
+            }
+            if (items.isEmpty()) return Futures.immediateFailedFuture(new UnsupportedOperationException("Nothing to resume"));
+            externalQueuePending = true;
+            return Futures.immediateFuture(new MediaSession.MediaItemsWithStartPosition(items, start, saved.positionMs));
+        }
+    }
+
+    private CarLibrary carLibrary() {
+        return CarLibrary.get(this);
+    }
+
+    @Nullable
+    private CarLibrary.Playable resolveRequest(MediaItem item) {
+        String query = item.requestMetadata.searchQuery;
+        if (query != null) return carLibrary().resolveSearch(query);
+        if (item.mediaId.isEmpty()) return null;
+        return carLibrary().resolve(item.mediaId);
+    }
+
+    private boolean isOwnApp(MediaSession.ControllerInfo controller) {
+        return getPackageName().equals(controller.getPackageName());
+    }
+
+    private static boolean allReadyToPlay(List<MediaItem> items) {
+        if (items.isEmpty()) return false;
+        for (MediaItem item : items) if (item.localConfiguration == null) return false;
+        return true;
+    }
+
+    private static List<MediaItem> page(List<MediaItem> all, int page, int pageSize) {
+        int size = Math.max(1, pageSize);
+        long from = (long) Math.max(0, page) * size;
+        if (from >= all.size()) return new ArrayList<>();
+        return new ArrayList<>(all.subList((int) from, (int) Math.min(all.size(), from + size)));
+    }
+
+    private void reportQueueReplaced() {
+        MediaItem item = player == null ? null : player.getCurrentMediaItem();
+        if (item != null && listener != null) listener.onQueueReplaced(item.mediaId);
+    }
+
+    /** The app sent a new library: the car reloads what it shows. */
+    void carLibraryChanged() {
+        if (session == null) return;
+        session.notifyChildrenChanged(CarLibrary.ROOT, 0, null);
+        for (String tab : new String[] { "recent", "playlists", "albums", "artists", "genres" }) {
+            session.notifyChildrenChanged("tab:" + tab, 0, null);
+        }
+    }
+
+    /** The heart from the car, notification or lock screen. */
+    private void toggleLove() {
+        MediaItem item = player == null ? null : player.getCurrentMediaItem();
+        if (item == null) return;
+        boolean loved = !isLovedNow();
+        WidgetState.setLoved(this, item.mediaId, loved);
+        WidgetUpdater.updateAll(this);
+        updateButtons();
+        // Hearts live in the app's data: it saves the change now, or when it next starts.
+        if (hasAppListener()) sendButton("toggleLove");
+        else PlayerMemory.addPendingLove(this, item.mediaId, loved);
+    }
+
+    /** Whether the playing song is a favorite, as far as the player knows. */
+    private boolean isLovedNow() {
+        MediaItem item = player == null ? null : player.getCurrentMediaItem();
+        if (item == null) return false;
+        WidgetState w = WidgetState.load(this);
+        if (item.mediaId.equals(w.path)) return w.isLoved;
+        return item.mediaMetadata.extras != null && item.mediaMetadata.extras.getBoolean("loved", false);
+    }
+
+    /** Extra buttons: the heart, and "+5 min" while a timed sleep timer runs. */
+    void updateButtons() {
+        if (session == null || player == null) return;
+        List<CommandButton> buttons = new ArrayList<>();
+        if (player.getCurrentMediaItem() != null) {
+            boolean loved = isLovedNow();
+            buttons.add(new CommandButton.Builder(loved ? CommandButton.ICON_HEART_FILLED : CommandButton.ICON_HEART_UNFILLED)
+                .setDisplayName(loved ? "Remove from favorites" : "Add to favorites")
+                .setSessionCommand(loveCommand)
+                .build());
+        }
+        if (SLEEP_TIME.equals(sleepMode)) {
+            buttons.add(new CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setCustomIconResId(R.drawable.ic_sleep_add)
+                .setDisplayName("+5 min")
+                .setSessionCommand(addFiveCommand)
+                .build());
+        }
+        session.setMediaButtonPreferences(ImmutableList.copyOf(buttons));
+    }
+
+    /** Remembers what's playing, so Android can offer to carry on later (also after a restart). */
+    private void rememberQueue() {
+        if (player == null || player.getMediaItemCount() == 0) return;
+        int index = player.getCurrentMediaItemIndex();
+        int from = Math.max(0, index - 20);
+        int to = Math.min(player.getMediaItemCount(), index + 300);
+        List<String> paths = new ArrayList<>();
+        for (int i = from; i < to; i++) paths.add(player.getMediaItemAt(i).mediaId);
+        PlayerMemory.save(this, paths, index - from, player.getCurrentPosition());
     }
 
     // ---- Sleep timer ----
@@ -441,7 +715,7 @@ public class PlaybackService extends MediaSessionService {
             setFadeLevel(1f);
         }
         armSongEnd();
-        updateSleepButton();
+        updateButtons();
         reportSleepTimer(false);
     }
 
@@ -470,7 +744,7 @@ public class PlaybackService extends MediaSessionService {
         sleepTotalMs = 0;
         if (player != null) player.setPauseAtEndOfMediaItems(false);
         setFadeLevel(1f);
-        updateSleepButton();
+        updateButtons();
         if (wasOn || !finished) reportSleepTimer(finished);
     }
 
@@ -489,21 +763,6 @@ public class PlaybackService extends MediaSessionService {
         if (level == fadeLevel) return;
         fadeLevel = level;
         applyVolume();
-    }
-
-    /** "+5 min" in the notification and on the lock screen while a timed timer runs. */
-    private void updateSleepButton() {
-        if (session == null) return;
-        if (SLEEP_TIME.equals(sleepMode)) {
-            CommandButton addFive = new CommandButton.Builder(CommandButton.ICON_UNDEFINED)
-                .setCustomIconResId(R.drawable.ic_sleep_add)
-                .setDisplayName("+5 min")
-                .setSessionCommand(addFiveCommand)
-                .build();
-            session.setMediaButtonPreferences(ImmutableList.of(addFive));
-        } else {
-            session.setMediaButtonPreferences(ImmutableList.of());
-        }
     }
 
     private void reportSleepTimer(boolean finished) {
@@ -528,7 +787,7 @@ public class PlaybackService extends MediaSessionService {
 
     @Nullable
     @Override
-    public MediaSession onGetSession(@NonNull MediaSession.ControllerInfo controllerInfo) {
+    public MediaLibrarySession onGetSession(@NonNull MediaSession.ControllerInfo controllerInfo) {
         return session;
     }
 

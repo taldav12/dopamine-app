@@ -872,6 +872,13 @@ export class PlaybackService {
                 }),
             );
         }
+        if (this.audioPlayer.queueReplaced$ != undefined) {
+            this.subscription.add(
+                this.audioPlayer.queueReplaced$.subscribe(() => {
+                    void this.syncWithNativePlayerAsync(true);
+                }),
+            );
+        }
 
         this.subscription.add(
             this.mediaSessionService.playEvent$.subscribe(() => {
@@ -1120,9 +1127,10 @@ export class PlaybackService {
     /**
      * Phone app: if the native player is on a different song than the app thinks (the app was
      * asleep or had been closed by Android), follow it without restarting the music.
-     * Returns true when the app now follows a song the player is on.
+     * Returns true when the app now follows a song the player is on. With `takePlayerQueue`
+     * (Android Auto gave the player a new list), the app takes the player's songs as its queue.
      */
-    public async syncWithNativePlayerAsync(): Promise<boolean> {
+    public async syncWithNativePlayerAsync(takePlayerQueue: boolean = false): Promise<boolean> {
         if (!AppConfig.mobile || this._audioPlayer.getNativeStateAsync == undefined || this._audioPlayer.adopt == undefined) {
             return false;
         }
@@ -1132,11 +1140,17 @@ export class PlaybackService {
             return false;
         }
 
-        if (this.currentTrack?.path === state.path) {
+        if (!takePlayerQueue && this.currentTrack?.path === state.path) {
             return true;
         }
 
-        const track: TrackModel | undefined = this.queue.tracks.find((t: TrackModel): boolean => t.path === state.path);
+        let track: TrackModel | undefined = takePlayerQueue ? undefined : this.queue.tracks.find((t: TrackModel): boolean => t.path === state.path);
+        let tookPlayerQueue: boolean = false;
+        if (track == undefined) {
+            // A song that isn't in the queue: the player was given other songs (in the car).
+            track = await this.takeNativeQueueAsync(state.path);
+            tookPlayerQueue = track != undefined;
+        }
         if (track == undefined) {
             return false;
         }
@@ -1148,8 +1162,51 @@ export class PlaybackService {
         if (!state.isPlaying) {
             this.postPause();
         }
+        if (tookPlayerQueue) {
+            this.scheduleQueueSave();
+            this.refreshUpcomingOnMobile();
+        }
 
         return true;
+    }
+
+    /**
+     * Phone app: makes the native player's songs the queue, in its order, and returns the queue's
+     * copy of the song at `playingPath`. Songs that are no longer in the library are left out.
+     */
+    private async takeNativeQueueAsync(playingPath: string): Promise<TrackModel | undefined> {
+        const native = await this._audioPlayer.getNativeQueueAsync?.();
+        if (native == undefined || native.index < 0 || native.paths[native.index] !== playingPath) {
+            return undefined;
+        }
+
+        const byPath: Map<string, TrackModel> = new Map(this.trackService.getVisibleTracks().tracks.map((t: TrackModel): [string, TrackModel] => [t.path, t]));
+        if (!byPath.has(playingPath)) {
+            return undefined;
+        }
+
+        // Each song once; the playing one keeps its place.
+        const seen: Set<string> = new Set([playingPath]);
+        const pick = (paths: string[]): TrackModel[] =>
+            paths.flatMap((p: string): TrackModel[] => {
+                const t: TrackModel | undefined = byPath.get(p);
+                if (t == undefined || seen.has(p)) {
+                    return [];
+                }
+                seen.add(p);
+                return [t];
+            });
+        const before: TrackModel[] = pick(native.paths.slice(0, native.index));
+        const after: TrackModel[] = pick(native.paths.slice(native.index + 1));
+        const tracks: TrackModel[] = [...before, byPath.get(playingPath)!, ...after];
+
+        this.logger.info(`Taking the player's ${tracks.length} songs as the queue`, 'PlaybackService', 'takeNativeQueueAsync');
+        this.queue.setTracks(tracks, false);
+        this._isShuffled = false;
+        this.settings.playbackControlsShuffle = 0;
+        this._nextRound = undefined;
+
+        return this.queue.tracks.find((t: TrackModel): boolean => t.path === playingPath);
     }
 
     public getCurrentProgress(): PlaybackProgress {

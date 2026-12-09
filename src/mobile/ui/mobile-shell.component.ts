@@ -20,6 +20,7 @@ import { MobileStatsComponent } from './stats.component';
 import { MobileSongVolumeComponent } from './song-volume.component';
 import { MobileSleepTimerComponent } from './sleep-timer.component';
 import { SleepTimerService } from './sleep-timer.service';
+import { CarLibraryService } from './car-library.service';
 import { SongVolumeService } from './song-volume.service';
 import { MobileSettingsComponent } from './settings.component';
 import { MobileAddToPlaylistComponent } from './add-to-playlist.component';
@@ -106,6 +107,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         private cd: ChangeDetectorRef,
         public songVolumes: SongVolumeService,
         private sleepTimer: SleepTimerService,
+        private carLibrary: CarLibraryService,
     ) {}
 
     public async ngOnInit(): Promise<void> {
@@ -163,6 +165,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         await this.bridge.startAsync();
         this.subscriptions.add(this.sleepTimer.finished$.subscribe(() => this.showToast('Sleep timer: music paused')));
         void this.sleepTimer.startAsync();
+        // Android Auto's copy of the library.
+        this.carLibrary.start();
         void this.lookup.runIfEnabledAsync();
     }
 

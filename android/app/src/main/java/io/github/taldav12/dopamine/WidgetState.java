@@ -127,6 +127,12 @@ final class WidgetState {
         loadArtAsync(c, item.mediaId);
     }
 
+    /** The heart for the playing song, set from the car, notification or lock screen. */
+    static synchronized void setLoved(Context c, String path, boolean loved) {
+        SharedPreferences p = prefs(c);
+        if (path.equals(p.getString("path", ""))) p.edit().putBoolean("isLoved", loved).apply();
+    }
+
     /** Flips the heart or shuffle icon straight away when tapped on the widget. */
     static synchronized void toggle(Context c, String key) {
         SharedPreferences p = prefs(c);

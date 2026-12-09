@@ -1237,6 +1237,24 @@
         margin-top: 2px;
         line-height: 1.4;
     }
+    // Settings: the car tabs, as chips that wrap.
+    .m-cartabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 10px;
+        .m-chip {
+            font-size: 14px;
+            padding: 6px 12px;
+            &:not(.is-on) {
+                border-color: rgba(127, 127, 127, 0.45) !important;
+            }
+        }
+    }
+    .m-set--note {
+        border-bottom: 0;
+        padding-top: 4px;
+    }
     .m-switch {
         appearance: none;
         -webkit-appearance: none;

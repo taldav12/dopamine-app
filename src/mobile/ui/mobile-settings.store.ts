@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { CarTab, cleanCarTabs } from './car-library';
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
 const vfs = require('../shims/vfs');
 
@@ -21,6 +22,8 @@ interface MobileSettingsData {
     sleepTimerChoice: number | 'custom' | 'song' | 'queue';
     sleepTimerCustomMinutes: number;
     sleepTimerFade: boolean;
+    // Android Auto: the tabs on the car screen, in order (up to four).
+    carTabs: string[];
 }
 
 const DEFAULTS: MobileSettingsData = {
@@ -34,6 +37,7 @@ const DEFAULTS: MobileSettingsData = {
     sleepTimerChoice: 30,
     sleepTimerCustomMinutes: 25,
     sleepTimerFade: true,
+    carTabs: ['recent', 'playlists', 'albums', 'artists'],
 };
 
 /** Settings that only exist in the Android version. */
@@ -140,6 +144,15 @@ export class MobileSettingsStore {
 
     public set sleepTimerFade(v: boolean) {
         this.data.sleepTimerFade = v;
+        this.save();
+    }
+
+    public get carTabs(): CarTab[] {
+        return cleanCarTabs(this.data.carTabs);
+    }
+
+    public set carTabs(v: CarTab[]) {
+        this.data.carTabs = cleanCarTabs(v);
         this.save();
     }
 }

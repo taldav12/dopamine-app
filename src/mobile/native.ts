@@ -112,6 +112,15 @@ export interface DopamineNativePlugin {
     sleepTimerAdd(options: { minutes: number }): Promise<SleepTimerState>;
     sleepTimerCancel(): Promise<SleepTimerState>;
     sleepTimerGet(): Promise<SleepTimerState>;
+    /**
+     * Android Auto: the library as the car shows it (see car-library.ts), as JSON. The player
+     * service keeps a copy, so the car can browse even while the app isn't running.
+     */
+    carSetLibrary(options: { json: string }): Promise<void>;
+    /** Hearts changed from the car while the app wasn't running; taking them clears the list. */
+    carTakePendingLoves(): Promise<{ loves: Array<{ path: string; loved: boolean }> }>;
+    /** The songs the player holds (played ones included) and which one is playing. */
+    playerGetQueue(): Promise<{ paths: string[]; index: number }>;
     openUrl(options: { url: string }): Promise<void>;
     getPendingLaunchAction(): Promise<{ action?: string }>;
 
@@ -124,6 +133,8 @@ export interface DopamineNativePlugin {
     ): Promise<PluginListenerHandle>;
     addListener(event: 'mediaButton', fn: (e: { button: MediaButton }) => void): Promise<PluginListenerHandle>;
     addListener(event: 'sleepTimer', fn: (e: SleepTimerState) => void): Promise<PluginListenerHandle>;
+    /** Something other than the app (Android Auto) gave the player a new list of songs. */
+    addListener(event: 'playerQueueReplaced', fn: (e: { path: string }) => void): Promise<PluginListenerHandle>;
 }
 
 // One shared browser stand-in (Capacitor may ask for it several times while it loads).

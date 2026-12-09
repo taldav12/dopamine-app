@@ -30,10 +30,24 @@
             android:name=".PlaybackService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
+            <!-- Android Auto and other media browsers find the library here. -->
             <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- Covers for Android Auto's lists (read-only, songs in the library only). -->
+        <provider
+            android:name=".ArtworkProvider"
+            android:authorities="io.github.taldav12.dopamine.artwork"
+            android:exported="true" />
+
+        <!-- Shows Dopamine in Android Auto as a music app. -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
 
         <receiver android:name=".WidgetActions" android:exported="false" />
 

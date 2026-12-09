@@ -449,6 +449,12 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
     // Events from PlaybackService (always on the main thread).
 
     @Override
+    public void onQueueReplaced(String path) {
+        Log.i("DopaminePlayer", "new songs from outside the app, playing " + path);
+        notifyListeners("playerQueueReplaced", new JSObject().put("path", path), true);
+    }
+
+    @Override
     public void onSleepTimer(String mode, long remainingMs, long totalMs, boolean fade, boolean finished) {
         Log.i("DopaminePlayer", "sleep timer " + mode + (finished ? " (finished)" : ""));
         notifyListeners("sleepTimer", sleepState(mode, remainingMs, totalMs, fade, finished), true);
@@ -501,7 +507,62 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
     public void updateWidgets(PluginCall call) {
         WidgetState.save(getContext(), call.getData());
         WidgetUpdater.updateAll(getContext());
+        // The heart in the car and the notification follows the app's.
+        main.post(() -> {
+            PlaybackService s = PlaybackService.getInstance();
+            if (s != null) s.updateButtons();
+        });
         call.resolve();
+    }
+
+    // ---- Android Auto ----
+
+    /** { json }: the library as the car shows it (see car-library.ts). */
+    @PluginMethod
+    public void carSetLibrary(PluginCall call) {
+        String json = call.getString("json");
+        if (json == null) {
+            call.reject("No library");
+            return;
+        }
+        io.execute(() -> {
+            try {
+                CarLibrary.save(getContext(), json);
+                main.post(() -> {
+                    PlaybackService s = PlaybackService.getInstance();
+                    if (s != null) s.carLibraryChanged();
+                });
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("Could not save the library for the car: " + e.getMessage());
+            }
+        });
+    }
+
+    /** Hearts tapped in the car while the app wasn't running: { loves: [{ path, loved }] }. */
+    @PluginMethod
+    public void carTakePendingLoves(PluginCall call) {
+        JSONObject pending = PlayerMemory.takePendingLoves(getContext());
+        JSArray loves = new JSArray();
+        for (String path : PlayerMemory.keys(pending)) {
+            loves.put(new JSObject().put("path", path).put("loved", pending.optBoolean(path, false)));
+        }
+        call.resolve(new JSObject().put("loves", loves));
+    }
+
+    /** The songs the player holds (played ones too) and the index of the one playing. */
+    @PluginMethod
+    public void playerGetQueue(PluginCall call) {
+        main.post(() -> {
+            Player p = controller != null && controller.isConnected() ? controller : PlaybackService.currentPlayer();
+            JSArray paths = new JSArray();
+            int index = -1;
+            if (p != null) {
+                for (int i = 0; i < p.getMediaItemCount(); i++) paths.put(p.getMediaItemAt(i).mediaId);
+                index = p.getMediaItemCount() > 0 ? p.getCurrentMediaItemIndex() : -1;
+            }
+            call.resolve(new JSObject().put("paths", paths).put("index", index));
+        });
     }
 
     @PluginMethod

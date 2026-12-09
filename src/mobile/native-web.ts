@@ -275,6 +275,45 @@ export class DopamineNativeWeb extends WebPlugin {
         await this.saveToDownloads(o);
     }
 
+    /** Browser tests: the last library handed over for Android Auto. */
+    public carLibraryJson = '';
+    private pendingLoves: Array<{ path: string; loved: boolean }> = [];
+
+    public async carSetLibrary(o: { json: string }): Promise<void> {
+        this.carLibraryJson = o.json;
+    }
+
+    public async carTakePendingLoves(): Promise<{ loves: Array<{ path: string; loved: boolean }> }> {
+        return { loves: this.pendingLoves.splice(0) };
+    }
+
+    public async playerGetQueue(): Promise<{ paths: string[]; index: number }> {
+        this.tick();
+        const paths = [...this.played, ...(this.current ? [this.current] : []), ...this.upcoming].map((t) => t.path);
+        return { paths, index: this.current ? this.played.length : -1 };
+    }
+
+    /**
+     * Browser tests: what Android Auto does when you pick songs in the car: the player gets a new
+     * list and starts playing it, without the app asking.
+     */
+    public carPlay(tracks: NowPlayingInfo[], index: number): void {
+        this.tick();
+        this.played = tracks.slice(0, index);
+        this.current = tracks[index];
+        this.upcoming = tracks.slice(index + 1);
+        this.positionMs = 0;
+        this.isPlaying = true;
+        this.ensureTimer();
+        this.emit('playerQueueReplaced', { path: this.current.path });
+        this.emit('playerState', { isPlaying: true, playWhenReady: true, positionMs: 0, at: Date.now() });
+    }
+
+    /** Browser tests: a heart tapped in the car while the app wasn't running. */
+    public carLove(path: string, loved: boolean): void {
+        this.pendingLoves.push({ path, loved });
+    }
+
     public async openUrl(o: { url: string }): Promise<void> {
         window.open(o.url, '_blank');
     }

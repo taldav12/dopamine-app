@@ -10,6 +10,8 @@ import { MobileFolderPickerComponent } from './folder-picker.component';
 import { MobileBridgeService } from './mobile-bridge.service';
 import { BackupService } from './backup.service';
 import { BackupFile, BackupSummary, formatBytes, summarizeBackup } from './backup';
+import { CAR_MAX_TABS, CAR_TAB_TITLES, CAR_TABS, CarTab } from './car-library';
+import { CarLibraryService } from './car-library.service';
 
 @Component({
     selector: 'app-mobile-settings',
@@ -94,6 +96,28 @@ import { BackupFile, BackupSummary, formatBytes, summarizeBackup } from './backu
                     <div class="m-opacity__preview" [style.background]="'rgba(22,22,22,' + opacity / 100 + ')'">
                         <i class="las la-music"></i><span>Song name <span class="m-opacity__dim">- Artist</span></span>
                     </div>
+                </div>
+            </div>
+
+            <h2>in the car</h2>
+            <div class="m-set">
+                <i class="las la-car"></i>
+                <div class="m-set__text">
+                    <div>Tabs on the car screen</div>
+                    <div class="m-set__sub">Android Auto shows up to {{ carMaxTabs }}. Tap to choose.</div>
+                    <div class="m-cartabs" role="group" aria-label="Tabs on the car screen">
+                        @for (tab of carTabs; track tab) {
+                            <button class="m-chip" [class.is-on]="isCarTab(tab)" [attr.aria-pressed]="isCarTab(tab)" (click)="toggleCarTab(tab)">
+                                {{ carTabTitle(tab) }}
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+            <div class="m-set m-set--note">
+                <div class="m-set__text m-set__sub">
+                    In the car, Dopamine shows your library on the car screen. Ask “play Rumours on Dopamine” to play by voice, and tap the heart to add a
+                    song to your favorites.
                 </div>
             </div>
 
@@ -192,6 +216,8 @@ import { BackupFile, BackupSummary, formatBytes, summarizeBackup } from './backu
 })
 export class MobileSettingsComponent implements OnInit, OnDestroy {
     @Output() public toast: EventEmitter<string> = new EventEmitter();
+    public readonly carTabs: CarTab[] = CAR_TABS;
+    public readonly carMaxTabs: number = CAR_MAX_TABS;
 
     public pending: number = 0;
     public pickingFolders: boolean = false;
@@ -213,7 +239,35 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
         public library: MobileLibraryService,
         private bridge: MobileBridgeService,
         private backups: BackupService,
+        private carLibrary: CarLibraryService,
     ) {}
+
+    public isCarTab(tab: CarTab): boolean {
+        return this.mobile.carTabs.includes(tab);
+    }
+
+    public carTabTitle(tab: CarTab): string {
+        return CAR_TAB_TITLES[tab];
+    }
+
+    /** Tabs keep their usual order; at least one stays, at most four. */
+    public toggleCarTab(tab: CarTab): void {
+        const on = this.mobile.carTabs;
+        if (on.includes(tab)) {
+            if (on.length === 1) {
+                this.toast.emit('The car needs at least one tab');
+                return;
+            }
+            this.mobile.carTabs = on.filter((t) => t !== tab);
+        } else {
+            if (on.length >= CAR_MAX_TABS) {
+                this.toast.emit(`Android Auto shows up to ${CAR_MAX_TABS} tabs: turn one off first`);
+                return;
+            }
+            this.mobile.carTabs = CAR_TABS.filter((t) => t === tab || on.includes(t));
+        }
+        this.carLibrary.markDirty(500);
+    }
 
     public ngOnInit(): void {
         this.opacity = this.mobile.widgetOpacity;

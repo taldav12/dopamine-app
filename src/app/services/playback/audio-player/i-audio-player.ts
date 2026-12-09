@@ -31,6 +31,13 @@ export interface IAudioPlayer {
      * playWhenReady is false when it's paused (rather than waiting, or held up by a call).
      */
     playingChanged$?: Observable<{ isPlaying: boolean; playWhenReady: boolean; at: number }>;
+    /**
+     * Optional (phone): something other than the app (Android Auto) gave the player a new list of
+     * songs; the app then takes that list as its queue.
+     */
+    queueReplaced$?: Observable<void>;
+    /** Optional (phone): the songs the native player holds, and which one is playing. */
+    getNativeQueueAsync?(): Promise<{ paths: string[]; index: number } | undefined>;
     /** Optional (phone): what the native player is playing right now. */
     getNativeStateAsync?(): Promise<{ path: string; positionMs: number; isPlaying: boolean } | undefined>;
     /** Optional (phone): follow a song the native player is already playing, without restarting it. */

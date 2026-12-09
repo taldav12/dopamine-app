@@ -8,6 +8,7 @@ import { DopamineNative, MediaButton } from '../native';
 import { songMainArtist } from '../../app/common/utils/artist-names';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { SongVolumeService } from './song-volume.service';
+import { MobileLibraryService } from './mobile-library.service';
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
 const vfs = require('../shims/vfs');
 
@@ -29,6 +30,7 @@ export class MobileBridgeService {
         private zone: NgZone,
         private mobileSettings: MobileSettingsStore,
         private songVolumes: SongVolumeService,
+        private library: MobileLibraryService,
     ) {}
 
     public async startAsync(): Promise<void> {
@@ -59,6 +61,7 @@ export class MobileBridgeService {
         });
 
         await this.runPendingLaunchActionAsync();
+        await this.applyCarLovesAsync();
         await this.updateWidgetsAsync();
     }
 
@@ -81,8 +84,31 @@ export class MobileBridgeService {
      */
     private async onResumeAsync(): Promise<void> {
         await this.playback.syncWithNativePlayerAsync();
+        await this.applyCarLovesAsync();
         await this.updateWidgetsAsync();
         await this.runPendingLaunchActionAsync();
+    }
+
+    /** Hearts tapped in the car (or on the lock screen) while the app wasn't running: save them now. */
+    private async applyCarLovesAsync(): Promise<void> {
+        let loves: Array<{ path: string; loved: boolean }>;
+        try {
+            loves = (await DopamineNative.carTakePendingLoves()).loves;
+        } catch {
+            return;
+        }
+        if (loves.length === 0) return;
+        const byPath = new Map(this.library.tracks.map((t) => [t.path, t]));
+        for (const l of loves) {
+            const track = byPath.get(l.path);
+            const love = l.loved ? 1 : 0;
+            if (!track || track.love === love) continue;
+            track.love = love;
+            this.metadata.saveTrackLove(track);
+            // The queue holds its own copy of the playing song.
+            const playing = this.playback.currentTrack;
+            if (playing && playing !== track && playing.path === l.path) playing.love = love;
+        }
     }
 
     private async runPendingLaunchActionAsync(): Promise<void> {

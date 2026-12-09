@@ -255,6 +255,18 @@ export class PlayHistoryService {
             .all({ from, to, yearFrom, yearTo }) as SongTotalsRow[];
     }
 
+    /** The songs you listened to last, newest first (a song may come up more than once). */
+    public getRecentPaths(limit: number = 300): string[] {
+        try {
+            const rows = this.db()
+                .prepare('SELECT s.Path AS path FROM Listen l JOIN StatSong s ON s.SongID = l.SongID ORDER BY l.StartedAt DESC LIMIT ?;')
+                .all(limit) as Array<{ path: string }>;
+            return rows.map((r) => r.path);
+        } catch {
+            return [];
+        }
+    }
+
     /** Top songs, albums, artists and genres, listening time and skip ratio for a period. */
     public getReport(period: StatsPeriod, now: number = Date.now()): StatsReport {
         this.rollUp(now);
