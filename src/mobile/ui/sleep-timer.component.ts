@@ -251,12 +251,11 @@ type Choice = number | 'custom' | 'song' | 'queue';
                 font-weight: 700;
             }
             .st__big {
-                margin-top: 22px;
+                margin-top: 18px;
                 text-align: center;
-                font-size: 54px;
+                font-size: 26px;
                 font-weight: 700;
-                line-height: 1;
-                letter-spacing: -1px;
+                line-height: 1.2;
                 color: var(--m-accent);
                 font-variant-numeric: tabular-nums;
             }
