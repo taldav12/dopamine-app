@@ -219,6 +219,21 @@ export class PlaybackService {
         await this.notifyOfTracksAddedToPlaybackQueueAsync(tracksToAdd.length);
     }
 
+    /** "Play next": the songs play right after the current one, then the queue carries on. */
+    public async playTracksNextAsync(tracksToAdd: TrackModel[]): Promise<void> {
+        if (tracksToAdd.length === 0) {
+            return;
+        }
+        if (this.currentTrack == undefined) {
+            await this.enqueueAndPlayTracksAsync(tracksToAdd);
+            return;
+        }
+
+        this.queue.insertTracksAfter(this.currentTrack, tracksToAdd);
+        this.scheduleQueueSave();
+        this.refreshUpcomingOnMobile();
+    }
+
     public async addArtistToQueueAsync(artistToAdd: ArtistModel, artistType: ArtistType): Promise<void> {
         const tracksForArtists: TrackModels = this.trackService.getTracksForArtists([artistToAdd], artistType);
         const orderedTracks: TrackModel[] = this.trackSorter.sortByAlbum(tracksForArtists.tracks);
@@ -407,6 +422,46 @@ export class PlaybackService {
         }
 
         this.stop();
+    }
+
+    /** The song before the current one, without restarting the current song first (the mini player's swipe). */
+    public get trackBeforeCurrent(): TrackModel | undefined {
+        if (this.currentTrack == undefined) {
+            return undefined;
+        }
+
+        return this.queue.getPreviousTrack(this.currentTrack, this.loopMode === LoopMode.All);
+    }
+
+    /** The song "next" would play, looked up without changing the queue (the mini player's swipe). */
+    public get trackAfterCurrent(): TrackModel | undefined {
+        if (this.currentTrack == undefined) {
+            return undefined;
+        }
+
+        if (!AppConfig.mobile) {
+            return this.queue.getNextTrack(this.currentTrack, this.loopMode === LoopMode.All);
+        }
+
+        const next: TrackModel | undefined = this.queue.getNextTrack(this.currentTrack, false);
+        if (next != undefined || this.queue.numberOfTracks === 0) {
+            return next;
+        }
+
+        const round: TrackModel[] = this.plannedNextRound();
+        if (this._isShuffled && round.length > 1 && round[0] === this.currentTrack) {
+            return round[1];
+        }
+
+        return round[0];
+    }
+
+    /** Plays the song before the current one, even when the current one has played for a while. */
+    public async playTrackBeforeCurrentAsync(): Promise<void> {
+        const previous: TrackModel | undefined = this.trackBeforeCurrent;
+        if (previous != undefined) {
+            await this.stopAndPlayAsync(previous, true);
+        }
     }
 
     /**

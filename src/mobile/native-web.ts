@@ -58,7 +58,8 @@ export class DopamineNativeWeb extends WebPlugin {
         const demo = [...DEMO];
         for (let i = 0; i < extra; i++) {
             const artist = `Artist ${Math.floor(i / 40)}`;
-            demo.push([`Song ${i}`, `Album ${Math.floor(i / 10)}`, artist, artist, 'Rock', 2000 + (i % 20), 180 + (i % 90)]);
+            const genre = ['Rock', 'Jazz', 'Pop', 'Folk'][Math.floor(i / 40) % 4];
+            demo.push([`Song ${i}`, `Album ${Math.floor(i / 10)}`, artist, artist, genre, 2000 + (i % 20), 180 + (i % 90)]);
         }
         const tracks = demo.map((d, i) => {
             const [title, album, artist, albumArtist, genre, year, seconds] = d;

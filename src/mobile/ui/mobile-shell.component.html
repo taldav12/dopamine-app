@@ -22,6 +22,7 @@
             @case ('folder') { <h1 class="m-title m-title--small">{{ $any(view).folder.name }}</h1> }
             @case ('playlist') { <h1 class="m-title m-title--small">{{ $any(view).playlist.name }}</h1> }
             @case ('favorites') { <h1 class="m-title m-title--small">Favorites</h1> }
+            @case ('mix') { <h1 class="m-title m-title--small">{{ mixTitle($any(view).mix) }}</h1> }
         }
         <div class="m-header__spacer"></div>
         @if (tab === 'library' && view.kind === 'root') {
@@ -222,6 +223,46 @@
                 @switch (view.kind) {
                     @case ('root') {
                         <div class="m-scroll">
+                            @if (mixes; as mx) {
+                                @if (mx.daily.length > 0) {
+                                    <div class="m-mixes__head">
+                                        <h2>Your daily mixes</h2>
+                                        <span>New every morning</span>
+                                    </div>
+                                    <div class="m-mixes">
+                                        @for (m of mx.daily; track m.id) {
+                                            <button class="m-mix" (click)="openMix(m)">
+                                                <div class="m-mix__cover" [style.background]="mixBackground(m)">
+                                                    <span class="m-mix__label">DAILY MIX</span>
+                                                    <span class="m-mix__number">{{ m.number }}</span>
+                                                    <span class="m-mix__ring"></span>
+                                                </div>
+                                                <div class="m-mix__title">{{ m.title }}</div>
+                                                <div class="m-mix__sub">{{ m.subtitle }}</div>
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                                @if (mx.onRepeat || mx.forgotten) {
+                                    <div class="m-mixtiles">
+                                        @if (mx.onRepeat; as m) {
+                                            <button class="m-mixtile" (click)="openMix(m)">
+                                                <span class="m-mixtile__icon" [style.background]="mixBackground(m)"><i class="las la-redo-alt"></i></span>
+                                                <span class="m-mixtile__text"><b>On Repeat</b><small>Last 30 days</small></span>
+                                            </button>
+                                        }
+                                        @if (mx.forgotten; as m) {
+                                            <button class="m-mixtile" (click)="openMix(m)">
+                                                <span class="m-mixtile__icon" [style.background]="mixBackground(m)"><i class="las la-heart"></i></span>
+                                                <span class="m-mixtile__text"><b>Forgotten favorites</b><small>{{ trackCountLabel(m.paths.length) }}</small></span>
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                                @if (mx.daily.length === 0 && !mx.onRepeat && !mx.forgotten) {
+                                    <div class="m-mixes__hint">Mixes made from your listening show up here after you've played some music.</div>
+                                }
+                            }
                             <div class="m-actions">
                                 <button class="m-pill m-pill--accent" (click)="newPlaylistAsync()"><i class="las la-plus"></i> new playlist</button>
                                 <button class="m-pill" (click)="newSmartPlaylistAsync()"><i class="las la-magic"></i> new smart playlist</button>
@@ -267,6 +308,36 @@
                             (menu)="openMenu($event, favorites)"
                         ></app-mobile-track-list>
                     }
+                    @case ('mix') {
+                        <div class="m-mixhead">
+                            <div class="m-mixhead__cover" [style.background]="mixBackground($any(view).mix)">
+                                @if ($any(view).mix.kind === 'daily') {
+                                    <span class="m-mix__label">DAILY MIX</span>
+                                    <span class="m-mix__number">{{ $any(view).mix.number }}</span>
+                                } @else {
+                                    <i class="las" [class.la-redo-alt]="$any(view).mix.kind === 'repeat'" [class.la-heart]="$any(view).mix.kind === 'forgotten'"></i>
+                                }
+                            </div>
+                            <div class="m-mixhead__text">
+                                <div class="m-mixhead__title">{{ $any(view).mix.title }}</div>
+                                <div class="m-mixhead__sub">{{ $any(view).mix.subtitle }}</div>
+                            </div>
+                        </div>
+                        <div class="m-actions">
+                            <span class="m-actions__count">{{ trackCountLabel($any(view).tracks.length) }}</span>
+                            <button class="m-pill m-pill--accent" (click)="playListAsync($any(view).tracks, 0)"><i class="las la-play"></i> play</button>
+                            <button class="m-pill" aria-label="Shuffle" (click)="shuffleAsync($any(view).tracks)"><i class="las la-random"></i></button>
+                            <button class="m-pill" (click)="saveMixAsync($any(view).mix)"><i class="las la-save"></i> save as playlist</button>
+                        </div>
+                        <app-mobile-track-list
+                            [tracks]="$any(view).tracks"
+                            [subtitle]="$any(view).mix.kind === 'forgotten' ? trackArtistLastPlayed : trackArtistAlbum"
+                            [cover]="trackCover"
+                            emptyText="Nothing here right now."
+                            (play)="playListAsync($any(view).tracks, $event)"
+                            (menu)="openMenu($event, $any(view).tracks)"
+                        ></app-mobile-track-list>
+                    }
                     @case ('playlist') {
                         <div class="m-actions">
                             <span class="m-actions__count">{{ trackCountLabel($any(view).tracks.length) }}</span>
@@ -297,12 +368,45 @@
 
     <!-- Mini player -->
     @if (playback.currentTrack; as t) {
-        <div class="m-mini" role="button" aria-label="Open now playing" (click)="nowPlayingOpen = true">
+        <div
+            class="m-mini"
+            role="button"
+            aria-label="Open now playing"
+            (click)="miniClick()"
+            (pointerdown)="miniDown($event)"
+            (pointermove)="miniMove($event)"
+            (pointerup)="miniUp($event)"
+            (pointercancel)="miniCancel()"
+        >
             <div class="m-mini__progress"><div [style.width.%]="progressPercent"></div></div>
-            <app-mobile-album-art class="m-mini__art" [track]="t"></app-mobile-album-art>
-            <div class="m-mini__text">
-                <div class="m-mini__title">{{ t.title }}</div>
-                <div class="m-mini__sub">{{ trackArtist(t) }}</div>
+            <div class="m-mini__swipe">
+                <div class="m-mini__slider" [class.is-settling]="miniSwipe.settling" [style.transform]="'translateX(' + miniSwipe.dx + 'px)'">
+                    @if (miniSwipe.previous; as p) {
+                        <div class="m-mini__song m-mini__song--prev" aria-hidden="true">
+                            <app-mobile-album-art class="m-mini__art" [track]="p"></app-mobile-album-art>
+                            <div class="m-mini__text">
+                                <div class="m-mini__title">{{ p.title }}</div>
+                                <div class="m-mini__sub">{{ trackArtist(p) }}</div>
+                            </div>
+                        </div>
+                    }
+                    <div class="m-mini__song">
+                        <app-mobile-album-art class="m-mini__art" [track]="t"></app-mobile-album-art>
+                        <div class="m-mini__text">
+                            <div class="m-mini__title">{{ t.title }}</div>
+                            <div class="m-mini__sub">{{ trackArtist(t) }}</div>
+                        </div>
+                    </div>
+                    @if (miniSwipe.next; as n) {
+                        <div class="m-mini__song m-mini__song--next" aria-hidden="true">
+                            <app-mobile-album-art class="m-mini__art" [track]="n"></app-mobile-album-art>
+                            <div class="m-mini__text">
+                                <div class="m-mini__title">{{ n.title }}</div>
+                                <div class="m-mini__sub">{{ trackArtist(n) }}</div>
+                            </div>
+                        </div>
+                    }
+                </div>
             </div>
             <button class="m-iconbtn m-iconbtn--big" [attr.aria-label]="playback.canPause ? 'Pause' : 'Play'" (click)="$event.stopPropagation(); togglePlayAsync()">
                 <i class="las" [class.la-pause]="playback.canPause" [class.la-play]="!playback.canPause"></i>
@@ -342,6 +446,7 @@
                 </div>
             </div>
             <button class="m-sheet__item" (click)="menuActionAsync('play')"><i class="las la-play"></i> play</button>
+            <button class="m-sheet__item" (click)="menuActionAsync('next')"><i class="las la-level-down-alt"></i> play next</button>
             <button class="m-sheet__item" (click)="menuActionAsync('queue')"><i class="las la-stream"></i> add to queue</button>
             <button class="m-sheet__item" (click)="menuActionAsync('playlist')"><i class="las la-plus"></i> add to playlist…</button>
             <button class="m-sheet__item" (click)="menuActionAsync('love')">

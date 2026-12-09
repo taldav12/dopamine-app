@@ -54,6 +54,22 @@ export class Queue {
         this.logger.info(`Added '${tracksToAdd?.length}' tracks`, 'Queue', 'addTracks');
     }
 
+    /**
+     * "Play next": puts the songs right after `currentTrack` in playback order (at the start
+     * when nothing in the queue is playing), keeping their own order.
+     */
+    public insertTracksAfter(currentTrack: TrackModel | undefined, tracksToInsert: TrackModel[]): void {
+        const currentIndex: number = currentTrack == undefined ? -1 : this.getPlaybackOrderIndex(currentTrack);
+        const newIndexes: number[] = [];
+        for (const trackToInsert of tracksToInsert) {
+            this._tracks.push(trackToInsert.clone());
+            newIndexes.push(this._tracks.length - 1);
+        }
+        this.playbackOrder.splice(currentIndex + 1, 0, ...newIndexes);
+
+        this.logger.info(`Inserted '${tracksToInsert?.length}' tracks to play next`, 'Queue', 'insertTracksAfter');
+    }
+
     public restoreTracks(tracks: TrackModel[], playbackOrder: number[]): void {
         this._tracks = tracks;
         this.playbackOrder = playbackOrder;

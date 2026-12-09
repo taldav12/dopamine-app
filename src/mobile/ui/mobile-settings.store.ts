@@ -16,6 +16,8 @@ interface MobileSettingsData {
     widgetOpacity: number;
     // A speaker and the level next to songs whose own volume was changed.
     songVolumeBadges: boolean;
+    // Now playing takes its colors from the album cover.
+    artColors: boolean;
     // When the last backup was saved (ms since epoch), 0 for never.
     lastBackupAt: number;
     // The sleep timer's last choice: minutes, 'custom', 'song' or 'queue'; the custom length; fade out.
@@ -33,6 +35,7 @@ const DEFAULTS: MobileSettingsData = {
     musicFolders: [],
     widgetOpacity: 95,
     songVolumeBadges: true,
+    artColors: true,
     lastBackupAt: 0,
     sleepTimerChoice: 30,
     sleepTimerCustomMinutes: 25,
@@ -99,6 +102,15 @@ export class MobileSettingsStore {
 
     public set songVolumeBadges(v: boolean) {
         this.data.songVolumeBadges = v;
+        this.save();
+    }
+
+    public get artColors(): boolean {
+        return this.data.artColors ?? true;
+    }
+
+    public set artColors(v: boolean) {
+        this.data.artColors = v;
         this.save();
     }
 

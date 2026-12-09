@@ -75,6 +75,14 @@ import { CarLibraryService } from './car-library.service';
                 <input type="checkbox" class="m-switch" [checked]="mobile.songVolumeBadges" (change)="mobile.songVolumeBadges = $any($event.target).checked" />
             </label>
 
+            <label class="m-set">
+                <div class="m-set__text">
+                    <div>Colors from the album art</div>
+                    <div class="m-set__sub">Now playing takes its background and button colors from the song's cover</div>
+                </div>
+                <input type="checkbox" class="m-switch" [checked]="mobile.artColors" (change)="mobile.artColors = $any($event.target).checked" />
+            </label>
+
             <h2>widgets</h2>
             <div class="m-set m-set--slider">
                 <div class="m-set__text">

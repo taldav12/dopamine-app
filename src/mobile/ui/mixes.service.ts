@@ -1,0 +1,113 @@
+import { Injectable } from '@angular/core';
+import { FileAccessBase } from '../../app/common/io/file-access.base';
+import { PlayHistoryService } from '../../app/services/play-history/play-history.service';
+import { SongStat } from '../../app/services/play-history/play-stats';
+import { PlaylistServiceBase } from '../../app/services/playlist/playlist.service.base';
+import { TrackModel } from '../../app/services/track/track-model';
+import { agoLabel, buildMixes, dayKey, Mix, MixPlays, MixSet, MixSong } from './mixes';
+import { MobileLibraryService } from './mobile-library.service';
+
+/** .NET ticks (how the library stores "date added") at the Unix epoch, and per millisecond. */
+const EPOCH_TICKS = 621355968000000000;
+const TICKS_PER_MS = 10000;
+
+/**
+ * The mixes on the Playlists tab. They're worked out when the tab opens and kept until the
+ * day, the library or the play history changes.
+ */
+@Injectable({ providedIn: 'root' })
+export class MixesService {
+    private cache?: { key: string; mixes: MixSet; lastPlayed: Map<string, number> };
+    /** Daily mixes stay the same all day (unless songs are added or removed). */
+    private daily?: { key: string; mixes: Mix[] };
+    private historyVersion: number = 0;
+
+    public constructor(
+        private library: MobileLibraryService,
+        private playHistory: PlayHistoryService,
+        private playlistService: PlaylistServiceBase,
+        private fileAccess: FileAccessBase,
+    ) {
+        this.playHistory.changed$.subscribe(() => this.historyVersion++);
+    }
+
+    public get mixes(): MixSet {
+        const now = Date.now();
+        const dailyKey = `${dayKey(now)}|${this.library.tracks.length}`;
+        const key = `${dailyKey}|${this.library.version}|${this.historyVersion}`;
+        if (this.cache?.key === key) return this.cache.mixes;
+        try {
+            const built = this.build(now);
+            if (this.daily?.key !== dailyKey) this.daily = { key: dailyKey, mixes: built.mixes.daily };
+            this.cache = { key, mixes: { ...built.mixes, daily: this.daily.mixes }, lastPlayed: built.lastPlayed };
+        } catch (e) {
+            console.warn('Could not make the mixes', e);
+            this.cache = { key, mixes: { daily: [] }, lastPlayed: new Map() };
+        }
+        return this.cache.mixes;
+    }
+
+    /** The mix's songs as library tracks, in the mix's order. */
+    public tracksOf(mix: Mix): TrackModel[] {
+        const byPath = new Map(this.library.tracks.map((t) => [t.path, t]));
+        return mix.paths.map((p) => byPath.get(p)).filter((t): t is TrackModel => t !== undefined);
+    }
+
+    /** "4 months ago" for Forgotten favorites. */
+    public lastPlayedLabel(track: TrackModel): string {
+        const last = this.cache?.lastPlayed.get(track.path) ?? 0;
+        return last > 0 ? agoLabel(last, Date.now()) : 'not played yet';
+    }
+
+    /** Saves a copy of the mix as an ordinary playlist (it stops changing). Returns its name. */
+    public async saveAsPlaylistAsync(mix: Mix): Promise<string> {
+        const folder = this.playlistService.playlistsParentFolderPath;
+        const when = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+        const base = `${mix.kind === 'daily' ? `Daily Mix ${mix.number} (${mix.title})` : mix.title} ${when}`.replace(/[\\/:*?"<>|]/g, '');
+        let name = base;
+        let path = this.fileAccess.combinePath([folder, `${name}.m3u`]);
+        for (let n = 2; this.fileAccess.pathExists(path); n++) {
+            name = `${base} (${n})`;
+            path = this.fileAccess.combinePath([folder, `${name}.m3u`]);
+        }
+        this.fileAccess.createFullDirectoryPathIfDoesNotExist(folder);
+        this.fileAccess.createFile(path);
+        await this.playlistService.addTracksToPlaylistAsync(path, name, this.tracksOf(mix));
+        this.playlistService.notifyPlaylistsChanged();
+        return name;
+    }
+
+    private build(now: number): { mixes: MixSet; lastPlayed: Map<string, number> } {
+        const genreOf = new Map<string, string>();
+        // Bigger genres first, so a song with several genres joins its main one.
+        const genres = this.library.genres.map((g) => ({ name: g.displayName, tracks: this.library.tracksForGenre(g) }));
+        genres.sort((a, b) => b.tracks.length - a.tracks.length);
+        for (const g of genres) {
+            for (const t of g.tracks) if (!genreOf.has(t.path)) genreOf.set(t.path, g.name);
+        }
+        const songs: MixSong[] = this.library.tracks.map((t) => ({
+            path: t.path,
+            artist: this.library.performerOf(t),
+            genre: genreOf.get(t.path) ?? '',
+            love: t.love,
+            addedMs: t.dateAdded > 0 ? Math.round((t.dateAdded - EPOCH_TICKS) / TICKS_PER_MS) : 0,
+        }));
+        const toMap = (stats: SongStat[]): Map<string, MixPlays> =>
+            new Map(
+                stats.map((s) => [
+                    s.path,
+                    { plays: s.plays, playtimeMs: s.playtimeMs, skips: s.skips, rated: s.rated, lastPlayed: s.lastPlayed },
+                ]),
+            );
+        let allTime = new Map<string, MixPlays>();
+        let month = new Map<string, MixPlays>();
+        try {
+            allTime = toMap(this.playHistory.getReport('all', now).songs);
+            month = toMap(this.playHistory.getReport('month', now).songs);
+        } catch {
+            // No play history yet.
+        }
+        const lastPlayed = new Map([...allTime.entries()].map(([p, s]) => [p, s.lastPlayed]));
+        return { mixes: buildMixes({ songs, allTime, month, now }), lastPlayed };
+    }
+}

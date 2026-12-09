@@ -13,6 +13,10 @@ import { MobileLibraryService } from './mobile-library.service';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { SongVolumeService } from './song-volume.service';
 import { SleepTimerService } from './sleep-timer.service';
+import { MetadataService } from '../../app/services/metadata/metadata.service';
+import { Constants } from '../../app/common/application/constants';
+import { toFileUrl } from '../../app/common/utils/file-url';
+import { ArtPalette, artPalette, isLightColor, mainColor } from './art-colors';
 
 /** Full-screen player: cover, progress, controls, lyrics and the queue. */
 @Component({
@@ -20,7 +24,7 @@ import { SleepTimerService } from './sleep-timer.service';
     standalone: true,
     imports: [MobileAlbumArtComponent, CdkDropList, CdkDrag, CdkDragHandle],
     template: `
-        <div class="m-np">
+        <div class="m-np" [class.m-np--art]="!!art" [style]="artStyle">
             <div class="m-np__top">
                 <button class="m-iconbtn" aria-label="Close" (click)="close.emit()"><i class="las la-angle-down"></i></button>
                 <div class="m-np__heading">
@@ -185,7 +189,61 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         public songVolumes: SongVolumeService,
         private mobileSettings: MobileSettingsStore,
         public sleep: SleepTimerService,
+        private metadata: MetadataService,
     ) {}
+
+    /** Colors taken from the cover (undefined: the theme's own). */
+    public art?: ArtPalette;
+    private artFor: string = '';
+    private artCache: Map<string, ArtPalette | null> = new Map();
+
+    public get artStyle(): Record<string, string> {
+        return this.art ? { '--np-bg': this.art.background, '--np-tone': this.art.tone, '--np-on-tone': this.art.onTone } : {};
+    }
+
+    private async updateArtColorsAsync(): Promise<void> {
+        const t = this.track;
+        if (!t || !this.mobileSettings.artColors) {
+            this.artFor = '';
+            this.art = undefined;
+            return;
+        }
+        const key = t.albumKey || t.path;
+        if (key === this.artFor) return;
+        this.artFor = key;
+        let palette = this.artCache.get(key);
+        if (palette === undefined) {
+            palette = (await this.readArtPaletteAsync(t)) ?? null;
+            this.artCache.set(key, palette);
+        }
+        if (this.artFor === key) this.art = palette ?? undefined;
+    }
+
+    /** The cover's colors: it's drawn small on a canvas and its main color picked. */
+    private async readArtPaletteAsync(t: TrackModel): Promise<ArtPalette | undefined> {
+        try {
+            const cached = this.metadata.getAlbumArtworkPath(t.albumKey);
+            let url = cached ? toFileUrl(cached) : '';
+            if (!url) url = await this.metadata.createAlbumImageUrlAsync(t, 64);
+            if (!url || url === Constants.emptyImage) return undefined;
+            const img = new Image();
+            img.src = url;
+            await img.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 32;
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            if (!ctx) return undefined;
+            ctx.drawImage(img, 0, 0, 32, 32);
+            const color = mainColor(ctx.getImageData(0, 0, 32, 32).data);
+            if (!color) return undefined;
+            const np = this.host.nativeElement.querySelector<HTMLElement>('.m-np');
+            const light = np ? isLightColor(getComputedStyle(np).backgroundColor) : false;
+            return artPalette(color, light);
+        } catch {
+            // No cover, or one that can't be read: the theme's colors.
+            return undefined;
+        }
+    }
 
     /** "140%" next to songs whose own volume was changed, if the badges are switched on. */
     public volumeBadge(t: TrackModel): string {
@@ -217,10 +275,12 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         );
         this.subscriptions.add(
             this.playback.playbackStarted$.subscribe(() => {
+                void this.updateArtColorsAsync();
                 if (this.panel === 'lyrics') void this.loadLyricsAsync();
                 if (this.panel === 'queue') this.scrollQueueToCurrent(true);
             }),
         );
+        void this.updateArtColorsAsync();
         this.removeBack = this.bridge.pushBackHandler(() => {
             if (this.panel !== 'cover') {
                 this.panel = 'cover';

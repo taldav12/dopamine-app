@@ -30,6 +30,8 @@ import { MetadataLookupService } from './metadata-lookup.service';
 import { MetadataService } from '../../app/services/metadata/metadata.service';
 import { MobileErrors } from '../mobile-errors';
 import { ScrollingModule } from '@angular/cdk/scrolling';
+import { Mix, MixSet } from './mixes';
+import { MixesService } from './mixes.service';
 
 type Tab = 'library' | 'folders' | 'playlists' | 'stats' | 'settings';
 type LibraryTab = 'artists' | 'albums' | 'songs' | 'genres';
@@ -41,7 +43,8 @@ type View =
     | { kind: 'genre'; genre: GenreModel; tracks: TrackModel[] }
     | { kind: 'folder'; folder: MobileFolder }
     | { kind: 'playlist'; playlist: PlaylistModel; tracks: TrackModel[] }
-    | { kind: 'favorites' };
+    | { kind: 'favorites' }
+    | { kind: 'mix'; mix: Mix; tracks: TrackModel[] };
 
 @Component({
     selector: 'app-mobile-shell',
@@ -108,6 +111,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         public songVolumes: SongVolumeService,
         private sleepTimer: SleepTimerService,
         private carLibrary: CarLibraryService,
+        private mixesService: MixesService,
     ) {}
 
     public async ngOnInit(): Promise<void> {
@@ -330,6 +334,35 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return this.cached('favorites', () => this.library.favorites);
     }
 
+    /** Mixes for the Playlists tab (worked out only while it's showing). */
+    public get mixes(): MixSet | undefined {
+        return this.tab === 'playlists' ? this.mixesService.mixes : undefined;
+    }
+
+    public mixTitle(mix: Mix): string {
+        return mix.kind === 'daily' ? `Daily Mix ${mix.number}` : mix.title;
+    }
+
+    public mixBackground(mix: Mix): string {
+        return `linear-gradient(160deg, ${mix.colors[0]}, ${mix.colors[1]})`;
+    }
+
+    public openMix(mix: Mix): void {
+        this.push({ kind: 'mix', mix, tracks: this.mixesService.tracksOf(mix) });
+    }
+
+    public async saveMixAsync(mix: Mix): Promise<void> {
+        try {
+            const name = await this.mixesService.saveAsPlaylistAsync(mix);
+            this.showToast(`Saved as ${name}`);
+        } catch (e) {
+            this.showToast('Could not save the playlist');
+            console.warn(e);
+        }
+    }
+
+    public trackArtistLastPlayed = (t: TrackModel): string => `${this.library.performerOf(t)} · ${this.mixesService.lastPlayedLabel(t)}`;
+
     public openFavorites(): void {
         this.push({ kind: 'favorites' });
     }
@@ -376,6 +409,110 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return this.progress.totalSeconds > 0 ? (100 * this.progress.progressSeconds) / this.progress.totalSeconds : 0;
     }
 
+    // ---- Mini player swipe: drag the song left for the next one, right for the previous one ----
+
+    public miniSwipe: { dx: number; settling: boolean; previous?: TrackModel; next?: TrackModel } = { dx: 0, settling: false };
+    private miniPointer?: { id: number; x0: number; y0: number; t0: number; width: number; dragging: boolean };
+    private miniDragged: boolean = false;
+    private static readonly miniGap: number = 16;
+
+    public miniClick(): void {
+        if (this.miniDragged) {
+            this.miniDragged = false;
+
+            return;
+        }
+        this.nowPlayingOpen = true;
+    }
+
+    public miniDown(e: PointerEvent): void {
+        this.miniDragged = false;
+        const target = e.target as HTMLElement;
+        if (this.miniSwipe.settling || target.closest('button') != undefined || (e.pointerType === 'mouse' && e.button !== 0)) {
+            return;
+        }
+        const swipeArea = (e.currentTarget as HTMLElement).querySelector('.m-mini__swipe');
+        const width: number = swipeArea?.clientWidth ?? 0;
+        if (width <= 0) {
+            return;
+        }
+        this.miniPointer = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, width, dragging: false };
+    }
+
+    public miniMove(e: PointerEvent): void {
+        const p = this.miniPointer;
+        if (p == undefined || p.id !== e.pointerId) {
+            return;
+        }
+        let dx: number = e.clientX - p.x0;
+        const dy: number = e.clientY - p.y0;
+        if (!p.dragging) {
+            if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+                this.miniPointer = undefined;
+
+                return;
+            }
+            if (Math.abs(dx) < 8) {
+                return;
+            }
+            p.dragging = true;
+            (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+            this.miniSwipe = { dx: 0, settling: false, previous: this.playback.trackBeforeCurrent, next: this.playback.trackAfterCurrent };
+        }
+        // Nothing on that side: the song only gives a little, like a rubber band.
+        if ((dx > 0 && this.miniSwipe.previous == undefined) || (dx < 0 && this.miniSwipe.next == undefined)) {
+            dx = dx * 0.25;
+        }
+        this.miniSwipe.dx = Math.max(-p.width, Math.min(p.width, dx));
+    }
+
+    public miniUp(e: PointerEvent): void {
+        const p = this.miniPointer;
+        this.miniPointer = undefined;
+        if (p == undefined || p.id !== e.pointerId || !p.dragging) {
+            return;
+        }
+        this.miniDragged = true;
+        const dx: number = this.miniSwipe.dx;
+        // Past a third of the way, or a quick flick, skips.
+        const flick: boolean = e.timeStamp - p.t0 < 250 && Math.abs(dx) > 40;
+        const far: boolean = Math.abs(dx) > p.width / 3 || flick;
+        if (far && dx < 0 && this.miniSwipe.next != undefined) {
+            this.finishMiniSwipe(-(p.width + MobileShellComponent.miniGap), () => this.playback.playNextAsync());
+        } else if (far && dx > 0 && this.miniSwipe.previous != undefined) {
+            this.finishMiniSwipe(p.width + MobileShellComponent.miniGap, () => this.playback.playTrackBeforeCurrentAsync());
+        } else {
+            this.finishMiniSwipe(0);
+        }
+    }
+
+    public miniCancel(): void {
+        const p = this.miniPointer;
+        this.miniPointer = undefined;
+        if (p?.dragging) {
+            this.finishMiniSwipe(0);
+        }
+    }
+
+    /** Slides the song to `dx` (off to one side, or back to the middle), then skips if asked. */
+    private finishMiniSwipe(dx: number, skip?: () => Promise<void>): void {
+        this.miniSwipe.settling = true;
+        this.miniSwipe.dx = dx;
+        setTimeout(
+            () =>
+                this.zone.run(async () => {
+                    try {
+                        if (skip != undefined) {
+                            await skip();
+                        }
+                    } finally {
+                        this.miniSwipe = { dx: 0, settling: false };
+                    }
+                }),
+            220,
+        );
+    }
+
     // ---- Song menu ----
 
     public openMenu(req: TrackMenuRequest, list: TrackModel[], playlist?: PlaylistModel): void {
@@ -389,6 +526,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         switch (action) {
             case 'play':
                 await this.playListAsync(m.list, m.index);
+                break;
+            case 'next':
+                await this.playback.playTracksNextAsync([m.track]);
+                this.showToast(`${m.track.title} plays next`);
                 break;
             case 'queue':
                 await this.playback.addTracksToQueueAsync([m.track]);

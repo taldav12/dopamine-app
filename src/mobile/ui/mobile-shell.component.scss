@@ -428,6 +428,173 @@
     }
 
     // Action bar above lists
+    // Playlists: mixes made from your listening.
+    .m-mixes__head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 6px 16px 10px;
+        h2 {
+            margin: 0;
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--m-text);
+        }
+        span {
+            font-size: 12px;
+            color: var(--m-text2);
+        }
+    }
+    .m-mixes {
+        display: flex;
+        gap: 12px;
+        overflow-x: auto;
+        padding: 0 16px 4px;
+        scroll-snap-type: x proximity;
+        scrollbar-width: none;
+        &::-webkit-scrollbar {
+            display: none;
+        }
+    }
+    .m-mix {
+        width: 140px;
+        flex-shrink: 0;
+        text-align: left;
+        scroll-snap-align: start;
+        color: var(--m-text);
+    }
+    .m-mix__cover,
+    .m-mixhead__cover {
+        position: relative;
+        width: 140px;
+        height: 140px;
+        border-radius: 10px;
+        overflow: hidden;
+        color: #fff;
+    }
+    .m-mix__label {
+        position: absolute;
+        left: 10px;
+        top: 8px;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.3px;
+        opacity: 0.92;
+    }
+    .m-mix__number {
+        position: absolute;
+        left: 10px;
+        bottom: 6px;
+        font-size: 44px;
+        font-weight: 700;
+        line-height: 1;
+    }
+    .m-mix__ring {
+        position: absolute;
+        right: -18px;
+        bottom: -18px;
+        width: 84px;
+        height: 84px;
+        border-radius: 50%;
+        border: 10px solid rgba(255, 255, 255, 0.18);
+    }
+    .m-mix__title {
+        font-size: 14px;
+        font-weight: 600;
+        margin-top: 8px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .m-mix__sub {
+        font-size: 12px;
+        color: var(--m-text2);
+        line-height: 1.35;
+        margin-top: 2px;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .m-mixtiles {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        padding: 14px 16px 10px;
+    }
+    .m-mixtile {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 60px;
+        border-radius: 10px;
+        overflow: hidden;
+        background: var(--m-surface);
+        text-align: left;
+        color: var(--m-text);
+    }
+    .m-mixtile__icon {
+        width: 60px;
+        height: 60px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 26px;
+        color: #fff;
+    }
+    .m-mixtile__text {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        padding-right: 6px;
+        b {
+            font-size: 14px;
+            font-weight: 600;
+            line-height: 1.25;
+        }
+        small {
+            font-size: 12px;
+            color: var(--m-text2);
+        }
+    }
+    .m-mixes__hint {
+        padding: 4px 16px 12px;
+        font-size: 13px;
+        color: var(--m-text2);
+    }
+    .m-mixhead {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 4px 16px 12px;
+    }
+    .m-mixhead__cover {
+        width: 96px;
+        height: 96px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 40px;
+        .m-mix__number {
+            font-size: 34px;
+        }
+        .m-mix__label {
+            font-size: 10px;
+        }
+    }
+    .m-mixhead__title {
+        font-size: 20px;
+        font-weight: 600;
+    }
+    .m-mixhead__sub {
+        font-size: 13px;
+        color: var(--m-text2);
+        margin-top: 4px;
+        line-height: 1.4;
+    }
     .m-actions {
         display: flex;
         align-items: center;
@@ -528,6 +695,44 @@
             height: 100%;
             background: var(--m-accent);
         }
+    }
+    // Swiping the song left/right skips: the neighbouring song slides in beside it.
+    .m-mini__swipe {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        align-self: stretch;
+        display: flex;
+        touch-action: pan-y;
+    }
+    .m-mini__slider {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        &.is-settling {
+            transition: transform 0.22s ease-out;
+        }
+    }
+    .m-mini__song {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .m-mini__song--prev,
+    .m-mini__song--next {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 100%;
+    }
+    .m-mini__song--prev {
+        right: calc(100% + 16px);
+    }
+    .m-mini__song--next {
+        left: calc(100% + 16px);
     }
     .m-mini__art {
         width: 42px;
@@ -851,6 +1056,20 @@
         background: var(--m-bg);
         padding: calc(6px + var(--m-safe-top)) 0 calc(12px + var(--m-safe-bottom));
         animation: m-up 0.2s ease-out;
+    }
+    // Colors from the album cover: its color at the top, fading into the theme's background, and
+    // a matching tone in place of the accent color.
+    .m-np--art {
+        --m-accent: var(--np-tone);
+        --m-text2: color-mix(in srgb, var(--m-text) 72%, transparent);
+        background-image: linear-gradient(180deg, var(--np-bg) 0%, color-mix(in srgb, var(--np-bg) 60%, var(--m-bg)) 45%, var(--m-bg) 88%);
+        .m-play {
+            background: var(--np-tone) !important;
+            color: var(--np-on-tone) !important;
+        }
+        .m-np__panels button.is-on {
+            background: color-mix(in srgb, var(--m-text) 12%, transparent);
+        }
     }
     .m-np__top {
         display: flex;
