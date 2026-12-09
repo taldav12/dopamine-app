@@ -49,6 +49,23 @@ export interface WidgetState {
 
 export type MediaButton = 'next' | 'previous' | 'toggleLove' | 'toggleShuffle' | 'playPause';
 
+/**
+ * The sleep timer, which runs in the phone's player so it keeps counting with the screen off.
+ * "time" stops after a number of minutes, "song" when the playing song ends, "queue" when the
+ * queue's last song ends. remainingMs and totalMs are for "time" only.
+ */
+export type SleepTimerMode = 'off' | 'time' | 'song' | 'queue';
+
+export interface SleepTimerState {
+    mode: SleepTimerMode;
+    remainingMs: number;
+    totalMs: number;
+    /** Fades out over the last minute ("time" only). */
+    fade: boolean;
+    /** Sent once when the timer ran out and paused the music. */
+    finished?: boolean;
+}
+
 export interface DopamineNativePlugin {
     checkAudioPermission(): Promise<{ granted: boolean }>;
     requestAudioPermission(): Promise<{ granted: boolean }>;
@@ -89,6 +106,12 @@ export interface DopamineNativePlugin {
     }): Promise<{ uri: string }>;
     /** Opens the phone's share sheet for a file (bytes as base64). */
     shareFile(options: { fileName: string; mimeType: string; base64: string; title?: string }): Promise<void>;
+    /** Starts the sleep timer, or replaces the one running. lastPath: the queue's last song, for "queue". */
+    sleepTimerStart(options: { mode: Exclude<SleepTimerMode, 'off'>; minutes?: number; fade?: boolean; lastPath?: string }): Promise<SleepTimerState>;
+    /** More time on the timer (a new timed timer after "end of song" or "end of queue"). */
+    sleepTimerAdd(options: { minutes: number }): Promise<SleepTimerState>;
+    sleepTimerCancel(): Promise<SleepTimerState>;
+    sleepTimerGet(): Promise<SleepTimerState>;
     openUrl(options: { url: string }): Promise<void>;
     getPendingLaunchAction(): Promise<{ action?: string }>;
 
@@ -100,6 +123,7 @@ export interface DopamineNativePlugin {
         fn: (e: { isPlaying: boolean; playWhenReady?: boolean; positionMs: number; at?: number }) => void,
     ): Promise<PluginListenerHandle>;
     addListener(event: 'mediaButton', fn: (e: { button: MediaButton }) => void): Promise<PluginListenerHandle>;
+    addListener(event: 'sleepTimer', fn: (e: SleepTimerState) => void): Promise<PluginListenerHandle>;
 }
 
 // One shared browser stand-in (Capacitor may ask for it several times while it loads).

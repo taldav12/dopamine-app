@@ -11,6 +11,7 @@ import { MobileBridgeService } from './mobile-bridge.service';
 import { MobileLibraryService } from './mobile-library.service';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { SongVolumeService } from './song-volume.service';
+import { SleepTimerService } from './sleep-timer.service';
 
 /** Full-screen player: cover, progress, controls, lyrics and the queue. */
 @Component({
@@ -21,7 +22,12 @@ import { SongVolumeService } from './song-volume.service';
         <div class="m-np">
             <div class="m-np__top">
                 <button class="m-iconbtn" aria-label="Close" (click)="close.emit()"><i class="las la-angle-down"></i></button>
-                <span class="m-np__label">{{ panel === 'cover' ? 'now playing' : panel }}</span>
+                <div class="m-np__heading">
+                    <span class="m-np__label">{{ panel === 'cover' ? 'now playing' : panel }}</span>
+                    @if (sleep.isOn) {
+                        <button class="m-np__sleep" (click)="sleepTimer.emit()"><i class="las la-moon"></i>{{ sleep.statusText }}</button>
+                    }
+                </div>
                 <button class="m-iconbtn" aria-label="Add to playlist" (click)="track && addToPlaylist.emit(track)"><i class="las la-plus"></i></button>
             </div>
 
@@ -112,6 +118,14 @@ import { SongVolumeService } from './song-volume.service';
                     <button [class.is-on]="panel === 'lyrics'" (click)="togglePanel('lyrics')"><i class="las la-microphone-alt"></i> lyrics</button>
                     <button [class.is-on]="panel === 'queue'" (click)="togglePanel('queue')"><i class="las la-stream"></i> queue</button>
                     <button [class.is-on]="songVolumes.isAdjusted(t.path)" (click)="songVolume.emit(t)"><i class="las la-volume-up"></i> volume</button>
+                    <button
+                        class="m-np__sleepbtn"
+                        [class.is-on]="sleep.isOn"
+                        [attr.aria-label]="sleep.isOn ? 'Sleep timer, ' + sleep.statusText : 'Sleep timer'"
+                        (click)="sleepTimer.emit()"
+                    >
+                        <i class="las la-moon"></i> {{ sleep.buttonLabel }}
+                    </button>
                 </div>
             }
         </div>
@@ -122,6 +136,8 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     @Output() public addToPlaylist: EventEmitter<TrackModel> = new EventEmitter();
     /** Open the song volume sheet for this song. */
     @Output() public songVolume: EventEmitter<TrackModel> = new EventEmitter();
+    /** Open the sleep timer sheet. */
+    @Output() public sleepTimer: EventEmitter<void> = new EventEmitter();
 
     public panel: 'cover' | 'lyrics' | 'queue' = 'cover';
     public progress: PlaybackProgress = new PlaybackProgress(0, 0);
@@ -148,6 +164,7 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         private host: ElementRef<HTMLElement>,
         public songVolumes: SongVolumeService,
         private mobileSettings: MobileSettingsStore,
+        public sleep: SleepTimerService,
     ) {}
 
     /** "140%" next to songs whose own volume was changed, if the badges are switched on. */

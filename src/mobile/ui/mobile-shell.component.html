@@ -326,6 +326,7 @@
             (close)="nowPlayingOpen = false"
             (addToPlaylist)="addToPlaylistTracks = [$event]"
             (songVolume)="songVolumeTrack = $event"
+            (sleepTimer)="sleepTimerOpen = true"
         ></app-mobile-now-playing>
     }
 
@@ -359,6 +360,9 @@
 
     @if (songVolumeTrack) {
         <app-mobile-song-volume [track]="songVolumeTrack" (close)="songVolumeTrack = undefined"></app-mobile-song-volume>
+    }
+    @if (sleepTimerOpen) {
+        <app-mobile-sleep-timer (close)="sleepTimerOpen = false"></app-mobile-sleep-timer>
     }
     @if (addToPlaylistTracks) {
         <app-mobile-add-to-playlist [tracks]="addToPlaylistTracks" (done)="onAddedToPlaylists($event)" (cancel)="addToPlaylistTracks = undefined"></app-mobile-add-to-playlist>

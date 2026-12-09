@@ -862,6 +862,24 @@
         font-size: 14.5px;
         color: var(--m-text2);
     }
+    .m-np__heading {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1px;
+    }
+    // "stops in 23:41" under "now playing" while the sleep timer runs; tap to open it.
+    .m-np__sleep {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 12px;
+        color: var(--m-accent);
+        font-variant-numeric: tabular-nums;
+        i {
+            font-size: 14px;
+        }
+    }
     .m-np__body {
         flex: 1;
         min-height: 0;
@@ -965,22 +983,40 @@
     .m-np__panels {
         display: flex;
         justify-content: center;
-        gap: 6px;
-        padding-top: 12px;
+        gap: 2px;
+        padding: 12px 6px 0;
         button {
-            font-size: 16px;
+            font-size: 15px;
             color: var(--m-text2);
             display: flex;
             align-items: center;
-            gap: 6px;
-            padding: 8px 12px;
+            gap: 5px;
+            padding: 8px 9px;
             border-radius: 20px;
+            white-space: nowrap;
             &.is-on {
                 color: var(--m-accent);
                 background: var(--m-hover);
             }
             i {
-                font-size: 24px;
+                font-size: 22px;
+            }
+        }
+        // The countdown keeps its width as the digits change.
+        .m-np__sleepbtn {
+            font-variant-numeric: tabular-nums;
+        }
+        // Narrow phones: four buttons, one maybe showing "1:05:09", still fit on one line.
+        @media (max-width: 380px) {
+            gap: 0;
+            padding: 12px 2px 0;
+            button {
+                font-size: 14px;
+                gap: 4px;
+                padding: 8px 6px;
+            }
+            i {
+                font-size: 20px;
             }
         }
     }

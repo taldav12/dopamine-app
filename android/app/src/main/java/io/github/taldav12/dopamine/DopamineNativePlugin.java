@@ -389,7 +389,70 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
         });
     }
 
+    // ---- Sleep timer (runs in PlaybackService) ----
+
+    /** { mode: "time" | "song" | "queue", minutes?, fade?, lastPath? } */
+    @PluginMethod
+    public void sleepTimerStart(PluginCall call) {
+        String mode = call.getString("mode", PlaybackService.SLEEP_TIME);
+        double minutes = call.getData().optDouble("minutes", 30);
+        boolean fade = Boolean.TRUE.equals(call.getBoolean("fade", true));
+        String lastPath = call.getString("lastPath");
+        withSleepTimer(call, s -> s.startSleepTimer(mode, Double.isNaN(minutes) ? 30 : Math.round(minutes), fade, lastPath));
+    }
+
+    /** { minutes }: more time on the timer. */
+    @PluginMethod
+    public void sleepTimerAdd(PluginCall call) {
+        double minutes = call.getData().optDouble("minutes", 5);
+        withSleepTimer(call, s -> s.addSleepMinutes(Double.isNaN(minutes) ? 5 : Math.round(minutes)));
+    }
+
+    @PluginMethod
+    public void sleepTimerCancel(PluginCall call) {
+        withSleepTimer(call, PlaybackService::cancelSleepTimer);
+    }
+
+    @PluginMethod
+    public void sleepTimerGet(PluginCall call) {
+        withSleepTimer(call, s -> {});
+    }
+
+    private interface SleepAction {
+        void run(PlaybackService service);
+    }
+
+    /** Runs on the main thread and answers with the timer as it is afterwards. */
+    private void withSleepTimer(PluginCall call, SleepAction action) {
+        main.post(() -> {
+            PlaybackService s = PlaybackService.getInstance();
+            if (s == null) {
+                // The music service isn't running, so no timer is either.
+                call.resolve(sleepState(PlaybackService.SLEEP_OFF, 0, 0, false, false));
+                return;
+            }
+            action.run(s);
+            call.resolve(sleepState(s.getSleepMode(), s.getSleepRemainingMs(), s.getSleepTotalMs(), s.getSleepFade(), false));
+        });
+    }
+
+    private static JSObject sleepState(String mode, long remainingMs, long totalMs, boolean fade, boolean finished) {
+        JSObject r = new JSObject();
+        r.put("mode", mode);
+        r.put("remainingMs", remainingMs);
+        r.put("totalMs", totalMs);
+        r.put("fade", fade);
+        r.put("finished", finished);
+        return r;
+    }
+
     // Events from PlaybackService (always on the main thread).
+
+    @Override
+    public void onSleepTimer(String mode, long remainingMs, long totalMs, boolean fade, boolean finished) {
+        Log.i("DopaminePlayer", "sleep timer " + mode + (finished ? " (finished)" : ""));
+        notifyListeners("sleepTimer", sleepState(mode, remainingMs, totalMs, fade, finished), true);
+    }
 
     @Override
     public void onEnded(String path) {

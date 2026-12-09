@@ -1,5 +1,5 @@
 import { WebPlugin } from '@capacitor/core';
-import { MediaTrack, NowPlayingInfo, WidgetState } from './native';
+import { MediaTrack, NowPlayingInfo, SleepTimerMode, SleepTimerState, WidgetState } from './native';
 
 // Browser stand-in for the Android plugin, used to run and test the app outside a phone.
 // It reports a small fake music library and simulates playback with a clock.
@@ -29,6 +29,14 @@ export class DopamineNativeWeb extends WebPlugin {
     private timer?: ReturnType<typeof setInterval>;
     private rate = 1;
     public lastWidgetState?: WidgetState;
+    // Sleep timer, counted on the same simulated clock as playback (see advance()).
+    private sleepMode: SleepTimerMode = 'off';
+    private sleepRemainingMs = 0;
+    private sleepTotalMs = 0;
+    private sleepFade = true;
+    private sleepLastPath?: string;
+    /** Browser tests: the fade's volume level, 1 down to 0 over the timer's last minute. */
+    public sleepVolume = 1;
 
     public constructor() {
         super();
@@ -101,9 +109,17 @@ export class DopamineNativeWeb extends WebPlugin {
     private tick(): void {
         this.flushHeld();
         const now = Date.now();
+        this.tickSleepTimer(now - this.lastTick);
         if (this.isPlaying && this.current) {
             this.positionMs += (now - this.lastTick) * this.rate;
-            if (this.positionMs >= this.current.durationMs) {
+            if (this.positionMs >= this.current.durationMs && this.stopsAtSongEnd()) {
+                // Like ExoPlayer's "pause at the end of the song": it stays at the end, and
+                // playing again moves on to the next song.
+                this.positionMs = this.current.durationMs;
+                this.isPlaying = false;
+                this.emit('playerState', { isPlaying: false, playWhenReady: false, positionMs: this.positionMs, at: Date.now() });
+                this.stopSleepTimer(true);
+            } else if (this.positionMs >= this.current.durationMs) {
                 const ended = this.current;
                 const next = this.upcoming.shift();
                 if (next) {
@@ -265,6 +281,75 @@ export class DopamineNativeWeb extends WebPlugin {
 
     public async getPendingLaunchAction(): Promise<{ action?: string }> {
         return {};
+    }
+
+    private stopsAtSongEnd(): boolean {
+        return this.sleepMode === 'song' || (this.sleepMode === 'queue' && this.current?.path === this.sleepLastPath);
+    }
+
+    private tickSleepTimer(elapsedMs: number): void {
+        if (this.sleepMode !== 'time') return;
+        this.sleepRemainingMs -= elapsedMs;
+        if (this.sleepRemainingMs <= 0) {
+            if (this.isPlaying) {
+                this.isPlaying = false;
+                this.emit('playerState', { isPlaying: false, playWhenReady: false, positionMs: this.positionMs, at: Date.now() });
+            }
+            this.stopSleepTimer(true);
+            return;
+        }
+        this.sleepVolume = this.sleepFade && this.sleepRemainingMs < 60000 ? (this.sleepRemainingMs / 60000) ** 2 : 1;
+    }
+
+    private sleepState(finished = false): SleepTimerState {
+        const timed = this.sleepMode === 'time';
+        return {
+            mode: this.sleepMode,
+            remainingMs: timed ? Math.max(0, this.sleepRemainingMs) : 0,
+            totalMs: timed ? this.sleepTotalMs : 0,
+            fade: this.sleepFade,
+            finished,
+        };
+    }
+
+    private stopSleepTimer(finished: boolean): void {
+        this.sleepMode = 'off';
+        this.sleepRemainingMs = this.sleepTotalMs = 0;
+        this.sleepLastPath = undefined;
+        this.sleepVolume = 1;
+        this.emit('sleepTimer', this.sleepState(finished));
+    }
+
+    public async sleepTimerStart(o: { mode: Exclude<SleepTimerMode, 'off'>; minutes?: number; fade?: boolean; lastPath?: string }): Promise<SleepTimerState> {
+        this.tick();
+        this.sleepMode = o.mode;
+        this.sleepFade = o.fade ?? true;
+        this.sleepLastPath = o.mode === 'queue' ? o.lastPath : undefined;
+        this.sleepTotalMs = this.sleepRemainingMs = o.mode === 'time' ? Math.max(1, Math.round(o.minutes ?? 30)) * 60000 : 0;
+        this.sleepVolume = 1;
+        this.ensureTimer();
+        this.emit('sleepTimer', this.sleepState());
+        return this.sleepState();
+    }
+
+    public async sleepTimerAdd(o: { minutes: number }): Promise<SleepTimerState> {
+        this.tick();
+        if (this.sleepMode !== 'time') return this.sleepTimerStart({ mode: 'time', minutes: o.minutes, fade: this.sleepFade });
+        this.sleepRemainingMs += o.minutes * 60000;
+        this.sleepTotalMs += o.minutes * 60000;
+        this.emit('sleepTimer', this.sleepState());
+        return this.sleepState();
+    }
+
+    public async sleepTimerCancel(): Promise<SleepTimerState> {
+        this.tick();
+        this.stopSleepTimer(false);
+        return this.sleepState();
+    }
+
+    public async sleepTimerGet(): Promise<SleepTimerState> {
+        this.tick();
+        return this.sleepState();
     }
 
     // Test helper: jump the simulated clock forward.

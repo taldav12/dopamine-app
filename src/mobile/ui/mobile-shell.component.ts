@@ -18,6 +18,8 @@ import { MobileBridgeService } from './mobile-bridge.service';
 import { MobileTrackListComponent, TrackMenuRequest } from './track-list.component';
 import { MobileStatsComponent } from './stats.component';
 import { MobileSongVolumeComponent } from './song-volume.component';
+import { MobileSleepTimerComponent } from './sleep-timer.component';
+import { SleepTimerService } from './sleep-timer.service';
 import { SongVolumeService } from './song-volume.service';
 import { MobileSettingsComponent } from './settings.component';
 import { MobileAddToPlaylistComponent } from './add-to-playlist.component';
@@ -47,6 +49,7 @@ type View =
         MobileTrackListComponent,
         MobileStatsComponent,
         MobileSongVolumeComponent,
+        MobileSleepTimerComponent,
         MobileSettingsComponent,
         MobileAddToPlaylistComponent,
         MobileNowPlayingComponent,
@@ -78,6 +81,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public addToPlaylistTracks: TrackModel[] | undefined;
     /** The song whose volume sheet is open. */
     public songVolumeTrack: TrackModel | undefined;
+    public sleepTimerOpen: boolean = false;
     public menu: { track: TrackModel; list: TrackModel[]; index: number; playlist?: PlaylistModel } | undefined;
     public progress: PlaybackProgress = new PlaybackProgress(0, 0);
     public toast: string = '';
@@ -101,6 +105,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         private zone: NgZone,
         private cd: ChangeDetectorRef,
         public songVolumes: SongVolumeService,
+        private sleepTimer: SleepTimerService,
     ) {}
 
     public async ngOnInit(): Promise<void> {
@@ -156,6 +161,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
         this.removeBack = this.bridge.pushBackHandler(() => this.back());
         await this.bridge.startAsync();
+        this.subscriptions.add(this.sleepTimer.finished$.subscribe(() => this.showToast('Sleep timer: music paused')));
+        void this.sleepTimer.startAsync();
         void this.lookup.runIfEnabledAsync();
     }
 
@@ -206,6 +213,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         }
         if (this.songVolumeTrack) {
             this.songVolumeTrack = undefined;
+            return true;
+        }
+        if (this.sleepTimerOpen) {
+            this.sleepTimerOpen = false;
             return true;
         }
         if (this.addToPlaylistTracks) {

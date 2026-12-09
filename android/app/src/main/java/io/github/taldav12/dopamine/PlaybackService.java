@@ -3,8 +3,10 @@ package io.github.taldav12.dopamine;
 import android.app.PendingIntent;
 import android.content.Intent;
 import android.media.audiofx.LoudnessEnhancer;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -19,8 +21,16 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.extractor.DefaultExtractorsFactory;
 import androidx.media3.extractor.mp3.Mp3Extractor;
+import androidx.media3.session.CommandButton;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
+import androidx.media3.session.SessionCommand;
+import androidx.media3.session.SessionCommands;
+import androidx.media3.session.SessionResult;
+
+import com.google.common.collect.ImmutableList;
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.ListenableFuture;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -47,6 +57,12 @@ public class PlaybackService extends MediaSessionService {
         void onStateChanged(boolean isPlaying, boolean playWhenReady, long positionMs);
 
         void onButton(String button);
+
+        /**
+         * The sleep timer changed. mode: "off", "time", "song" or "queue"; remainingMs and totalMs
+         * only for "time". finished: the timer ran out and paused the music.
+         */
+        void onSleepTimer(String mode, long remainingMs, long totalMs, boolean fade, boolean finished);
     }
 
     @Nullable
@@ -77,6 +93,10 @@ public class PlaybackService extends MediaSessionService {
     private static volatile Map<String, Float> songGains = Collections.emptyMap();
     /** The app's own volume setting, which song volume multiplies. */
     private float appVolume = 1f;
+    /** The playing song's own level, up to 1 (above 1 the loudness enhancer takes over). */
+    private float songLevel = 1f;
+    /** Lowered from 1 to 0 over the sleep timer's last minute when it fades out. */
+    private float fadeLevel = 1f;
     @Nullable
     private LoudnessEnhancer enhancer;
 
@@ -92,8 +112,14 @@ public class PlaybackService extends MediaSessionService {
         MediaItem item = player.getCurrentMediaItem();
         Float g = item != null ? songGains.get(item.mediaId) : null;
         float gain = g != null && g > 0 ? g : 1f;
-        player.setVolume(appVolume * Math.min(gain, 1f));
+        songLevel = Math.min(gain, 1f);
+        applyVolume();
         setBoost(gain > 1f ? Math.round(2000f * (float) Math.log10(gain)) : 0);
+    }
+
+    /** The player's volume: the app's setting × the song's level × the sleep timer's fade. */
+    private void applyVolume() {
+        if (player != null) player.setVolume(appVolume * songLevel * fadeLevel);
     }
 
     /** Boost in millibels (600 ≈ twice as loud), or 0 for none. */
@@ -177,6 +203,8 @@ public class PlaybackService extends MediaSessionService {
             public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
                 if (item == null) return;
                 applySongGain();
+                // "End of the queue": stop once the queue's last song has played.
+                if (SLEEP_QUEUE.equals(sleepMode)) armSongEnd();
                 // Update the widgets straight away, whatever started the song.
                 WidgetState.setTrack(PlaybackService.this, item);
                 WidgetState.setPlaying(PlaybackService.this, player.getPlayWhenReady(), player.getCurrentPosition(), getDurationMs());
@@ -199,8 +227,19 @@ public class PlaybackService extends MediaSessionService {
                     WidgetUpdater.updateAll(PlaybackService.this);
                 }
                 if (state == Player.STATE_ENDED) {
+                    // Nothing left to play: a timer waiting for a song to end has nothing to stop.
+                    if (SLEEP_SONG.equals(sleepMode) || SLEEP_QUEUE.equals(sleepMode)) stopSleepTimer(true);
                     MediaItem item = player.getCurrentMediaItem();
                     if (listener != null) listener.onEnded(item != null ? item.mediaId : "");
+                }
+            }
+
+            @Override
+            public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+                // The song the sleep timer was waiting for has ended, and the player paused.
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
+                    && (SLEEP_SONG.equals(sleepMode) || SLEEP_QUEUE.equals(sleepMode))) {
+                    stopSleepTimer(true);
                 }
             }
 
@@ -247,7 +286,7 @@ public class PlaybackService extends MediaSessionService {
             @Override
             public void setVolume(float volume) {
                 appVolume = Math.max(0f, Math.min(1f, volume));
-                applySongGain();
+                applyVolume();
             }
 
             @Override
@@ -306,7 +345,185 @@ public class PlaybackService extends MediaSessionService {
 
         session = new MediaSession.Builder(this, forwarding)
             .setSessionActivity(contentIntent)
+            .setCallback(new MediaSession.Callback() {
+                // The notification and lock screen get a "+5 min" button while a sleep timer runs.
+                @NonNull
+                @Override
+                public MediaSession.ConnectionResult onConnect(@NonNull MediaSession s, @NonNull MediaSession.ControllerInfo controller) {
+                    SessionCommands commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                        .add(addFiveCommand)
+                        .build();
+                    return new MediaSession.ConnectionResult.AcceptedResultBuilder(s)
+                        .setAvailableSessionCommands(commands)
+                        .build();
+                }
+
+                @NonNull
+                @Override
+                public ListenableFuture<SessionResult> onCustomCommand(
+                    @NonNull MediaSession s,
+                    @NonNull MediaSession.ControllerInfo controller,
+                    @NonNull SessionCommand command,
+                    @NonNull Bundle args
+                ) {
+                    if (SLEEP_ADD_FIVE.equals(command.customAction)) {
+                        addSleepMinutes(5);
+                        return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
+                    }
+                    return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED));
+                }
+            })
             .build();
+    }
+
+    // ---- Sleep timer ----
+    // It runs here rather than in the app, so it keeps counting with the screen off and the app
+    // asleep. "time" stops after a number of minutes (fading out over the last one if asked),
+    // "song" when the playing song ends, "queue" when the queue's last song ends.
+
+    static final String SLEEP_OFF = "off";
+    static final String SLEEP_TIME = "time";
+    static final String SLEEP_SONG = "song";
+    static final String SLEEP_QUEUE = "queue";
+    private static final long FADE_MS = 60_000;
+    private static final String SLEEP_ADD_FIVE = "io.github.taldav12.dopamine.SLEEP_ADD_FIVE";
+    private final SessionCommand addFiveCommand = new SessionCommand(SLEEP_ADD_FIVE, Bundle.EMPTY);
+
+    private String sleepMode = SLEEP_OFF;
+    /** When a "time" timer runs out (SystemClock.elapsedRealtime, which counts deep sleep too). */
+    private long sleepEndsAt;
+    private long sleepTotalMs;
+    private boolean sleepFade;
+    /** "queue": the path of the queue's last song. */
+    @Nullable
+    private String sleepLastPath;
+
+    private final Runnable sleepTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!SLEEP_TIME.equals(sleepMode) || player == null) return;
+            long left = sleepEndsAt - SystemClock.elapsedRealtime();
+            if (left <= 0) {
+                // Pause first: the player handles commands in order, so the volume only comes
+                // back once the music has stopped.
+                player.pause();
+                stopSleepTimer(true);
+                return;
+            }
+            if (sleepFade && left < FADE_MS) {
+                // Squared, so it sounds like an even fade rather than a sudden drop at the end.
+                float x = left / (float) FADE_MS;
+                setFadeLevel(x * x);
+                ticker.postDelayed(this, 250);
+            } else {
+                setFadeLevel(1f);
+                ticker.postDelayed(this, Math.min(1000, left));
+            }
+        }
+    };
+
+    /** Starts (or replaces) the sleep timer. minutes: for "time"; lastPath: for "queue". */
+    void startSleepTimer(String mode, long minutes, boolean fade, @Nullable String lastPath) {
+        if (!SLEEP_TIME.equals(mode) && !SLEEP_SONG.equals(mode) && !SLEEP_QUEUE.equals(mode)) {
+            stopSleepTimer(false);
+            return;
+        }
+        ticker.removeCallbacks(sleepTick);
+        sleepMode = mode;
+        sleepFade = fade;
+        sleepLastPath = SLEEP_QUEUE.equals(mode) ? lastPath : null;
+        if (SLEEP_TIME.equals(mode)) {
+            sleepTotalMs = Math.max(1, minutes) * 60_000L;
+            sleepEndsAt = SystemClock.elapsedRealtime() + sleepTotalMs;
+            ticker.post(sleepTick);
+        } else {
+            sleepTotalMs = 0;
+            setFadeLevel(1f);
+        }
+        armSongEnd();
+        updateSleepButton();
+        reportSleepTimer(false);
+    }
+
+    /** "+5 min": more time on a running timer, or a new 5-minute timer after "end of song". */
+    void addSleepMinutes(long minutes) {
+        if (!SLEEP_TIME.equals(sleepMode)) {
+            startSleepTimer(SLEEP_TIME, minutes, sleepFade, null);
+            return;
+        }
+        sleepEndsAt += minutes * 60_000L;
+        sleepTotalMs += minutes * 60_000L;
+        ticker.removeCallbacks(sleepTick);
+        ticker.post(sleepTick);
+        reportSleepTimer(false);
+    }
+
+    void cancelSleepTimer() {
+        stopSleepTimer(false);
+    }
+
+    private void stopSleepTimer(boolean finished) {
+        ticker.removeCallbacks(sleepTick);
+        boolean wasOn = !SLEEP_OFF.equals(sleepMode);
+        sleepMode = SLEEP_OFF;
+        sleepLastPath = null;
+        sleepTotalMs = 0;
+        if (player != null) player.setPauseAtEndOfMediaItems(false);
+        setFadeLevel(1f);
+        updateSleepButton();
+        if (wasOn || !finished) reportSleepTimer(finished);
+    }
+
+    /** Pause when the playing song ends: for "song", and for "queue" once its last song plays. */
+    private void armSongEnd() {
+        if (player == null) return;
+        boolean arm = SLEEP_SONG.equals(sleepMode);
+        if (SLEEP_QUEUE.equals(sleepMode)) {
+            MediaItem item = player.getCurrentMediaItem();
+            arm = item != null && item.mediaId.equals(sleepLastPath);
+        }
+        player.setPauseAtEndOfMediaItems(arm);
+    }
+
+    private void setFadeLevel(float level) {
+        if (level == fadeLevel) return;
+        fadeLevel = level;
+        applyVolume();
+    }
+
+    /** "+5 min" in the notification and on the lock screen while a timed timer runs. */
+    private void updateSleepButton() {
+        if (session == null) return;
+        if (SLEEP_TIME.equals(sleepMode)) {
+            CommandButton addFive = new CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setCustomIconResId(R.drawable.ic_sleep_add)
+                .setDisplayName("+5 min")
+                .setSessionCommand(addFiveCommand)
+                .build();
+            session.setMediaButtonPreferences(ImmutableList.of(addFive));
+        } else {
+            session.setMediaButtonPreferences(ImmutableList.of());
+        }
+    }
+
+    private void reportSleepTimer(boolean finished) {
+        if (listener != null) listener.onSleepTimer(sleepMode, getSleepRemainingMs(), sleepTotalMs, sleepFade, finished);
+    }
+
+    String getSleepMode() {
+        return sleepMode;
+    }
+
+    long getSleepRemainingMs() {
+        return SLEEP_TIME.equals(sleepMode) ? Math.max(0, sleepEndsAt - SystemClock.elapsedRealtime()) : 0;
+    }
+
+    long getSleepTotalMs() {
+        return sleepTotalMs;
+    }
+
+    boolean getSleepFade() {
+        return sleepFade;
     }
 
     @Nullable
@@ -391,6 +608,11 @@ public class PlaybackService extends MediaSessionService {
     public void onDestroy() {
         instance = null;
         ticker.removeCallbacks(tick);
+        ticker.removeCallbacks(sleepTick);
+        if (!SLEEP_OFF.equals(sleepMode)) {
+            sleepMode = SLEEP_OFF;
+            reportSleepTimer(false);
+        }
         releaseEnhancer();
         if (session != null) {
             session.release();

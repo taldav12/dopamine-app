@@ -17,6 +17,10 @@ interface MobileSettingsData {
     songVolumeBadges: boolean;
     // When the last backup was saved (ms since epoch), 0 for never.
     lastBackupAt: number;
+    // The sleep timer's last choice: minutes, 'custom', 'song' or 'queue'; the custom length; fade out.
+    sleepTimerChoice: number | 'custom' | 'song' | 'queue';
+    sleepTimerCustomMinutes: number;
+    sleepTimerFade: boolean;
 }
 
 const DEFAULTS: MobileSettingsData = {
@@ -27,6 +31,9 @@ const DEFAULTS: MobileSettingsData = {
     widgetOpacity: 95,
     songVolumeBadges: true,
     lastBackupAt: 0,
+    sleepTimerChoice: 30,
+    sleepTimerCustomMinutes: 25,
+    sleepTimerFade: true,
 };
 
 /** Settings that only exist in the Android version. */
@@ -106,6 +113,33 @@ export class MobileSettingsStore {
 
     public set lastBackupAt(v: number) {
         this.data.lastBackupAt = v;
+        this.save();
+    }
+
+    public get sleepTimerChoice(): number | 'custom' | 'song' | 'queue' {
+        return this.data.sleepTimerChoice ?? DEFAULTS.sleepTimerChoice;
+    }
+
+    public set sleepTimerChoice(v: number | 'custom' | 'song' | 'queue') {
+        this.data.sleepTimerChoice = v;
+        this.save();
+    }
+
+    public get sleepTimerCustomMinutes(): number {
+        return this.data.sleepTimerCustomMinutes ?? DEFAULTS.sleepTimerCustomMinutes;
+    }
+
+    public set sleepTimerCustomMinutes(v: number) {
+        this.data.sleepTimerCustomMinutes = v;
+        this.save();
+    }
+
+    public get sleepTimerFade(): boolean {
+        return this.data.sleepTimerFade ?? true;
+    }
+
+    public set sleepTimerFade(v: boolean) {
+        this.data.sleepTimerFade = v;
         this.save();
     }
 }
