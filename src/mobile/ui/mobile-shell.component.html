@@ -264,12 +264,11 @@
                                     <div class="m-mixes__hint">Mixes made from your listening show up here after you've played some music.</div>
                                 }
                             }
-                            <div class="m-actions">
-                                <button class="m-pill m-pill--accent" (click)="newPlaylistAsync()"><i class="las la-plus"></i> new playlist</button>
-                                <button class="m-pill" (click)="newSmartPlaylistAsync()"><i class="las la-magic"></i> new smart playlist</button>
-                                <button class="m-pill" (click)="playlistFileInput.click()"><i class="las la-file-import"></i> import</button>
-                                <input #playlistFileInput type="file" [accept]="playlistFileAccept" hidden (change)="pickedPlaylistFileAsync(playlistFileInput)" />
+                            <div class="m-mixes__head m-playlists__head">
+                                <h2>Your playlists</h2>
+                                <button class="m-pill m-pill--accent" (click)="addPlaylistOpen = true"><i class="las la-plus"></i> new</button>
                             </div>
+                            <input #playlistFileInput type="file" [accept]="playlistFileAccept" hidden (change)="pickedPlaylistFileAsync(playlistFileInput)" />
                             <button class="m-row" (click)="openFavorites()">
                                 <div class="m-avatar m-avatar--square m-avatar--favorites"><i class="las la-heart"></i></div>
                                 <div class="m-row__text">
@@ -476,6 +475,25 @@
         <app-mobile-add-to-playlist [tracks]="addToPlaylistTracks" (done)="onAddedToPlaylists($event)" (cancel)="addToPlaylistTracks = undefined"></app-mobile-add-to-playlist>
     }
 
+    @if (addPlaylistOpen) {
+        <div class="m-sheet-backdrop" (click)="addPlaylistOpen = false"></div>
+        <div class="m-sheet">
+            <div class="m-sheet__handle"></div>
+            <div class="m-sheet__header"><span>Add a playlist</span></div>
+            <button class="m-sheet__item m-addpl" (click)="addPlaylistOpen = false; newPlaylistAsync()">
+                <span class="m-addpl__icon"><i class="las la-plus"></i></span>
+                <span class="m-row__text"><span class="m-row__title">New playlist</span><span class="m-row__sub">Pick the songs yourself</span></span>
+            </button>
+            <button class="m-sheet__item m-addpl" (click)="addPlaylistOpen = false; newSmartPlaylistAsync()">
+                <span class="m-addpl__icon"><i class="las la-magic"></i></span>
+                <span class="m-row__text"><span class="m-row__title">New smart playlist</span><span class="m-row__sub">Fills itself from rules you set</span></span>
+            </button>
+            <button class="m-sheet__item m-addpl" (click)="addPlaylistOpen = false; playlistFileInput?.nativeElement.click()">
+                <span class="m-addpl__icon"><i class="las la-file-import"></i></span>
+                <span class="m-row__text"><span class="m-row__title">Import from a file</span><span class="m-row__sub">A .json or .m3u from another phone, computer or app</span></span>
+            </button>
+        </div>
+    }
     @if (exporting; as x) {
         <app-mobile-playlist-export [playlist]="x.playlist" [trackCount]="x.trackCount" (close)="exporting = undefined" (toast)="showToast($event)"></app-mobile-playlist-export>
     }

@@ -923,6 +923,39 @@
             }
         }
     }
+    // Playlists tab: section heading with the "new" button, and the "Add a playlist" sheet
+    .m-playlists__head {
+        align-items: center;
+        padding: 14px 16px 6px;
+        .m-pill {
+            height: 32px;
+            padding: 0 14px 0 10px;
+            font-weight: 600;
+        }
+    }
+    .m-addpl {
+        gap: 16px;
+        .m-row__title,
+        .m-row__sub {
+            display: block;
+        }
+    }
+    .m-addpl__icon {
+        width: 42px;
+        height: 42px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: color-mix(in srgb, var(--m-accent) 18%, transparent);
+        i {
+            font-size: 21px;
+            width: auto;
+            color: var(--m-accent);
+        }
+    }
+
     // Playlist export and import sheets
     .m-row--new {
         background: color-mix(in srgb, var(--m-accent) 12%, transparent);

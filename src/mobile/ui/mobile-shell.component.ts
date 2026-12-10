@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import { AlbumModel } from '../../app/services/album/album-model';
@@ -98,6 +98,9 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     /** The playlist imported last, marked in the list until the tab is left. */
     public justImported: string = '';
     public readonly playlistFileAccept: string = PLAYLIST_FILE_ACCEPT;
+    /** The "Add a playlist" sheet: new, smart or import. */
+    public addPlaylistOpen: boolean = false;
+    @ViewChild('playlistFileInput') public playlistFileInput?: ElementRef<HTMLInputElement>;
     public menu: { track: TrackModel; list: TrackModel[]; index: number; playlist?: PlaylistModel } | undefined;
     public progress: PlaybackProgress = new PlaybackProgress(0, 0);
     public toast: string = '';
@@ -243,6 +246,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         }
         if (this.addToPlaylistTracks) {
             this.addToPlaylistTracks = undefined;
+            return true;
+        }
+        if (this.addPlaylistOpen) {
+            this.addPlaylistOpen = false;
             return true;
         }
         if (this.exporting) {
