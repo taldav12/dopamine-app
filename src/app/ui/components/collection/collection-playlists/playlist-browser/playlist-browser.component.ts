@@ -25,6 +25,10 @@ import { StringUtils } from '../../../../../common/utils/string-utils';
 import { ScrollPositionService } from '../../../../../services/scroll-position/scroll-position.service';
 import { BaseVirtualScrollBrowser } from '../../base-virtual-scroll-browser';
 import { SettingsBase } from '../../../../../common/settings/settings.base';
+import { PlaylistTransferService } from '../../../../../services/playlist/playlist-transfer.service';
+import { ExportFormat } from '../../../../../services/playlist/playlist-transfer';
+import { TrackServiceBase } from '../../../../../services/track/track.service.base';
+import { FileAccessBase } from '../../../../../common/io/file-access.base';
 
 @Component({
     selector: 'app-playlist-browser',
@@ -59,6 +63,9 @@ export class PlaylistBrowserComponent extends BaseVirtualScrollBrowser implement
         public searchService: SearchServiceBase,
         private logger: Logger,
         scrollPositionService: ScrollPositionService,
+        private playlistTransferService: PlaylistTransferService,
+        private trackService: TrackServiceBase,
+        private fileAccess: FileAccessBase,
     ) {
         super(scrollPositionService, searchService);
 
@@ -243,6 +250,76 @@ export class PlaylistBrowserComponent extends BaseVirtualScrollBrowser implement
 
     public async onAddToQueueAsync(playlist: PlaylistModel): Promise<void> {
         await this.playbackService.addPlaylistToQueueAsync(playlist);
+    }
+
+    public async onExportPlaylistAsync(playlist: PlaylistModel): Promise<void> {
+        try {
+            const defaultPath: string = this.fileAccess.combinePath([this.desktop.getMusicDirectory(), `${playlist.name}.json`]);
+            const selectedPath: string = await this.desktop.showSaveFileDialogAsync(
+                this.translatorService.get('export-playlist'),
+                defaultPath,
+                [
+                    { name: this.translatorService.get('dopamine-playlist-file'), extensions: ['json'] },
+                    { name: 'M3U8', extensions: ['m3u8'] },
+                ],
+            );
+
+            if (StringUtils.isNullOrWhiteSpace(selectedPath)) {
+                return;
+            }
+
+            const format: ExportFormat = this.fileAccess.getFileExtension(selectedPath).toLowerCase() === '.m3u8' ? 'm3u8' : 'json';
+            const exported = await this.playlistTransferService.exportAsync(playlist, format);
+            this.fileAccess.writeToFile(selectedPath, exported.text);
+        } catch (e: unknown) {
+            this.logger.error(e, 'Could not export playlist', 'PlaylistBrowserComponent', 'onExportPlaylistAsync');
+            this.dialogService.showErrorDialog(await this.translatorService.getAsync('export-playlist-error'));
+        }
+    }
+
+    public async importPlaylistAsync(): Promise<void> {
+        try {
+            const selectedPath: string = await this.desktop.showSelectFileDialogAsync(this.translatorService.get('import-playlist'), [
+                { name: this.translatorService.get('playlist-files'), extensions: ['json', 'm3u', 'm3u8', 'dspl'] },
+            ]);
+
+            if (StringUtils.isNullOrWhiteSpace(selectedPath)) {
+                return;
+            }
+
+            const folderPath: string = this.playlistService.hasActivePlaylistFolder
+                ? this.playlistService.activePlaylistFolder.path
+                : this.playlistService.playlistsParentFolderPath;
+            const text: string = this.fileAccess.getFileContentAsString(selectedPath);
+            const preview = this.playlistTransferService.preview(
+                text,
+                this.fileAccess.getFileName(selectedPath),
+                this.trackService.getVisibleTracks().tracks,
+                folderPath,
+            );
+
+            const dialogText: string =
+                preview.smartPlaylistXml != undefined
+                    ? await this.translatorService.getAsync('import-smart-playlist-long', { playlistName: preview.name })
+                    : await this.translatorService.getAsync('import-playlist-long', {
+                          playlistName: preview.name,
+                          found: preview.found.length,
+                          total: preview.total,
+                      });
+
+            const userHasConfirmed: boolean = await this.dialogService.showConfirmationDialogAsync(
+                await this.translatorService.getAsync('import-playlist'),
+                dialogText,
+            );
+
+            if (userHasConfirmed) {
+                await this.playlistTransferService.importAsync(preview, preview.name, 'keepBoth', false, folderPath);
+            }
+        } catch (e: unknown) {
+            this.logger.error(e, 'Could not import playlist', 'PlaylistBrowserComponent', 'importPlaylistAsync');
+            const message: string = e instanceof Error && e.message ? e.message : '';
+            this.dialogService.showErrorDialog(`${await this.translatorService.getAsync('import-playlist-error')} ${message}`.trim());
+        }
     }
 
     public onShowInFolder(playlist: PlaylistModel): void {
