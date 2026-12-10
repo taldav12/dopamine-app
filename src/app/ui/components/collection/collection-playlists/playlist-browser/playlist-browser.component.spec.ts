@@ -1,3 +1,6 @@
+import { PlaylistTransferService } from '../../../../../services/playlist/playlist-transfer.service';
+import { TrackServiceBase } from '../../../../../services/track/track.service.base';
+import { FileAccessBase } from '../../../../../common/io/file-access.base';
 import { PlaylistBrowserComponent } from './playlist-browser.component';
 import { PlaylistServiceBase } from '../../../../../services/playlist/playlist.service.base';
 import { PlaybackService } from '../../../../../services/playback/playback.service';
@@ -68,6 +71,9 @@ describe('PlaylistBrowserComponent', () => {
             searchServiceMock.object,
             loggerMock.object,
             scrollPositionServiceMock.object,
+            Mock.ofType<PlaylistTransferService>().object,
+            Mock.ofType<TrackServiceBase>().object,
+            Mock.ofType<FileAccessBase>().object,
         );
     }
 

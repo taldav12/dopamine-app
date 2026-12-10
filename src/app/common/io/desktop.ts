@@ -5,7 +5,7 @@ import { ipcRenderer, OpenDialogReturnValue } from 'electron';
 import * as os from 'os';
 import * as path from 'path';
 import { Observable, Subject } from 'rxjs';
-import { DesktopBase } from './desktop.base';
+import { DesktopBase, FileDialogFilter } from './desktop.base';
 import SaveDialogReturnValue = Electron.SaveDialogReturnValue;
 
 @Injectable()
@@ -69,10 +69,11 @@ export class Desktop implements DesktopBase, OnDestroy {
         return '';
     }
 
-    public async showSelectFileDialogAsync(dialogTitle: string): Promise<string> {
+    public async showSelectFileDialogAsync(dialogTitle: string, filters?: FileDialogFilter[]): Promise<string> {
         const openDialogReturnValue: OpenDialogReturnValue = await remote.dialog.showOpenDialog({
             title: dialogTitle,
             properties: ['openFile'],
+            filters: filters,
         });
 
         if (
@@ -86,11 +87,11 @@ export class Desktop implements DesktopBase, OnDestroy {
         return '';
     }
 
-    public async showSaveFileDialogAsync(dialogTitle: string, defaultPath: string): Promise<string> {
+    public async showSaveFileDialogAsync(dialogTitle: string, defaultPath: string, filters?: FileDialogFilter[]): Promise<string> {
         const saveDialogReturnValue: SaveDialogReturnValue = await remote.dialog.showSaveDialog({
             title: dialogTitle,
             defaultPath: defaultPath,
-            filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }],
+            filters: filters ?? [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }],
         });
 
         return saveDialogReturnValue.filePath ? saveDialogReturnValue.filePath : '';

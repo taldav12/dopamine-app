@@ -452,5 +452,13 @@
     "remove-prefix-error": "Could not remove the prefix",
     "resume-session": "Resume session",
     "playlist-session-available": "A playback session was started for this playlist",
-    "playlist-changed-since-last-session": "This playlist has changed since the last session. Playback will start from the beginning."
+    "playlist-changed-since-last-session": "This playlist has changed since the last session. Playback will start from the beginning.",
+    "export-playlist": "Export playlist",
+    "export-playlist-error": "Could not export the playlist. Please verify the log if you need more information.",
+    "import-playlist": "Import playlist",
+    "import-playlist-long": "Import \"{{playlistName}}\"? {{found}} of {{total}} songs were found in your collection. Songs that weren't found are skipped.",
+    "import-smart-playlist-long": "Import the smart playlist \"{{playlistName}}\"? It fills itself from your collection.",
+    "import-playlist-error": "Could not import the playlist.",
+    "dopamine-playlist-file": "Dopamine playlist",
+    "playlist-files": "Playlist files"
 }

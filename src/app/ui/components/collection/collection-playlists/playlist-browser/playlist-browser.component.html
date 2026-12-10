@@ -27,6 +27,13 @@
         (click)="createPlaylistAsync()"
       ></app-icon-button>
       <app-icon-button
+        class="mr-2"
+        icon="las la-file-import"
+        style="margin-top: 1px"
+        matTooltip="{{ 'import-playlist' | translate }}"
+        (click)="importPlaylistAsync()"
+      ></app-icon-button>
+      <app-icon-button
         class="mr-4"
         icon="las la-sync"
         style="margin-top: 1px"
@@ -116,6 +123,9 @@
     <mat-divider></mat-divider>
     <button mat-menu-item (click)="onShowInFolder(playlist)">
       <span>{{ 'show-in-folder' | translate }}</span>
+    </button>
+    <button mat-menu-item (click)="onExportPlaylistAsync(playlist)">
+      <span>{{ 'export-playlist' | translate }}…</span>
     </button>
     <mat-divider></mat-divider>
     <button mat-menu-item (click)="onEditPlaylistAsync(playlist)">{{ 'edit' | translate }}</button>

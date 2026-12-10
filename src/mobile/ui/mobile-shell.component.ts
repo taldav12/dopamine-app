@@ -32,6 +32,9 @@ import { MobileErrors } from '../mobile-errors';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { Mix, MixSet } from './mixes';
 import { MixesService } from './mixes.service';
+import { MobilePlaylistExportComponent, MobilePlaylistImportComponent } from './playlist-transfer.component';
+import { PlaylistImportPreview, PlaylistTransferService } from '../../app/services/playlist/playlist-transfer.service';
+import { PLAYLIST_FILE_ACCEPT } from '../../app/services/playlist/playlist-transfer';
 
 type Tab = 'library' | 'folders' | 'playlists' | 'stats' | 'settings';
 type LibraryTab = 'artists' | 'albums' | 'songs' | 'genres';
@@ -58,6 +61,8 @@ type View =
         MobileAddToPlaylistComponent,
         MobileNowPlayingComponent,
         MobileAlbumArtComponent,
+        MobilePlaylistExportComponent,
+        MobilePlaylistImportComponent,
         ScrollingModule,
     ],
     templateUrl: './mobile-shell.component.html',
@@ -86,6 +91,13 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     /** The song whose volume sheet is open. */
     public songVolumeTrack: TrackModel | undefined;
     public sleepTimerOpen: boolean = false;
+    /** The playlist whose export sheet is open, with its song count. */
+    public exporting: { playlist: PlaylistModel; trackCount: number } | undefined;
+    /** A picked playlist file, waiting for the person to confirm the import. */
+    public importing: PlaylistImportPreview<TrackModel> | undefined;
+    /** The playlist imported last, marked in the list until the tab is left. */
+    public justImported: string = '';
+    public readonly playlistFileAccept: string = PLAYLIST_FILE_ACCEPT;
     public menu: { track: TrackModel; list: TrackModel[]; index: number; playlist?: PlaylistModel } | undefined;
     public progress: PlaybackProgress = new PlaybackProgress(0, 0);
     public toast: string = '';
@@ -112,6 +124,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         private sleepTimer: SleepTimerService,
         private carLibrary: CarLibraryService,
         private mixesService: MixesService,
+        private playlistTransfer: PlaylistTransferService,
     ) {}
 
     public async ngOnInit(): Promise<void> {
@@ -203,6 +216,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         if (this.tab === tab) {
             this.stacks[tab] = [{ kind: 'root' }];
         }
+        if (tab !== 'playlists') this.justImported = '';
         this.tab = tab;
         this.showSearch = false;
         this.search = '';
@@ -229,6 +243,14 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         }
         if (this.addToPlaylistTracks) {
             this.addToPlaylistTracks = undefined;
+            return true;
+        }
+        if (this.exporting) {
+            this.exporting = undefined;
+            return true;
+        }
+        if (this.importing) {
+            this.importing = undefined;
             return true;
         }
         if (this.nowPlayingOpen) {
@@ -609,6 +631,35 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         await this.playlistService.deletePlaylistAsync(playlist);
         this.back();
         await this.loadPlaylistsAsync();
+    }
+
+    public openExport(playlist: PlaylistModel, tracks: TrackModel[]): void {
+        this.exporting = { playlist, trackCount: tracks.length };
+    }
+
+    public async pickedPlaylistFileAsync(input: HTMLInputElement): Promise<void> {
+        const file = input.files?.[0];
+        // Lets the same file be picked again later.
+        input.value = '';
+        if (!file) return;
+        try {
+            const text = await file.text();
+            this.importing = this.playlistTransfer.preview(text, file.name, this.library.tracks, this.playlistService.playlistsParentFolderPath);
+        } catch (e) {
+            this.showToast(e instanceof Error ? e.message : "Couldn't read that file");
+        }
+    }
+
+    public async onPlaylistImportedAsync(name: string): Promise<void> {
+        const preview = this.importing;
+        this.importing = undefined;
+        this.justImported = name;
+        await this.loadPlaylistsAsync();
+        if (preview == undefined || preview.smartPlaylistXml != undefined) {
+            this.showToast(`Imported "${name}"`);
+        } else {
+            this.showToast(`Imported "${name}" · ${preview.found.length} of ${preview.total} songs`);
+        }
     }
 
     public onAddedToPlaylists(names: string[]): void {

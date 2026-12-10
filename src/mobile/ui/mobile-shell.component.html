@@ -29,6 +29,7 @@
             <button class="m-iconbtn" aria-label="Search" (click)="showSearch = !showSearch; search = ''"><i class="las la-search"></i></button>
         }
         @if (tab === 'playlists' && view.kind === 'playlist' && $any(view).playlist; as p) {
+            <button class="m-iconbtn" aria-label="Export playlist" (click)="openExport($any(view).playlist, $any(view).tracks)"><i class="las la-share-square"></i></button>
             <button class="m-iconbtn" aria-label="Edit playlist" (click)="editPlaylistAsync($any(view).playlist)"><i class="las la-pen"></i></button>
             <button class="m-iconbtn" aria-label="Delete playlist" (click)="deletePlaylistAsync($any(view).playlist)"><i class="las la-trash"></i></button>
         }
@@ -266,6 +267,8 @@
                             <div class="m-actions">
                                 <button class="m-pill m-pill--accent" (click)="newPlaylistAsync()"><i class="las la-plus"></i> new playlist</button>
                                 <button class="m-pill" (click)="newSmartPlaylistAsync()"><i class="las la-magic"></i> new smart playlist</button>
+                                <button class="m-pill" (click)="playlistFileInput.click()"><i class="las la-file-import"></i> import</button>
+                                <input #playlistFileInput type="file" [accept]="playlistFileAccept" hidden (change)="pickedPlaylistFileAsync(playlistFileInput)" />
                             </div>
                             <button class="m-row" (click)="openFavorites()">
                                 <div class="m-avatar m-avatar--square m-avatar--favorites"><i class="las la-heart"></i></div>
@@ -275,13 +278,13 @@
                                 </div>
                             </button>
                             @for (p of playlists; track p.path) {
-                                <button class="m-row" (click)="openPlaylistAsync(p)">
+                                <button class="m-row" [class.m-row--new]="p.name === justImported" (click)="openPlaylistAsync(p)">
                                     <div class="m-avatar m-avatar--square" [class.m-avatar--smart]="p.isSmartPlaylist">
                                         <i class="las" [class.la-list]="!p.isSmartPlaylist" [class.la-magic]="p.isSmartPlaylist"></i>
                                     </div>
                                     <div class="m-row__text">
                                         <div class="m-row__title">{{ p.name }}</div>
-                                        <div class="m-row__sub">{{ p.isSmartPlaylist ? 'smart playlist, fills itself' : 'playlist' }}</div>
+                                        <div class="m-row__sub">{{ p.name === justImported ? 'just imported' : p.isSmartPlaylist ? 'smart playlist, fills itself' : 'playlist' }}</div>
                                     </div>
                                 </button>
                             }
@@ -471,6 +474,13 @@
     }
     @if (addToPlaylistTracks) {
         <app-mobile-add-to-playlist [tracks]="addToPlaylistTracks" (done)="onAddedToPlaylists($event)" (cancel)="addToPlaylistTracks = undefined"></app-mobile-add-to-playlist>
+    }
+
+    @if (exporting; as x) {
+        <app-mobile-playlist-export [playlist]="x.playlist" [trackCount]="x.trackCount" (close)="exporting = undefined" (toast)="showToast($event)"></app-mobile-playlist-export>
+    }
+    @if (importing; as i) {
+        <app-mobile-playlist-import [preview]="i" (close)="importing = undefined" (imported)="onPlaylistImportedAsync($event)" (toast)="showToast($event)"></app-mobile-playlist-import>
     }
 
     @if (toast) {
