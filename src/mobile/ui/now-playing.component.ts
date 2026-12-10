@@ -1,12 +1,12 @@
-import { Component, ElementRef, EventEmitter, OnDestroy, OnInit, Output } from '@angular/core';
+import { Component, ElementRef, EventEmitter, NgZone, OnDestroy, OnInit, Output } from '@angular/core';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import { Subscription } from 'rxjs';
 import { PlaybackService } from '../../app/services/playback/playback.service';
 import { PlaybackProgress } from '../../app/services/playback/playback-progress';
 import { LoopMode } from '../../app/services/playback/loop-mode';
 import { TrackModel } from '../../app/services/track/track-model';
-import { LyricsServiceBase } from '../../app/services/lyrics/lyrics.service.base';
-import { OnlinePolicy } from '../../app/common/io/online-policy';
+import { MobileLyricsService } from './mobile-lyrics.service';
+import { LyricLine, lineIndexAt } from './lrc';
 import { MobileAlbumArtComponent } from './album-art.component';
 import { MobileBridgeService } from './mobile-bridge.service';
 import { MobileLibraryService } from './mobile-library.service';
@@ -43,11 +43,45 @@ import { ArtPalette, artPalette, isLightColor, mainColor } from './art-colors';
                             <app-mobile-album-art class="m-np__art" [track]="t" [size]="800"></app-mobile-album-art>
                         }
                         @case ('lyrics') {
-                            <div class="m-np__lyrics">
+                            <div
+                                class="m-np__lyrics"
+                                [class.is-synced]="lyricsSynced"
+                                (touchstart)="lyricsTouched()"
+                                (wheel)="lyricsTouched()"
+                                (pointerdown)="lyricsTouched()"
+                            >
+                                @if (lyricsNeedAccess && !mobileLyrics.promptDismissed) {
+                                    <div class="m-lyrics__access">
+                                        <i class="las la-folder-open"></i>
+                                        <div>
+                                            <div>Synced lyrics from the .lrc files beside your songs need access to your Music folder.</div>
+                                            <div class="m-lyrics__access-buttons">
+                                                <button class="m-lyrics__allow" (click)="allowLyricsFolderAsync()">Allow access</button>
+                                                <button (click)="mobileLyrics.promptDismissed = true">Not now</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
                                 @if (lyricsLoading) {
                                     <div class="m-empty">Looking for lyrics…</div>
-                                } @else if (lyrics) {
-                                    <pre>{{ lyrics }}</pre>
+                                } @else if (lyricLines.length > 0) {
+                                    @if (lyricsSynced) {
+                                        <div class="m-lyrics">
+                                            @for (l of lyricLines; track $index) {
+                                                <p
+                                                    class="m-lyrics__line"
+                                                    [class.is-now]="$index === lyricIndex"
+                                                    [class.is-past]="$index < lyricIndex"
+                                                    [class.is-gap]="!l.text"
+                                                    (click)="seekToLyricAsync($index)"
+                                                >
+                                                    {{ l.text || '♪' }}
+                                                </p>
+                                            }
+                                        </div>
+                                    } @else {
+                                        <pre>{{ lyrics }}</pre>
+                                    }
                                 } @else {
                                     @if (lyricsWaitingForWifi) {
                                         <div class="m-empty">No lyrics in this song's file. Online lyrics load on Wi-Fi (see Settings).</div>
@@ -172,6 +206,15 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     public lyricsLoading: boolean = false;
     // No lyrics because online lookups are limited to Wi-Fi and the phone is on mobile data.
     public lyricsWaitingForWifi: boolean = false;
+    /** The lines, with their times when the lyrics are synced. */
+    public lyricLines: LyricLine[] = [];
+    public lyricsSynced: boolean = false;
+    /** The synced line being sung (-1 before the first). */
+    public lyricIndex: number = -1;
+    /** The app may not look for a .lrc file beside this song yet. */
+    public lyricsNeedAccess: boolean = false;
+    private lyricsClock?: ReturnType<typeof setInterval>;
+    private userScrolledAt: number = 0;
     /** A queue song is being dragged; taps that end a drag don't play anything. */
     public dragging: boolean = false;
     public readonly loopNone = LoopMode.None;
@@ -184,7 +227,8 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         public playback: PlaybackService,
         public library: MobileLibraryService,
         public bridge: MobileBridgeService,
-        private lyricsService: LyricsServiceBase,
+        public mobileLyrics: MobileLyricsService,
+        private zone: NgZone,
         private host: ElementRef<HTMLElement>,
         public songVolumes: SongVolumeService,
         private mobileSettings: MobileSettingsStore,
@@ -284,6 +328,7 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         this.removeBack = this.bridge.pushBackHandler(() => {
             if (this.panel !== 'cover') {
                 this.panel = 'cover';
+                this.stopLyricsClock();
                 return true;
             }
             return false;
@@ -293,6 +338,7 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     public ngOnDestroy(): void {
         this.subscriptions.unsubscribe();
         this.removeBack?.();
+        this.stopLyricsClock();
     }
 
     public playQueued(q: TrackModel): void {
@@ -309,7 +355,14 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
 
     public togglePanel(p: 'lyrics' | 'queue'): void {
         this.panel = this.panel === p ? 'cover' : p;
-        if (this.panel === 'lyrics') void this.loadLyricsAsync();
+        this.stopLyricsClock();
+        if (this.panel === 'lyrics') {
+            if (this.lyricsFor === this.track?.path && this.lyricsSynced) {
+                this.userScrolledAt = 0;
+                setTimeout(() => this.startLyricsClock(true));
+            }
+            void this.loadLyricsAsync();
+        }
         if (this.panel === 'queue') this.scrollQueueToCurrent(false);
     }
 
@@ -334,18 +387,95 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         this.lyricsFor = t.path;
         this.lyricsLoading = true;
         this.lyrics = '';
+        this.lyricLines = [];
+        this.lyricsSynced = false;
+        this.lyricIndex = -1;
         this.lyricsWaitingForWifi = false;
+        this.stopLyricsClock();
         try {
-            const result = await this.lyricsService.getLyricsAsync(t);
-            if (this.lyricsFor === t.path) this.lyrics = result?.plainText || (result?.textLines ?? []).join('\n');
-            if (this.lyricsFor === t.path && !this.lyrics && !(await OnlinePolicy.isAllowedAsync())) {
+            const result = await this.mobileLyrics.getAsync(t);
+            if (this.lyricsFor !== t.path) return;
+            this.lyricLines = result.lines;
+            this.lyricsSynced = result.synced;
+            this.lyrics = result.lines.map((l) => l.text).join('\n');
+            this.lyricsNeedAccess = result.needsAccess;
+            if (result.waitingForWifi) {
                 this.lyricsWaitingForWifi = true;
                 this.lyricsFor = ''; // look again next time, maybe on Wi-Fi by then
             }
         } catch {
             this.lyrics = '';
+            this.lyricLines = [];
         } finally {
             this.lyricsLoading = false;
+        }
+        if (this.lyricsSynced && this.panel === 'lyrics') {
+            this.userScrolledAt = 0;
+            this.startLyricsClock(true);
+        }
+    }
+
+    /**
+     * Synced lyrics follow the song: a few times a second the line being sung is looked up, and
+     * when it changes it's highlighted and scrolled to (unless the list was just scrolled by hand).
+     */
+    private startLyricsClock(jump: boolean): void {
+        this.stopLyricsClock();
+        let first = jump;
+        this.zone.runOutsideAngular(() => {
+            const update = (): void => {
+                // A little early: a line lights up as it starts rather than just after.
+                const index = lineIndexAt(this.lyricLines, this.playback.audioPlayer.progressSeconds + 0.15);
+                if (index !== this.lyricIndex || first) {
+                    this.zone.run(() => (this.lyricIndex = index));
+                    this.scrollToLyric(first);
+                    first = false;
+                }
+            };
+            update();
+            this.lyricsClock = setInterval(update, 150);
+        });
+    }
+
+    private stopLyricsClock(): void {
+        if (this.lyricsClock !== undefined) clearInterval(this.lyricsClock);
+        this.lyricsClock = undefined;
+    }
+
+    public lyricsTouched(): void {
+        this.userScrolledAt = Date.now();
+    }
+
+    private scrollToLyric(instant: boolean): void {
+        if (!instant && Date.now() - this.userScrolledAt < 4000) return;
+        // After Angular has drawn the new highlight.
+        setTimeout(() => {
+            const list = this.host.nativeElement.querySelector<HTMLElement>('.m-np__lyrics');
+            const lines = list?.querySelectorAll<HTMLElement>('.m-lyrics__line');
+            if (!list || !lines || lines.length === 0) return;
+            const line = lines[Math.max(0, this.lyricIndex)];
+            const top = line.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+            list.scrollTo({ top: Math.max(0, top - list.clientHeight * 0.35), behavior: instant ? 'auto' : 'smooth' });
+        });
+    }
+
+    /** Tap a line to play from there. */
+    public async seekToLyricAsync(index: number): Promise<void> {
+        const line = this.lyricLines[index];
+        const total = this.playback.audioPlayer.totalSeconds || this.progress.totalSeconds;
+        if (!line || !(total > 0)) return;
+        this.userScrolledAt = 0;
+        this.lyricIndex = index;
+        this.scrollToLyric(false);
+        await this.playback.skipByFractionOfTotalSecondsAsync(Math.min(line.time / total, 0.999));
+        this.progress = this.playback.getCurrentProgress();
+    }
+
+    public async allowLyricsFolderAsync(): Promise<void> {
+        if (await this.mobileLyrics.pickFolderAsync()) {
+            this.lyricsNeedAccess = false;
+            this.lyricsFor = '';
+            await this.loadLyricsAsync();
         }
     }
 
