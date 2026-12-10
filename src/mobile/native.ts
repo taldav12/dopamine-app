@@ -84,6 +84,8 @@ export interface DopamineNativePlugin {
     playerSetNext(options: { track?: NowPlayingInfo; tracks?: NowPlayingInfo[]; afterPath?: string; append?: boolean }): Promise<void>;
     /** Song volume: the level of every song that isn't at 100% (path → percent, 50 to 200). */
     playerSetSongVolumes(options: { volumes: Record<string, number> }): Promise<void>;
+    /** Mono audio: both ears get the same mix (for one earbud). Remembered by the player. */
+    playerSetMono(options: { enabled: boolean }): Promise<void>;
     playerPlay(): Promise<void>;
     playerPause(): Promise<void>;
     playerStop(): Promise<void>;

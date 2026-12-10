@@ -11,12 +11,18 @@ import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.OptIn;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.ForwardingPlayer;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.common.audio.AudioProcessor;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.audio.AudioSink;
+import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.extractor.DefaultExtractorsFactory;
@@ -189,10 +195,12 @@ public class PlaybackService extends MediaLibraryService {
         if (listener != null) listener.onButton(button);
     }
 
+    @OptIn(markerClass = UnstableApi.class)
     @Override
     public void onCreate() {
         super.onCreate();
         instance = this;
+        MonoAudioProcessor.load(this);
 
         AudioAttributes attrs = new AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -204,7 +212,18 @@ public class PlaybackService extends MediaLibraryService {
         DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)
             .setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING);
-        player = new ExoPlayer.Builder(this)
+        // The audio chain gets the mono mixer (see MonoAudioProcessor), which only mixes while switched on.
+        DefaultRenderersFactory renderers = new DefaultRenderersFactory(this) {
+            @Override
+            protected AudioSink buildAudioSink(android.content.Context context, boolean enableFloatOutput, boolean enableAudioTrackPlaybackParams) {
+                return new DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(new AudioProcessor[] {new MonoAudioProcessor()})
+                    .build();
+            }
+        };
+        player = new ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(new DefaultMediaSourceFactory(this, extractors))
             .setAudioAttributes(attrs, true)
             .setHandleAudioBecomingNoisy(true)

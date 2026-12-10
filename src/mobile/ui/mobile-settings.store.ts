@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { CarTab, cleanCarTabs } from './car-library';
+import { DopamineNative } from '../native';
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
 const vfs = require('../shims/vfs');
 
@@ -18,6 +19,8 @@ interface MobileSettingsData {
     songVolumeBadges: boolean;
     // Now playing takes its colors from the album cover.
     artColors: boolean;
+    // Mono audio: the same sound in both ears, for when you wear one earbud.
+    monoAudio: boolean;
     // When the last backup was saved (ms since epoch), 0 for never.
     lastBackupAt: number;
     // The sleep timer's last choice: minutes, 'custom', 'song' or 'queue'; the custom length; fade out.
@@ -36,6 +39,7 @@ const DEFAULTS: MobileSettingsData = {
     widgetOpacity: 95,
     songVolumeBadges: true,
     artColors: true,
+    monoAudio: false,
     lastBackupAt: 0,
     sleepTimerChoice: 30,
     sleepTimerCustomMinutes: 25,
@@ -112,6 +116,25 @@ export class MobileSettingsStore {
     public set artColors(v: boolean) {
         this.data.artColors = v;
         this.save();
+    }
+
+    public get monoAudio(): boolean {
+        return this.data.monoAudio ?? false;
+    }
+
+    public set monoAudio(v: boolean) {
+        this.data.monoAudio = v;
+        this.save();
+        this.applyMono();
+    }
+
+    /** The player mixes the sound down itself, also when the app is asleep. */
+    public applyMono(): void {
+        try {
+            void DopamineNative.playerSetMono({ enabled: this.monoAudio }).catch(() => undefined);
+        } catch {
+            // Nothing to tell the player about (no native side).
+        }
     }
 
     public get onlineWifiOnly(): boolean {

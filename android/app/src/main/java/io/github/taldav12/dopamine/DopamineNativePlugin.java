@@ -323,6 +323,14 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
         });
     }
 
+    /** Mono audio: { enabled }. Both ears get the same mix, for when you wear one earbud. */
+    @PluginMethod
+    public void playerSetMono(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        MonoAudioProcessor.set(getContext(), enabled);
+        call.resolve();
+    }
+
     @PluginMethod
     public void playerPlay(PluginCall call) {
         withController(call, Player::play);

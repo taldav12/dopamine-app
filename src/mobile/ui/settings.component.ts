@@ -83,6 +83,16 @@ import { CarLibraryService } from './car-library.service';
                 <input type="checkbox" class="m-switch" [checked]="mobile.artColors" (change)="mobile.artColors = $any($event.target).checked" />
             </label>
 
+            <h2>audio</h2>
+            <label class="m-set">
+                <i class="las la-headphones"></i>
+                <div class="m-set__text">
+                    <div>Mono audio</div>
+                    <div class="m-set__sub">Play the same sound in both ears, so you don't miss anything when you wear one earbud</div>
+                </div>
+                <input type="checkbox" class="m-switch" [checked]="mobile.monoAudio" (change)="mobile.monoAudio = $any($event.target).checked" />
+            </label>
+
             <h2>widgets</h2>
             <div class="m-set m-set--slider">
                 <div class="m-set__text">

@@ -219,6 +219,10 @@ export class DopamineNativeWeb extends WebPlugin {
         // The browser stand-in plays nothing, so there is nothing to turn up or down.
     }
 
+    public async playerSetMono(): Promise<void> {
+        // The browser stand-in plays nothing, so there is nothing to mix down.
+    }
+
     public async playerPlay(): Promise<void> {
         this.tick();
         this.isPlaying = true;
