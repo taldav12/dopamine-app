@@ -2,6 +2,7 @@ import { Component, EventEmitter, OnDestroy, OnInit, Output } from '@angular/cor
 import { Subscription } from 'rxjs';
 import { SettingsBase } from '../../app/common/settings/settings.base';
 import { IndexingService } from '../../app/services/indexing/indexing.service';
+import { MobileLyricsService } from './mobile-lyrics.service';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { MetadataLookupService } from './metadata-lookup.service';
 import { MobileLibraryService } from './mobile-library.service';
@@ -65,6 +66,14 @@ import { CarLibraryService } from './car-library.service';
                     <div class="m-set__sub">{{ foldersSummary }}</div>
                 </div>
                 <i class="las la-angle-right m-set__chevron"></i>
+            </button>
+
+            <button class="m-set m-set--action" (click)="lyricsFolderAsync()">
+                <i class="las la-microphone-alt"></i>
+                <div class="m-set__text">
+                    <div>Lyrics files (.lrc)</div>
+                    <div class="m-set__sub">{{ lyricsFoldersSummary }}</div>
+                </div>
             </button>
 
             <label class="m-set">
@@ -258,7 +267,25 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
         private bridge: MobileBridgeService,
         private backups: BackupService,
         private carLibrary: CarLibraryService,
+        private lyrics: MobileLyricsService,
     ) {}
+
+    public lyricsFolders: string[] = [];
+
+    public get lyricsFoldersSummary(): string {
+        if (this.lyricsFolders.length === 0) return 'Allow access to your Music folder to show synced lyrics from the .lrc files beside your songs';
+        const names = this.lyricsFolders.map((f) => f.replace(/^\/storage\/emulated\/0\/?/, '').replace(/^\/storage\/[^/]+\/?/, 'SD card/') || 'Phone storage');
+        return `Reading lyrics files in ${names.join(', ')}. Tap to pick another folder`;
+    }
+
+    /** Lets the app read .lrc files: Android asks which folder (the Music folder). */
+    public async lyricsFolderAsync(): Promise<void> {
+        try {
+            if (await this.lyrics.pickFolderAsync()) this.lyricsFolders = await this.lyrics.foldersAsync();
+        } catch {
+            // The picker isn't there (very old phones): nothing changes.
+        }
+    }
 
     public isCarTab(tab: CarTab): boolean {
         return this.mobile.carTabs.includes(tab);
@@ -288,6 +315,7 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
     }
 
     public ngOnInit(): void {
+        void this.lyrics.foldersAsync().then((f) => (this.lyricsFolders = f));
         this.opacity = this.mobile.widgetOpacity;
         this.refreshPending();
         this.subscriptions.add(this.lookup.progress$.subscribe((p) => (this.lookupStatus = p)));

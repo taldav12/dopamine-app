@@ -123,6 +123,16 @@ export interface DopamineNativePlugin {
     carTakePendingLoves(): Promise<{ loves: Array<{ path: string; loved: boolean }> }>;
     /** The songs the player holds (played ones included) and which one is playing. */
     playerGetQueue(): Promise<{ paths: string[]; index: number }>;
+    /**
+     * The lyrics file (.lrc) next to a song. needsAccess: Android doesn't let the app look in the
+     * song's folder until the user picks it once (pickLyricsFolder).
+     */
+    readLyricsFile(options: { path: string }): Promise<{ text?: string; needsAccess?: boolean }>;
+    /** Folders the app may read lyrics files from, as paths. */
+    getLyricsFolders(): Promise<{ folders: string[] }>;
+    /** Asks the user to pick their music folder, which Android then lets the app read. */
+    pickLyricsFolder(): Promise<{ granted: boolean; folders?: string[] }>;
+    forgetLyricsFolders(): Promise<void>;
     openUrl(options: { url: string }): Promise<void>;
     getPendingLaunchAction(): Promise<{ action?: string }>;
 

@@ -319,6 +319,35 @@ export class DopamineNativeWeb extends WebPlugin {
         this.pendingLoves.push({ path, loved });
     }
 
+    // Lyrics files: Golden Hour has one. Like a phone, the Music folder has to be allowed first
+    // (browser tests can set lyricsFolders to skip that).
+    public lyricsFolders: string[] = [];
+
+    public async readLyricsFile(o: { path: string }): Promise<{ text?: string; needsAccess?: boolean }> {
+        if (!this.lyricsFolders.some((f) => o.path.startsWith(f + '/'))) return { needsAccess: true };
+        if (!o.path.endsWith('Golden Hour.mp3')) return {};
+        const lines = [
+            'Morning light on the window', 'Coffee going cold', 'You were humming something', "That I'd heard before", '',
+            'Golden hour, golden hour', 'Hold the sun a little longer', 'Golden hour, golden hour', "Don't let it go",
+            'Streets are getting quiet', 'Shadows getting long', 'Every little moment', 'Sounds just like a song',
+        ];
+        const lrc = ['[ar:Ara Okafor]', '[ti:Golden Hour]', '[00:00.00]', ...lines.map((l, i) => `[00:${String(4 + i * 4).padStart(2, '0')}.50]${l}`)];
+        return { text: lrc.join('\n') };
+    }
+
+    public async getLyricsFolders(): Promise<{ folders: string[] }> {
+        return { folders: [...this.lyricsFolders] };
+    }
+
+    public async pickLyricsFolder(): Promise<{ granted: boolean; folders?: string[] }> {
+        this.lyricsFolders = ['/storage/emulated/0/Music'];
+        return { granted: true, folders: [...this.lyricsFolders] };
+    }
+
+    public async forgetLyricsFolders(): Promise<void> {
+        this.lyricsFolders = [];
+    }
+
     public async openUrl(o: { url: string }): Promise<void> {
         window.open(o.url, '_blank');
     }

@@ -16,10 +16,12 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Log;
 
+import androidx.activity.result.ActivityResult;
 import androidx.annotation.NonNull;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
@@ -41,6 +43,7 @@ import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
@@ -588,6 +591,66 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
      * pictures (collection "pictures"), so they show up in the gallery. The content is either
      * text or base64 bytes.
      */
+    /** The lyrics file next to a song (text), or needsAccess when the app may not look there. */
+    @PluginMethod
+    public void readLyricsFile(PluginCall call) {
+        String path = call.getString("path", "");
+        io.execute(() -> {
+            try {
+                LyricsFiles.Result r = LyricsFiles.read(getContext(), path);
+                JSObject ret = new JSObject();
+                if (r.text != null) ret.put("text", r.text);
+                ret.put("needsAccess", r.needsAccess);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("Could not read lyrics: " + e.getMessage(), e);
+            }
+        });
+    }
+
+    /** Folders the app may read lyrics files from. */
+    @PluginMethod
+    public void getLyricsFolders(PluginCall call) {
+        JSArray folders = new JSArray();
+        for (String f : LyricsFiles.grantedFolders(getContext())) folders.put(f);
+        call.resolve(new JSObject().put("folders", folders));
+    }
+
+    /** Lets the user pick the music folder (once): Android remembers the choice. */
+    @PluginMethod
+    public void pickLyricsFolder(PluginCall call) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        if (Build.VERSION.SDK_INT >= 26) intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, LyricsFiles.musicFolderUri());
+        startActivityForResult(call, intent, "lyricsFolderPicked");
+    }
+
+    @ActivityCallback
+    private void lyricsFolderPicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        Uri tree = data != null ? data.getData() : null;
+        if (result.getResultCode() != android.app.Activity.RESULT_OK || tree == null) {
+            call.resolve(new JSObject().put("granted", false));
+            return;
+        }
+        try {
+            getContext().getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (SecurityException e) {
+            call.resolve(new JSObject().put("granted", false));
+            return;
+        }
+        JSArray folders = new JSArray();
+        for (String f : LyricsFiles.grantedFolders(getContext())) folders.put(f);
+        call.resolve(new JSObject().put("granted", true).put("folders", folders));
+    }
+
+    @PluginMethod
+    public void forgetLyricsFolders(PluginCall call) {
+        LyricsFiles.forgetFolders(getContext());
+        call.resolve();
+    }
+
     @PluginMethod
     public void saveToDownloads(PluginCall call) {
         String name = call.getString("fileName", "export.txt");
