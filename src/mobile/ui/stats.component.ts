@@ -352,8 +352,8 @@ const PALETTES: Array<[string, string, string]> = [
                 gap: 4px;
                 padding: 18px;
                 border-radius: 16px;
-                background: var(--m-accent);
-                color: #0b1420 !important;
+                background: color-mix(in srgb, var(--m-accent) 82%, #000);
+                color: #fff !important;
             }
             .s-sum__label {
                 font-size: 14px;
