@@ -35,6 +35,7 @@ import { Mix, MixSet } from './mixes';
 import { MixesService } from './mixes.service';
 import { MobilePlaylistExportComponent, MobilePlaylistImportComponent } from './playlist-transfer.component';
 import { CoverTints } from './cover-tint';
+import { genreIconStyle } from './genre-icons';
 import { ArtPalette, isLightColor } from './art-colors';
 import { toFileUrl } from '../../app/common/utils/file-url';
 import { Constants } from '../../app/common/application/constants';
@@ -340,6 +341,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     public openArtist(artist: MobileArtist): void {
         this.push({ kind: 'artist', artist, albums: this.library.albumsForArtist(artist) });
+    }
+
+    public genreStyle(name: string): Record<string, string> {
+        return genreIconStyle(name);
     }
 
     public openGenre(genre: GenreModel): void {

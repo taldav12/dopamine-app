@@ -1,0 +1,101 @@
+// Original line-icon glyphs for common genres (24px grid, stroke drawn).
+// Genres are matched by name (exact alias first, then a word inside the name);
+// anything else gets a music note and a colour picked from the name.
+
+export interface GenreIcon {
+    color: string;
+    svg: string;
+}
+
+interface GenreDef extends GenreIcon {
+    name: string;
+    match: string[];
+}
+
+const GENRES: GenreDef[] = [
+    { name: "Pop", color: '#E8417A', svg: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/>', match: ["pop", "k-pop", "kpop", "j-pop", "synthpop", "dance pop", "teen pop"] },
+    { name: "Rock", color: '#C2410C', svg: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>', match: ["rock", "hard rock", "classic rock", "rock & roll", "rock and roll", "soft rock", "prog rock", "progressive rock"] },
+    { name: "Hip-Hop", color: '#6D28D9', svg: '<rect x="3" y="8" width="18" height="12" rx="2"/><circle cx="8" cy="14" r="3"/><circle cx="16" cy="14" r="3"/><path d="M7 8V5h10v3"/>', match: ["hip-hop", "hip hop", "hiphop", "rap", "trap", "hip-hop/rap", "grime", "drill"] },
+    { name: "R&B", color: '#9D174D', svg: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 5.5-7 10-7 10z"/>', match: ["r&b", "rnb", "r and b", "rhythm and blues", "r&b/soul", "contemporary r&b"] },
+    { name: "Electronic", color: '#0E7490', svg: '<path d="M3 12h3l2-6 3 12 3-9 2 3h5"/>', match: ["electronic", "electronica", "electro", "edm", "techno", "trance", "dubstep", "drum and bass", "drum & bass", "dnb", "idm", "synthwave"] },
+    { name: "Dance", color: '#7C3AED', svg: '<circle cx="12" cy="14" r="7"/><path d="M12 2v5M5 14h14M12 7c-3 3-3 11 0 14M12 7c3 3 3 11 0 14"/>', match: ["dance", "house", "disco", "deep house", "club", "eurodance", "dance/electronic"] },
+    { name: "Indie", color: '#15803D', svg: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="8.5" cy="11" r="1.8"/><circle cx="15.5" cy="11" r="1.8"/><path d="m7 18 1.5-3h7l1.5 3"/>', match: ["indie", "indie pop", "indie rock", "lo-fi", "lofi"] },
+    { name: "Alternative", color: '#475569', svg: '<path d="M12 21C6 15 4 10 5 6c2-3 12-3 14 0 1 4-1 9-7 15z"/>', match: ["alternative", "alt", "alternative rock", "alt-rock", "grunge", "emo", "new wave", "post-punk"] },
+    { name: "Metal", color: '#3F3F46', svg: '<path d="M12 21c-4 0-6-3-6-6 0-4 4-6 4-10 2 2 3 4 3 6 1-1 2-2 2-3 2 2 3 4 3 7 0 3-2 6-6 6z"/>', match: ["metal", "heavy metal", "death metal", "black metal", "thrash metal", "metalcore", "nu metal", "hardcore"] },
+    { name: "Punk", color: '#DB2777', svg: '<circle cx="6" cy="18" r="2.2"/><path d="M7.6 16.4 17.5 6.5a2.1 2.1 0 0 0-3-3L5 13"/>', match: ["punk", "punk rock", "pop punk", "pop-punk", "ska"] },
+    { name: "Jazz", color: '#B45309', svg: '<path d="M14 3h4M16 3v9c0 5-3 8-6.5 8S5 18 5 15.5 7 13 8.5 13H10"/><path d="M13 7h3M13 10h3"/>', match: ["jazz", "smooth jazz", "swing", "bebop", "big band", "fusion"] },
+    { name: "Blues", color: '#1D4ED8', svg: '<circle cx="8" cy="16" r="4.5"/><path d="M11 13 19 5M17 3l4 4"/>', match: ["blues", "delta blues"] },
+    { name: "Classical", color: '#92400E', svg: '<path d="M12 2v4M9 6c-2 1-2 4 0 5-2 1-2 5 3 7 5-2 5-6 3-7 2-1 2-4 0-5z"/><path d="M12 9v6"/>', match: ["classical", "classic", "orchestral", "opera", "baroque", "piano", "instrumental"] },
+    { name: "Country", color: '#A16207', svg: '<path d="M3 15c3 3 15 3 18 0"/><path d="M7 15c0-4 1-9 5-9s5 5 5 9"/>', match: ["country", "americana", "bluegrass"] },
+    { name: "Folk", color: '#4D7C0F', svg: '<circle cx="9" cy="15" r="5"/><circle cx="9" cy="15" r="1.8"/><path d="M13 11 20 4"/>', match: ["folk", "singer-songwriter", "singer/songwriter", "acoustic", "world", "celtic"] },
+    { name: "Reggae", color: '#047857', svg: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>', match: ["reggae", "dancehall", "dub", "reggaeton", "afrobeats", "afrobeat"] },
+    { name: "Latin", color: '#DC2626', svg: '<ellipse cx="8" cy="8" rx="4" ry="4.5"/><ellipse cx="16" cy="9" rx="3.5" ry="4"/><path d="m9.5 12 3 8M15 13l-1 7"/>', match: ["latin", "latino", "salsa", "bachata", "cumbia", "bossa nova", "samba", "flamenco", "tango", "latin pop"] },
+    { name: "Soul", color: '#7E22CE', svg: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 6a6 6 0 0 1 6 6"/>', match: ["soul", "funk", "motown", "neo soul", "neo-soul", "gospel"] },
+    { name: "Soundtrack", color: '#334155', svg: '<rect x="3" y="9" width="18" height="11" rx="1.5"/><path d="m3 9 2-5 16 1-1.5 4M8 4.5 7 9M13 5l-1 4"/>', match: ["soundtrack", "score", "film score", "ost", "musical", "anime", "video game", "game", "soundtracks"] },
+    { name: "Ambient", color: '#0F766E', svg: '<path d="M3 9c3-3 6 3 9 0s6 3 9 0M3 15c3-3 6 3 9 0s6 3 9 0"/>', match: ["ambient", "chill", "chillout", "new age", "downtempo", "meditation", "relax", "sleep"] },
+];
+
+const FALLBACK_SVG = '<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>';
+const FALLBACK_COLORS = ['#0E7490', '#6D28D9', '#B45309', '#15803D', '#9D174D', '#1D4ED8', '#475569', '#C2410C'];
+
+const exact = new Map<string, GenreDef>();
+for (const g of GENRES) {
+    for (const m of g.match) {
+        exact.set(m, g);
+    }
+}
+
+// Longer aliases first, so "indie rock" beats "rock".
+const escape = (text: string): string => text.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
+const words: [RegExp, GenreDef][] = [...exact.entries()]
+    .filter(([alias]) => alias.length > 2)
+    .sort((a, b) => b[0].length - a[0].length)
+    .map(([alias, g]) => [new RegExp(`(^|[^a-z])${escape(alias)}([^a-z]|$)`), g]);
+
+function normalize(name: string): string {
+    return (name ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function hash(text: string): number {
+    let h = 0;
+    for (let i = 0; i < text.length; i++) {
+        h = (h * 31 + text.charCodeAt(i)) | 0;
+    }
+    return Math.abs(h);
+}
+
+export function genreIcon(name: string): GenreIcon {
+    const key = normalize(name);
+    const hit = exact.get(key);
+    if (hit) {
+        return hit;
+    }
+    for (const [pattern, g] of words) {
+        if (pattern.test(key)) {
+            return g;
+        }
+    }
+    return { color: FALLBACK_COLORS[hash(key) % FALLBACK_COLORS.length], svg: FALLBACK_SVG };
+}
+
+const styleCache = new Map<string, Record<string, string>>();
+
+/** Inline style for a genre thumbnail: colour gradient plus the white glyph. */
+export function genreIconStyle(name: string): Record<string, string> {
+    const key = normalize(name);
+    let style = styleCache.get(key);
+    if (!style) {
+        const icon = genreIcon(name);
+        const svg =
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" ' +
+            `stroke-linecap="round" stroke-linejoin="round">${icon.svg}</svg>`;
+        style = {
+            'background-image': `url("data:image/svg+xml,${encodeURIComponent(svg)}"), linear-gradient(140deg, ${icon.color}, color-mix(in srgb, ${icon.color} 60%, #000))`,
+            'background-repeat': 'no-repeat',
+            'background-position': 'center',
+            'background-size': '55% 55%, 100% 100%',
+        };
+        styleCache.set(key, style);
+    }
+    return style;
+}

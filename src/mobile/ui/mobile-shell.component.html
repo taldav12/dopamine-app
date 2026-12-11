@@ -255,7 +255,7 @@
                             @if (visitedTabs.has('genres')) {
                                 <cdk-virtual-scroll-viewport class="m-scroll" [itemSize]="60" [minBufferPx]="600" [maxBufferPx]="1200">
                                     <button *cdkVirtualFor="let g of filteredGenres; trackBy: trackGenre" class="m-row m-row--fixed" (click)="openGenre(g)">
-                                        <div class="m-avatar m-avatar--square"><i class="las la-guitar"></i></div>
+                                        <div class="m-avatar m-avatar--square" [style]="genreStyle(g.displayName)"></div>
                                         <div class="m-row__text"><div class="m-row__title">{{ g.displayName }}</div></div>
                                     </button>
                                     @if (filteredGenres.length === 0) {
@@ -344,7 +344,7 @@
                         (menu)="openMenu($event, $any(view).tracks)"
                     >
                         <div class="m-hero">
-                            <div class="m-hero__art m-hero__art--icon"><i class="las la-guitar"></i></div>
+                            <div class="m-hero__art m-hero__art--icon" [style]="genreStyle($any(view).genre.displayName)"></div>
                             <h2 class="m-hero__title">{{ $any(view).genre.displayName }}</h2>
                             <div class="m-hero__meta">Genre · {{ trackCountLabel($any(view).tracks.length) }}</div>
                             <div class="m-hero__actions">
