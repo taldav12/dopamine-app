@@ -28,6 +28,7 @@ import { MobileAlbumArtComponent } from './album-art.component';
 import { ArtistPhotoService } from './artist-photo.service';
 import { MobileLibraryService } from './mobile-library.service';
 import { loadImageAsync, renderSummaryPngAsync } from './summary-image';
+import { genreIconStyle } from './genre-icons';
 
 type Screen = 'summary' | 'details';
 type ListTab = 'artists' | 'albums' | 'songs' | 'genres';
@@ -45,6 +46,8 @@ interface Row {
     artLabel: string;
     /** Artist rows: the name to show a photo for. */
     photoFor?: string;
+    /** Genre rows: background style that draws the genre icon. */
+    iconStyle?: Record<string, string>;
     round: boolean;
     open: () => void;
 }
@@ -167,7 +170,11 @@ const PALETTES: Array<[string, string, string]> = [
                                     <span class="s-sum__name">{{ topArtist?.artist ?? '–' }}</span>
                                 </button>
                                 <button class="s-sum__tile" [style.background]="palette[0]" (click)="openList('genres')">
-                                    <span class="s-sum__icon"><i class="las la-compact-disc"></i></span>
+                                    @if (topGenre !== '–') {
+                                        <span class="s-sum__icon" [style]="genreStyle(topGenre)"></span>
+                                    } @else {
+                                        <span class="s-sum__icon"><i class="las la-compact-disc"></i></span>
+                                    }
                                     <span class="s-sum__label">Top genre</span>
                                     <span class="s-sum__name">{{ topGenre }}</span>
                                 </button>
@@ -297,7 +304,7 @@ const PALETTES: Array<[string, string, string]> = [
                 @for (r of rows; track r.id) {
                     <button class="s-row" (click)="r.open()">
                         <span class="s-rank">{{ r.rank }}</span>
-                        <span class="s-thumb" [class.is-round]="r.round">
+                        <span class="s-thumb" [class.is-round]="r.round" [style]="r.iconStyle ?? null">
                             @if (r.photoFor && photos.get(r.photoFor)) {
                                 <img [src]="photos.get(r.photoFor)" alt="" />
                             } @else if (r.track || r.artLabel) {
@@ -1049,6 +1056,10 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         };
     }
 
+    public genreStyle(name: string): Record<string, string> {
+        return genreIconStyle(name);
+    }
+
     private genreRow(g: GenreStat, i: number): Row {
         return {
             id: 'g:' + g.genre,
@@ -1058,6 +1069,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
             time: formatPlaytime(g.playtimeMs),
             meta: g.plays === 1 ? '1 play' : `${g.plays} plays`,
             artLabel: '',
+            iconStyle: genreIconStyle(g.genre),
             round: false,
             open: () => undefined,
         };
