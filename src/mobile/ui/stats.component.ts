@@ -28,7 +28,8 @@ import { MobileAlbumArtComponent } from './album-art.component';
 import { ArtistPhotoService } from './artist-photo.service';
 import { MobileLibraryService } from './mobile-library.service';
 import { loadImageAsync, renderSummaryPngAsync } from './summary-image';
-import { genreIconStyle } from './genre-icons';
+import { genreIcon, genreIconStyle } from './genre-icons';
+import { imageMainColorAsync, tileBackground, tileBackgroundHex } from './art-colors';
 
 type Screen = 'summary' | 'details';
 type ListTab = 'artists' | 'albums' | 'songs' | 'genres';
@@ -158,7 +159,7 @@ const PALETTES: Array<[string, string, string]> = [
                                 </span>
                             </button>
                             <div class="s-sum__pair">
-                                <button class="s-sum__tile" [style.background]="palette[1]" (click)="topArtist && openArtist(topArtist)">
+                                <button class="s-sum__tile" [style.background]="artistTile || palette[1]" (click)="topArtist && openArtist(topArtist)">
                                     <span class="s-sum__photo">
                                         @if (topArtistPhoto) {
                                             <img [src]="topArtistPhoto" alt="" (error)="topArtistPhoto = ''" />
@@ -169,7 +170,7 @@ const PALETTES: Array<[string, string, string]> = [
                                     <span class="s-sum__label">Top artist</span>
                                     <span class="s-sum__name">{{ topArtist?.artist ?? '–' }}</span>
                                 </button>
-                                <button class="s-sum__tile" [style.background]="palette[0]" (click)="openList('genres')">
+                                <button class="s-sum__tile" [style.background]="genreTile || palette[0]" (click)="openList('genres')">
                                     @if (topGenre !== '–') {
                                         <span class="s-sum__icon" [style]="genreStyle(topGenre)"></span>
                                     } @else {
@@ -721,6 +722,10 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     public topArtist?: ArtistStat;
     public topArtistPhoto: string = '';
     public topGenre: string = '–';
+    /** Tile colors taken from the top artist's photo and the top genre's icon ('' = period color). */
+    public artistTile = '';
+    public genreTile = '';
+    private artistTileFor = '';
     public minutesListened: string = '0';
     public overallSkip: string = '–';
     public palette: [string, string, string] = PALETTES[0];
@@ -931,6 +936,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         this.topSongs = r.songs.slice(0, TOP);
         this.topArtist = r.artists[0];
         this.topGenre = r.genres[0]?.genre ?? '–';
+        this.genreTile = r.genres[0] ? tileBackgroundHex(genreIcon(r.genres[0].genre).color) : '';
         this.minutesListened = Math.round(r.playtimeMs / 60_000).toLocaleString();
         const totals = r.songs.reduce((t, s) => ({ skips: t.skips + s.skips, rated: t.rated + s.rated }), { skips: 0, rated: 0 });
         this.overallSkip = formatSkipRatio(totals);
@@ -938,12 +944,26 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         this.palette = PALETTES[index % PALETTES.length];
 
         this.topArtistPhoto = this.topArtist ? (this.photos.get(this.topArtist.key) ?? '') : '';
+        this.tintArtistTile(this.topArtistPhoto);
         const wanted = this.topArtist;
         if (wanted) {
             this.requestPhoto(wanted.key, wanted.artist, (url) => {
-                if (this.topArtist?.key === wanted.key) this.topArtistPhoto = url;
+                if (this.topArtist?.key !== wanted.key) return;
+                this.topArtistPhoto = url;
+                this.tintArtistTile(url);
             });
         }
+    }
+
+    /** Colors the top artist tile from the artist's photo (or back to the period color). */
+    private tintArtistTile(url: string): void {
+        if (url === this.artistTileFor) return;
+        this.artistTileFor = url;
+        this.artistTile = '';
+        if (!url) return;
+        void imageMainColorAsync(url).then((color) => {
+            if (this.artistTileFor === url) this.artistTile = color ? tileBackground(color) : '';
+        });
     }
 
     private rebuild(): void {

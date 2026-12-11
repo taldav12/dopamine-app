@@ -123,3 +123,37 @@ export function isLightColor(css: string): boolean {
     if (!m) return false;
     return rgbToHsl(+m[1], +m[2], +m[3]).l > 0.6;
 }
+
+/** Background for a stats tile in a given color: deep enough for white text, keeping the hue. */
+export function tileBackground(color: Hsl): string {
+    const s = color.s < 0.12 ? 0 : Math.min(color.s, 0.65);
+    const top = hslToHex({ h: color.h, s, l: 0.32 });
+    const bottom = hslToHex({ h: color.h, s, l: 0.17 });
+    return `linear-gradient(140deg, ${top}, ${bottom})`;
+}
+
+/** Same as tileBackground, from a "#rrggbb" color. */
+export function tileBackgroundHex(hex: string): string {
+    const m = hex.match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+    if (!m) return '';
+    return tileBackground(rgbToHsl(parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)));
+}
+
+/** The main color of a picture at a url, or undefined if it can't be read. */
+export async function imageMainColorAsync(url: string): Promise<Hsl | undefined> {
+    try {
+        const img = new Image();
+        // Photos from the web need CORS to be read back from the canvas.
+        if (/^https?:/i.test(url)) img.crossOrigin = 'anonymous';
+        img.src = url;
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 32;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return undefined;
+        ctx.drawImage(img, 0, 0, 32, 32);
+        return mainColor(ctx.getImageData(0, 0, 32, 32).data);
+    } catch {
+        return undefined;
+    }
+}
