@@ -26,7 +26,7 @@ for m in re.finditer(r'<node [^>]*?(?:text|content-desc)="([^"]*)"[^>]*?bounds="
         a, b, c, d = map(int, m.groups()[1:]); print((a + c) // 2, (b + d) // 2); break
 PY
 )
-  if [ -n "$B" ]; then adb shell input tap $B; sleep ${2:-2}; echo "tapped '$1' at $B"; else echo "NOT FOUND: '$1'"; fi
+  if [ -n "$B" ]; then adb shell input tap $B; sleep ${2:-2}; echo "tapped '$1' at $B"; else echo "NOT FOUND: '$1'"; return 1; fi
 }
 
 adb install -r Dopamine.apk
@@ -43,12 +43,18 @@ sleep 30
 adb shell am start -n $PKG/.MainActivity
 sleep 30
 adb shell dumpsys window | grep -E "mCurrentFocus" | tee $OUT/focus.txt
+shot 01-home
+
+# Your library, then the albums list
+tap 257 786 2
+tapText "albums" 2 || tap 120 88 2
 shot 01-library
 
 tap 303 302 3
 shot 02-album
 
-tap 206 223 5
+# The big play button at the top of the album page
+tapText "Play" 5 || tap 368 430 5
 shot 03-playing
 
 sleep 65
@@ -69,13 +75,14 @@ adb shell cmd statusbar expand-notifications; sleep 3
 shot 05-notification
 adb shell cmd statusbar collapse; sleep 2
 
-tap 288 786 3
+tap 360 786 3
 shot 06-stats
 
 tap 299 75 2
 shot 07-stats-top-lists
 
-tap 370 786 3
+# Settings opens from the round button at the top left
+tapText "Settings" 3 || tap 33 31 3
 shot 08-settings
 
 # Screen off and on: playback should keep going
@@ -87,12 +94,13 @@ adb shell input keyevent KEYCODE_MENU; sleep 2
 adb shell dumpsys media_session | grep -E "state=|description=" | head -10 > $OUT/media-session.txt
 
 adb shell am start -n $PKG/.MainActivity; sleep 4
-tap 123 786 3
+tap 257 786 3
+tapText "folders" 3 || tap 380 88 3
 shot 10-folders
-tap 41 786 2
-tap 41 786 2
-tap 167 72 2
+tapText "songs" 2 || tap 230 88 2
 shot 11-songs
+tap 51 786 2
+shot 12-home-after-playing
 
 # Background playback: start near the end of a song, lock the screen, and check the app keeps
 # lining up the following songs (setNext/load) while it is not on screen.

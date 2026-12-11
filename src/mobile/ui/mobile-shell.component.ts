@@ -30,14 +30,27 @@ import { MetadataLookupService } from './metadata-lookup.service';
 import { MetadataService } from '../../app/services/metadata/metadata.service';
 import { MobileErrors } from '../mobile-errors';
 import { ScrollingModule } from '@angular/cdk/scrolling';
+import { NgTemplateOutlet } from '@angular/common';
 import { Mix, MixSet } from './mixes';
 import { MixesService } from './mixes.service';
 import { MobilePlaylistExportComponent, MobilePlaylistImportComponent } from './playlist-transfer.component';
+import { CoverTints } from './cover-tint';
+import { ArtPalette, isLightColor } from './art-colors';
+import { toFileUrl } from '../../app/common/utils/file-url';
 import { PlaylistImportPreview, PlaylistTransferService } from '../../app/services/playlist/playlist-transfer.service';
 import { PLAYLIST_FILE_ACCEPT } from '../../app/services/playlist/playlist-transfer';
 
-type Tab = 'library' | 'folders' | 'playlists' | 'stats' | 'settings';
-type LibraryTab = 'artists' | 'albums' | 'songs' | 'genres';
+type Tab = 'home' | 'library' | 'stats' | 'settings';
+type LibraryTab = 'playlists' | 'albums' | 'artists' | 'songs' | 'genres' | 'folders';
+
+/** A tile in the grid at the top of Home. */
+interface Shortcut {
+    key: string;
+    title: string;
+    kind: 'favorites' | 'mix' | 'album';
+    album?: AlbumModel;
+    mix?: Mix;
+}
 
 type View =
     | { kind: 'root' }
@@ -64,24 +77,27 @@ type View =
         MobilePlaylistExportComponent,
         MobilePlaylistImportComponent,
         ScrollingModule,
+        NgTemplateOutlet,
     ],
     templateUrl: './mobile-shell.component.html',
     styleUrls: ['./mobile-shell.component.scss'],
 })
 export class MobileShellComponent implements OnInit, OnDestroy {
-    public tab: Tab = 'library';
-    public libraryTab: LibraryTab = 'albums';
-    public visitedTabs: Set<LibraryTab> = new Set(['albums']);
+    public tab: Tab = 'home';
+    public libraryTab: LibraryTab = 'playlists';
+    public visitedTabs: Set<LibraryTab> = new Set(['playlists']);
     // Height of one row of album covers: two per row, square covers plus title and artist.
     public albumRowHeight: number = Math.round((Math.min(window.innerWidth, 600) - 44) / 2 + 58);
-    public readonly libraryTabs: LibraryTab[] = ['artists', 'albums', 'songs', 'genres'];
+    public readonly libraryTabs: LibraryTab[] = ['playlists', 'albums', 'artists', 'songs', 'genres', 'folders'];
     public stacks: Record<Tab, View[]> = {
+        home: [{ kind: 'root' }],
         library: [{ kind: 'root' }],
-        folders: [{ kind: 'root' }],
-        playlists: [{ kind: 'root' }],
         stats: [{ kind: 'root' }],
         settings: [{ kind: 'root' }],
     };
+    /** Colors read from covers, for the colored page tops and the mini player. */
+    private tints = new CoverTints(() => this.zone.run(() => this.cd.markForCheck()));
+    private lightTheme?: boolean;
 
     public search: string = '';
     public showSearch: boolean = false;
@@ -219,10 +235,18 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         if (this.tab === tab) {
             this.stacks[tab] = [{ kind: 'root' }];
         }
-        if (tab !== 'playlists') this.justImported = '';
+        if (tab !== 'library') this.justImported = '';
         this.tab = tab;
         this.showSearch = false;
         this.search = '';
+    }
+
+    /** The Search tab: the library with the search box open, on a list it can filter. */
+    public openSearch(): void {
+        this.selectTab('library');
+        this.stacks.library = [{ kind: 'root' }];
+        if (this.libraryTab === 'playlists' || this.libraryTab === 'folders') this.selectLibraryTab('songs');
+        this.showSearch = true;
     }
 
     public push(view: View): void {
@@ -277,8 +301,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         if (this.tab === 'stats' && this.stats?.back()) {
             return true;
         }
-        if (this.tab !== 'library') {
-            this.tab = 'library';
+        if (this.tab !== 'home') {
+            this.tab = 'home';
             return true;
         }
         return false;
@@ -316,11 +340,13 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     }
 
     private async refreshPlaylistViewAsync(): Promise<void> {
-        const stack = this.stacks.playlists;
-        const top = stack[stack.length - 1];
-        if (top.kind === 'playlist') {
-            const tracks = (await this.playlistService.getTracksAsync([top.playlist])).tracks;
-            this.stacks.playlists = [...stack.slice(0, -1), { ...top, tracks }];
+        for (const tab of Object.keys(this.stacks) as Tab[]) {
+            const stack = this.stacks[tab];
+            const top = stack[stack.length - 1];
+            if (top.kind === 'playlist') {
+                const tracks = (await this.playlistService.getTracksAsync([top.playlist])).tracks;
+                this.stacks[tab] = [...stack.slice(0, -1), { ...top, tracks }];
+            }
         }
         await this.loadPlaylistsAsync();
     }
@@ -363,9 +389,103 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return this.cached('favorites', () => this.library.favorites);
     }
 
-    /** Mixes for the Playlists tab (worked out only while it's showing). */
+    /** Mixes for Home (worked out only while it's showing). */
     public get mixes(): MixSet | undefined {
-        return this.tab === 'playlists' ? this.mixesService.mixes : undefined;
+        return this.tab === 'home' ? this.mixesService.mixes : undefined;
+    }
+
+    // ---- Home ----
+
+    public get greeting(): string {
+        const h = new Date().getHours();
+        return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+    }
+
+    /** Albums played most recently, newest first. */
+    public get recentAlbums(): AlbumModel[] {
+        return this.cached('recentAlbums', () =>
+            this.library.albums
+                .filter((a) => a.dateLastPlayedInTicks > 0)
+                .sort((a, b) => b.dateLastPlayedInTicks - a.dateLastPlayedInTicks)
+                .slice(0, 12),
+        );
+    }
+
+    /** Albums added to the library most recently. */
+    public get newAlbums(): AlbumModel[] {
+        return this.cached('newAlbums', () =>
+            this.library.albums
+                .filter((a) => a.dateAddedInTicks > 0)
+                .sort((a, b) => b.dateAddedInTicks - a.dateAddedInTicks)
+                .slice(0, 12),
+        );
+    }
+
+    /** Up to six tiles: Favorites, the first daily mix, On repeat, then recent albums. */
+    public get shortcuts(): Shortcut[] {
+        const mx = this.mixes;
+        const out: Shortcut[] = [{ key: 'favorites', title: 'Favorites', kind: 'favorites' }];
+        if (mx?.daily[0]) out.push({ key: mx.daily[0].id, title: this.mixTitle(mx.daily[0]), kind: 'mix', mix: mx.daily[0] });
+        if (mx?.onRepeat) out.push({ key: mx.onRepeat.id, title: 'On Repeat', kind: 'mix', mix: mx.onRepeat });
+        const albums = this.recentAlbums.length > 0 ? this.recentAlbums : this.newAlbums;
+        for (const a of albums) {
+            if (out.length >= 6) break;
+            out.push({ key: a.albumKey, title: a.albumTitle, kind: 'album', album: a });
+        }
+        return out;
+    }
+
+    public openShortcut(s: Shortcut): void {
+        if (s.kind === 'favorites') this.openFavorites();
+        else if (s.kind === 'mix' && s.mix) this.openMix(s.mix);
+        else if (s.album) this.openAlbum(s.album);
+    }
+
+    public trackShortcut = (_: number, s: Shortcut): string => s.key;
+
+    // ---- Colors from covers ----
+
+    private get isLight(): boolean {
+        if (this.lightTheme === undefined) {
+            const el = document.querySelector('.m-app');
+            if (!el) return false;
+            this.lightTheme = isLightColor(getComputedStyle(el).backgroundColor);
+        }
+        return this.lightTheme;
+    }
+
+    private paletteForPath(path: string): ArtPalette | undefined {
+        return path ? this.tints.forUrl(toFileUrl(path), this.isLight) : undefined;
+    }
+
+    /** The color at the top of an album, artist, playlist or mix page. */
+    public get pageTint(): string {
+        const v = this.view;
+        let p: ArtPalette | undefined;
+        switch (v.kind) {
+            case 'album':
+                p = this.paletteForPath(this.library.coverForAlbum(v.album));
+                break;
+            case 'artist':
+                p = this.paletteForPath(this.library.coverForArtist(v.artist));
+                break;
+            case 'playlist':
+                p = v.tracks.length > 0 ? this.paletteForPath(this.library.coverFor(v.tracks[0])) : undefined;
+                break;
+            case 'mix':
+                p = this.tints.forColor(v.mix.colors[0], this.isLight);
+                break;
+            case 'favorites':
+                p = this.tints.forColor('#2f5bff', this.isLight);
+                break;
+        }
+        return p?.background ?? '';
+    }
+
+    /** The mini player takes the color of the playing song's cover. */
+    public get miniTint(): string {
+        const t = this.playback.currentTrack;
+        return (t && this.paletteForPath(this.library.coverFor(t))?.background) || '';
     }
 
     public mixTitle(mix: Mix): string {
