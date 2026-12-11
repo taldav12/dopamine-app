@@ -1293,13 +1293,6 @@
         --m-accent: var(--np-tone);
         --m-text2: color-mix(in srgb, var(--m-text) 72%, transparent);
         background-image: linear-gradient(180deg, var(--np-bg) 0%, color-mix(in srgb, var(--np-bg) 60%, var(--m-bg)) 45%, var(--m-bg) 88%);
-        .m-play {
-            background: var(--np-tone) !important;
-            color: var(--np-on-tone) !important;
-        }
-        .m-np__panels button.is-on {
-            background: color-mix(in srgb, var(--m-text) 14%, transparent);
-        }
     }
     .m-np__top {
         display: flex;
@@ -1308,8 +1301,17 @@
         padding: 0 8px;
     }
     .m-np__label {
-        font-size: 14.5px;
+        font-size: 11.5px;
         color: var(--m-text2);
+    }
+    .m-np__from {
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--m-text);
+        max-width: 60vw;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
     .m-np__heading {
         display: flex;
@@ -1482,54 +1484,35 @@
         }
     }
     .m-play {
-        width: 70px;
-        height: 70px;
+        width: 66px;
+        height: 66px;
         border-radius: 50%;
-        background: var(--m-accent) !important;
-        color: #fff !important;
-        font-size: 40px;
+        background: var(--m-text) !important;
+        color: var(--m-bg) !important;
+        font-size: 36px;
         display: flex;
         align-items: center;
         justify-content: center;
     }
+    // Tools under the controls: sleep timer on the left; lyrics, song volume and queue on the right.
     .m-np__panels {
         display: flex;
-        justify-content: center;
-        gap: 6px;
-        padding: 12px 6px 0;
+        align-items: center;
+        gap: 4px;
+        padding: 14px 10px 0;
         button {
-            font-size: 15px;
-            color: var(--m-text2);
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
             display: flex;
             align-items: center;
-            gap: 5px;
-            padding: 8px 11px;
-            border-radius: 20px;
-            white-space: nowrap;
-            background: color-mix(in srgb, var(--m-text) 7%, transparent);
+            justify-content: center;
+            color: var(--m-text2);
+            i {
+                font-size: 24px;
+            }
             &.is-on {
                 color: var(--m-accent);
-                background: color-mix(in srgb, var(--m-text) 14%, transparent);
-            }
-            i {
-                font-size: 22px;
-            }
-        }
-        // The countdown keeps its width as the digits change.
-        .m-np__sleepbtn {
-            font-variant-numeric: tabular-nums;
-        }
-        // Narrow phones: four buttons, one maybe showing "1:05:09", still fit on one line.
-        @media (max-width: 380px) {
-            gap: 0;
-            padding: 12px 2px 0;
-            button {
-                font-size: 14px;
-                gap: 4px;
-                padding: 8px 6px;
-            }
-            i {
-                font-size: 20px;
             }
         }
     }
