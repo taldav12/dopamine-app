@@ -78,7 +78,7 @@ adb shell cmd statusbar collapse; sleep 2
 tap 360 786 3
 shot 06-stats
 
-tapText "Top lists" 2 || tap 299 75 2
+tapText "Top lists" 2 || tap 157 72 2
 shot 07-stats-top-lists
 
 # Settings opens from the three-dot button at the top right
