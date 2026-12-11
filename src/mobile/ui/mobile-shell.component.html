@@ -269,6 +269,7 @@
                                 <button class="m-pill m-pill--accent" (click)="addPlaylistOpen = true"><i class="las la-plus"></i> new</button>
                             </div>
                             <input #playlistFileInput type="file" [accept]="playlistFileAccept" hidden (change)="pickedPlaylistFileAsync(playlistFileInput)" />
+                            <div class="m-group">
                             <button class="m-row" (click)="openFavorites()">
                                 <div class="m-avatar m-avatar--square m-avatar--favorites"><i class="las la-heart"></i></div>
                                 <div class="m-row__text">
@@ -287,6 +288,7 @@
                                     </div>
                                 </button>
                             }
+                            </div>
                             @if (playlists.length === 0) {
                                 <div class="m-empty">
                                     No other playlists yet. Create one here, or long-press any song and choose "add to playlist".
@@ -438,7 +440,7 @@
 
     @if (menu; as m) {
         <div class="m-sheet-backdrop" (click)="menu = undefined"></div>
-        <div class="m-sheet">
+        <div class="m-sheet m-sheet--grouped">
             <div class="m-sheet__handle"></div>
             <div class="m-sheet__head">
                 <app-mobile-album-art class="m-sheet__art" [track]="m.track"></app-mobile-album-art>
@@ -447,10 +449,13 @@
                     <div class="m-row__sub">{{ trackArtist(m.track) }}</div>
                 </div>
             </div>
+            <div class="m-sheet__group">
             <button class="m-sheet__item" (click)="menuActionAsync('play')"><i class="las la-play"></i> play</button>
             <button class="m-sheet__item" (click)="menuActionAsync('next')"><i class="las la-level-down-alt"></i> play next</button>
             <button class="m-sheet__item" (click)="menuActionAsync('queue')"><i class="las la-stream"></i> add to queue</button>
             <button class="m-sheet__item" (click)="menuActionAsync('playlist')"><i class="las la-plus"></i> add to playlist…</button>
+            </div>
+            <div class="m-sheet__group">
             <button class="m-sheet__item" (click)="menuActionAsync('love')">
                 <i class="las la-heart"></i> {{ m.track.love === 1 ? 'remove from favorites' : 'add to favorites' }}
             </button>
@@ -462,6 +467,7 @@
             @if (m.playlist && !m.playlist.isSmartPlaylist) {
                 <button class="m-sheet__item m-sheet__item--danger" (click)="menuActionAsync('remove')"><i class="las la-minus-circle"></i> remove from this playlist</button>
             }
+            </div>
         </div>
     }
 

@@ -442,8 +442,8 @@ const PALETTES: Array<[string, string, string]> = [
                 display: flex;
                 flex-direction: column;
                 align-items: center;
-                padding: 10px 4px;
-                border-radius: 12px;
+                padding: 12px 4px;
+                border-radius: 18px;
                 background: var(--m-surface);
                 min-width: 0;
             }
@@ -471,7 +471,11 @@ const PALETTES: Array<[string, string, string]> = [
                 overflow-x: auto;
             }
             .s-list {
-                padding: 2px 0;
+                padding: 4px 0;
+                margin: 4px 12px 0;
+                border-radius: 20px;
+                overflow: hidden;
+                background: var(--m-surface);
             }
             .s-row {
                 display: flex;
@@ -496,9 +500,9 @@ const PALETTES: Array<[string, string, string]> = [
                 flex: none;
                 width: 48px;
                 height: 48px;
-                border-radius: 6px;
+                border-radius: 10px;
                 overflow: hidden;
-                background: var(--m-surface);
+                background: var(--m-raised);
             }
             .s-thumb.is-round {
                 border-radius: 50%;
@@ -575,7 +579,7 @@ const PALETTES: Array<[string, string, string]> = [
                 flex: none;
                 width: 112px;
                 height: 112px;
-                border-radius: 10px;
+                border-radius: 18px;
                 overflow: hidden;
                 background: var(--m-surface);
                 box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
