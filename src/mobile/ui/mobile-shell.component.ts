@@ -250,12 +250,19 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.search = '';
     }
 
-    /** The Search tab: the library with the search box open, on a list it can filter. */
-    public openSearch(): void {
-        this.selectTab('library');
-        this.stacks.library = [{ kind: 'root' }];
+    /** The library's search button: slides the search box in (on a list it can filter) or out. */
+    public toggleSearch(input: HTMLInputElement): void {
+        this.search = '';
+        input.value = '';
+        if (this.showSearch) {
+            this.showSearch = false;
+            input.blur();
+            return;
+        }
         if (this.libraryTab === 'playlists' || this.libraryTab === 'folders') this.selectLibraryTab('songs');
         this.showSearch = true;
+        // After the box has started to open, so the keyboard comes up with it.
+        setTimeout(() => input.focus(), 60);
     }
 
     public push(view: View): void {

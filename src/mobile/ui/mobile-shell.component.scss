@@ -115,6 +115,32 @@
     }
 
     // Search
+    // Slides open under the header: the row's height animates from 0 to the box's height.
+    .m-search-wrap {
+        display: grid;
+        grid-template-rows: 0fr;
+        opacity: 0;
+        transform: translateY(-6px);
+        transition:
+            grid-template-rows 0.22s ease,
+            margin-bottom 0.22s ease,
+            opacity 0.18s ease,
+            transform 0.22s ease;
+        > .m-search {
+            min-height: 0;
+            overflow: hidden;
+            margin-bottom: 0;
+        }
+        &.is-open {
+            grid-template-rows: 1fr;
+            margin-bottom: 8px;
+            opacity: 1;
+            transform: none;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            transition: none;
+        }
+    }
     .m-search {
         display: flex;
         align-items: center;
