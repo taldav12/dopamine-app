@@ -46,7 +46,7 @@ adb shell dumpsys window | grep -E "mCurrentFocus" | tee $OUT/focus.txt
 shot 01-home
 
 # Your library, then the albums list
-tap 205 786 2
+tap 154 786 2
 tapText "albums" 2 || tap 120 88 2
 shot 01-library
 
@@ -75,14 +75,14 @@ adb shell cmd statusbar expand-notifications; sleep 3
 shot 05-notification
 adb shell cmd statusbar collapse; sleep 2
 
-tap 342 786 3
+tap 257 786 3
 shot 06-stats
 
 tapText "Top lists" 2 || tap 157 72 2
 shot 07-stats-top-lists
 
-# Settings opens from the three-dot button at the top right
-tapText "Settings" 3 || tap 383 31 3
+# Settings is the last tab in the bottom bar
+tapText "Settings" 3 || tap 360 786 3
 shot 08-settings
 
 # Screen off and on: playback should keep going
@@ -94,12 +94,12 @@ adb shell input keyevent KEYCODE_MENU; sleep 2
 adb shell dumpsys media_session | grep -E "state=|description=" | head -10 > $OUT/media-session.txt
 
 adb shell am start -n $PKG/.MainActivity; sleep 4
-tap 205 786 3
+tap 154 786 3
 tapText "folders" 3 || tap 380 88 3
 shot 10-folders
 tapText "songs" 2 || tap 230 88 2
 shot 11-songs
-tap 68 786 2
+tap 51 786 2
 shot 12-home-after-playing
 
 # Background playback: start near the end of a song, lock the screen, and check the app keeps
