@@ -7,6 +7,7 @@ import { SchedulerBase } from '../../../common/scheduling/scheduler.base';
 import { SettingsBase } from '../../../common/settings/settings.base';
 import { IndexingService } from '../../../services/indexing/indexing.service';
 import { PlaybackService } from '../../../services/playback/playback.service';
+import { AppConfig } from '../../../../environments/environment';
 
 @Component({
     selector: 'app-loading',
@@ -17,6 +18,8 @@ import { PlaybackService } from '../../../services/playback/playback.service';
     standalone: false
 })
 export class LoadingComponent implements OnInit {
+    public readonly isMobile: boolean = !!AppConfig.mobile;
+
     public constructor(
         public navigationService: NavigationServiceBase,
         public appearanceService: AppearanceServiceBase,

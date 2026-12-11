@@ -10,7 +10,16 @@
   </div>
   <div class="window-frame__content">
     <div class="loading-component">
-      <app-logo-full></app-logo-full>
+      @if (isMobile) {
+        <!-- The phone app's icon, the same one the splash screen shows -->
+        <svg class="loading-component__icon" role="img" aria-label="Dopamine" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#13294D"/><stop offset="1" stop-color="#0A1222"/></linearGradient><clipPath id="c"><rect width="100" height="100" rx="23"/></clipPath></defs><g clip-path="url(#c)"><rect width="100" height="100" fill="url(#g)"/><g transform="translate(50 50) scale(1.2) translate(-44.5 -51.5)"><g fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round">
+<path d="M40 46 L53 53.5 L53 68.5 L40 76 L27 68.5 L27 53.5 Z"/><path d="M53 53.5 L62 48 L62 27"/>
+<path d="M62 27 C68 30 74 33 73 43" stroke="#3B9BEA"/></g>
+<g stroke="#3B9BEA" stroke-width="5.5" stroke-linecap="round"><path d="M27 53.5 L20 49"/><path d="M27 68.5 L20 73"/></g>
+<circle cx="17" cy="47" r="4" fill="#3B9BEA"/><circle cx="17" cy="75" r="4" fill="#3B9BEA"/></g></g></svg>
+      } @else {
+        <app-logo-full></app-logo-full>
+      }
       <h4 class="mt-5">{{ 'loading' | translate }}</h4>
       <mat-spinner class="mt-5" [diameter]="40"></mat-spinner>
     </div>

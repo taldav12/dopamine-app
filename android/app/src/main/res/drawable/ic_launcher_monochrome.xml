@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed (Material You) icon: the molecule note in one color; Android tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:pivotX="44.5" android:pivotY="51.5" android:scaleX="0.8" android:scaleY="0.8" android:translateX="9.5" android:translateY="2.5">
+        <path android:pathData="M40,46 L53,53.5 L53,68.5 L40,76 L27,68.5 L27,53.5 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="5.5" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+        <path android:pathData="M53,53.5 L62,48 L62,27" android:strokeColor="#FFFFFFFF" android:strokeWidth="5.5" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+        <path android:pathData="M62,27 C68,30 74,33 73,43" android:strokeColor="#FFFFFFFF" android:strokeWidth="5.5" android:strokeLineCap="round"/>
+        <path android:pathData="M27,53.5 L20,49 M27,68.5 L20,73" android:strokeColor="#FFFFFFFF" android:strokeWidth="5.5" android:strokeLineCap="round"/>
+        <path android:pathData="M13,47 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 M13,75 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" android:fillColor="#FFFFFFFF"/>
+    </group>
+</vector>
