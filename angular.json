@@ -96,7 +96,11 @@
                                     "replace": "src/environments/environment.ts",
                                     "with": "src/environments/environment.mobile.ts"
                                 }
-                            ]
+                            ],
+                            "index": {
+                                "input": "src/index.mobile.html",
+                                "output": "index.html"
+                            }
                         },
                         "mobile-dev": {
                             "customWebpackConfig": {
