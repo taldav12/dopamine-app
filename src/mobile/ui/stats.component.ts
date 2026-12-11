@@ -148,8 +148,10 @@ const PALETTES: Array<[string, string, string]> = [
                                 <span class="s-sum__label">You listened for</span>
                                 <span class="s-sum__big">{{ fmtTime(report.playtimeMs) }}</span>
                                 <span class="s-sum__meta">
-                                    {{ report.plays.toLocaleString() }} plays, {{ report.songs.length.toLocaleString() }} songs,
-                                    {{ report.artists.length.toLocaleString() }} artists, {{ overallSkip }} skipped
+                                    {{ report.plays.toLocaleString() }} {{ report.plays === 1 ? 'play' : 'plays' }},
+                                    {{ report.songs.length.toLocaleString() }} {{ report.songs.length === 1 ? 'song' : 'songs' }},
+                                    {{ report.artists.length.toLocaleString() }} {{ report.artists.length === 1 ? 'artist' : 'artists' }},
+                                    {{ overallSkip }} skipped
                                 </span>
                             </button>
                             <div class="s-sum__pair">
