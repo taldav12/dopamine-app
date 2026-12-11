@@ -35,6 +35,9 @@ import { Mix, MixSet } from './mixes';
 import { MixesService } from './mixes.service';
 import { MobilePlaylistExportComponent, MobilePlaylistImportComponent } from './playlist-transfer.component';
 import { CoverTints } from './cover-tint';
+import { genreIconStyle } from './genre-icons';
+import { MobilePlaylistArtComponent } from './playlist-art.component';
+import { mosaicTracks } from './playlist-mosaic';
 import { ArtPalette, isLightColor } from './art-colors';
 import { toFileUrl } from '../../app/common/utils/file-url';
 import { Constants } from '../../app/common/application/constants';
@@ -67,6 +70,7 @@ type View =
     selector: 'app-mobile-shell',
     standalone: true,
     imports: [
+        MobilePlaylistArtComponent,
         MobileTrackListComponent,
         MobileStatsComponent,
         MobileSongVolumeComponent,
@@ -111,6 +115,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public search: string = '';
     public showSearch: boolean = false;
     public playlists: PlaylistModel[] = [];
+    /** Songs whose covers make up each playlist's picture, by playlist path. */
+    public playlistCovers = new Map<string, TrackModel[]>();
     public nowPlayingOpen: boolean = false;
     public addToPlaylistTracks: TrackModel[] | undefined;
     /** The song whose volume sheet is open. */
@@ -340,6 +346,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     public openArtist(artist: MobileArtist): void {
         this.push({ kind: 'artist', artist, albums: this.library.albumsForArtist(artist) });
+    }
+
+    public genreStyle(name: string): Record<string, string> {
+        return genreIconStyle(name);
     }
 
     public openGenre(genre: GenreModel): void {
@@ -759,6 +769,26 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         } catch {
             this.playlists = [];
         }
+        void this.loadPlaylistCoversAsync(this.playlists);
+    }
+
+    /** Reads each playlist's songs once to pick the covers for its picture. */
+    private async loadPlaylistCoversAsync(playlists: PlaylistModel[]): Promise<void> {
+        const covers = new Map<string, TrackModel[]>();
+        for (const p of playlists) {
+            if (p.isSmartPlaylist) continue;
+            try {
+                covers.set(p.path, mosaicTracks((await this.playlistService.getTracksAsync([p])).tracks));
+            } catch {
+                // Unreadable playlist: it keeps the plain picture.
+            }
+        }
+        if (playlists !== this.playlists) return;
+        // The playlist files are read through the native bridge, outside Angular's zone.
+        this.zone.run(() => {
+            this.playlistCovers = covers;
+            this.cd.markForCheck();
+        });
     }
 
     public async newPlaylistAsync(): Promise<void> {
@@ -827,6 +857,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     public selectLibraryTab(t: LibraryTab): void {
         this.libraryTab = t;
+        // Covers may have been missing on start-up (library still loading); pick them up now.
+        if (t === 'playlists') void this.loadPlaylistCoversAsync(this.playlists);
         this.visitedTabs.add(t);
     }
 

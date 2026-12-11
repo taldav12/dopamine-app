@@ -171,9 +171,9 @@
                         <div class="m-layer" [class.is-on]="libraryTab === 'playlists'">
                             @if (visitedTabs.has('playlists')) {
                                 <div class="m-scroll">
-                                    <div class="m-group">
+                                    <div class="m-plist">
                                         <button class="m-row" (click)="openFavorites()">
-                                            <div class="m-avatar m-avatar--square m-avatar--favorites"><i class="las la-heart"></i></div>
+                                            <app-mobile-playlist-art class="m-avatar m-avatar--square m-avatar--art" kind="favorites"></app-mobile-playlist-art>
                                             <div class="m-row__text">
                                                 <div class="m-row__title">Favorites</div>
                                                 <div class="m-row__sub">Songs you've hearted · {{ trackCountLabel(favorites.length) }}</div>
@@ -181,9 +181,12 @@
                                         </button>
                                         @for (p of playlists; track p.path) {
                                             <button class="m-row" [class.m-row--new]="p.name === justImported" (click)="openPlaylistAsync(p)">
-                                                <div class="m-avatar m-avatar--square" [class.m-avatar--smart]="p.isSmartPlaylist">
-                                                    <i class="las" [class.la-list]="!p.isSmartPlaylist" [class.la-magic]="p.isSmartPlaylist"></i>
-                                                </div>
+                                                <app-mobile-playlist-art
+                                                    class="m-avatar m-avatar--square m-avatar--art"
+                                                    [kind]="p.isSmartPlaylist ? 'smart' : 'playlist'"
+                                                    [tracks]="playlistCovers.get(p.path)"
+                                                    [label]="p.name"
+                                                ></app-mobile-playlist-art>
                                                 <div class="m-row__text">
                                                     <div class="m-row__title">{{ p.name }}</div>
                                                     <div class="m-row__sub">{{ p.name === justImported ? 'Just imported' : p.isSmartPlaylist ? 'Smart playlist, fills itself' : 'Playlist' }}</div>
@@ -255,7 +258,7 @@
                             @if (visitedTabs.has('genres')) {
                                 <cdk-virtual-scroll-viewport class="m-scroll" [itemSize]="60" [minBufferPx]="600" [maxBufferPx]="1200">
                                     <button *cdkVirtualFor="let g of filteredGenres; trackBy: trackGenre" class="m-row m-row--fixed" (click)="openGenre(g)">
-                                        <div class="m-avatar m-avatar--square"><i class="las la-guitar"></i></div>
+                                        <div class="m-avatar m-avatar--square" [style]="genreStyle(g.displayName)"></div>
                                         <div class="m-row__text"><div class="m-row__title">{{ g.displayName }}</div></div>
                                     </button>
                                     @if (filteredGenres.length === 0) {
@@ -344,7 +347,7 @@
                         (menu)="openMenu($event, $any(view).tracks)"
                     >
                         <div class="m-hero">
-                            <div class="m-hero__art m-hero__art--icon"><i class="las la-guitar"></i></div>
+                            <div class="m-hero__art m-hero__art--icon" [style]="genreStyle($any(view).genre.displayName)"></div>
                             <h2 class="m-hero__title">{{ $any(view).genre.displayName }}</h2>
                             <div class="m-hero__meta">Genre · {{ trackCountLabel($any(view).tracks.length) }}</div>
                             <div class="m-hero__actions">
@@ -368,7 +371,7 @@
                         (menu)="openMenu($event, favorites)"
                     >
                         <div class="m-hero">
-                            <div class="m-hero__art m-hero__art--icon m-hero__art--favorites"><i class="las la-heart"></i></div>
+                            <app-mobile-playlist-art class="m-hero__art" kind="favorites"></app-mobile-playlist-art>
                             <h2 class="m-hero__title">Favorites</h2>
                             <div class="m-hero__meta">Songs you've hearted · {{ trackCountLabel(favorites.length) }}</div>
                             <div class="m-hero__actions">
@@ -418,11 +421,13 @@
                         (menu)="openMenu($event, $any(view).tracks, $any(view).playlist)"
                     >
                         <div class="m-hero">
-                            @if ($any(view).tracks.length > 0) {
-                                <app-mobile-album-art class="m-hero__art" [track]="$any(view).tracks[0]" [label]="$any(view).playlist.name" [size]="600"></app-mobile-album-art>
-                            } @else {
-                                <div class="m-hero__art m-hero__art--icon"><i class="las" [class.la-list]="!$any(view).playlist.isSmartPlaylist" [class.la-magic]="$any(view).playlist.isSmartPlaylist"></i></div>
-                            }
+                            <app-mobile-playlist-art
+                                class="m-hero__art"
+                                [kind]="$any(view).playlist.isSmartPlaylist ? 'smart' : 'playlist'"
+                                [tracks]="$any(view).tracks"
+                                [label]="$any(view).playlist.name"
+                                [size]="600"
+                            ></app-mobile-playlist-art>
                             <h2 class="m-hero__title">{{ $any(view).playlist.name }}</h2>
                             <div class="m-hero__meta">{{ $any(view).playlist.isSmartPlaylist ? 'Smart playlist' : 'Playlist' }} · {{ trackCountLabel($any(view).tracks.length) }}</div>
                             <div class="m-hero__actions">

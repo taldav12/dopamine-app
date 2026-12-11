@@ -453,6 +453,10 @@
         object-fit: cover;
         background: var(--m-card);
     }
+    .m-avatar.m-avatar--art {
+        display: block;
+        background: transparent;
+    }
     .m-track__lead {
         width: 24px;
         flex-shrink: 0;
@@ -1057,6 +1061,12 @@
         .m-avatar--square {
             background: var(--m-card-hi);
         }
+    }
+    // Playlists sit straight on the background, like the other library lists.
+    .m-plist .m-avatar--art {
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
     }
     .m-row--new {
         background: color-mix(in srgb, var(--m-accent) 12%, transparent);
