@@ -37,6 +37,7 @@ import { MobilePlaylistExportComponent, MobilePlaylistImportComponent } from './
 import { CoverTints } from './cover-tint';
 import { ArtPalette, isLightColor } from './art-colors';
 import { toFileUrl } from '../../app/common/utils/file-url';
+import { Constants } from '../../app/common/application/constants';
 import { PlaylistImportPreview, PlaylistTransferService } from '../../app/services/playlist/playlist-transfer.service';
 import { PLAYLIST_FILE_ACCEPT } from '../../app/services/playlist/playlist-transfer';
 
@@ -96,7 +97,15 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         settings: [{ kind: 'root' }],
     };
     /** Colors read from covers, for the colored page tops and the mini player. */
-    private tints = new CoverTints(() => this.zone.run(() => this.cd.markForCheck()));
+    private tints = new CoverTints(
+        () => this.zone.run(() => this.cd.markForCheck()),
+        async (t) => {
+            // Same order as the covers on screen: the stored cover, else the one inside the file.
+            const cached = this.metadata.getAlbumArtworkPath(t.albumKey);
+            const url = cached ? toFileUrl(cached) : await this.metadata.createAlbumImageUrlAsync(t, 64);
+            return url === Constants.emptyImage ? '' : url;
+        },
+    );
     private lightTheme?: boolean;
 
     public search: string = '';
@@ -403,12 +412,21 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     /** Albums played most recently, newest first. */
     public get recentAlbums(): AlbumModel[] {
-        return this.cached('recentAlbums', () =>
-            this.library.albums
-                .filter((a) => a.dateLastPlayedInTicks > 0)
-                .sort((a, b) => b.dateLastPlayedInTicks - a.dateLastPlayedInTicks)
-                .slice(0, 12),
-        );
+        // Taken from the songs, whose play dates change as they're played (the albums' don't).
+        const key = `${this.library.version}|${this.playback.currentTrack?.path ?? ''}`;
+        const hit = this.memo.get('recentAlbums');
+        if (hit && hit.key === key) return hit.value as AlbumModel[];
+        const last = new Map<string, number>();
+        for (const t of this.library.tracks) {
+            const d = t.dateLastPlayed;
+            if (d > (last.get(t.albumKey) ?? 0)) last.set(t.albumKey, d);
+        }
+        const value = this.library.albums
+            .filter((a) => (last.get(a.albumKey) ?? 0) > 0)
+            .sort((a, b) => (last.get(b.albumKey) ?? 0) - (last.get(a.albumKey) ?? 0))
+            .slice(0, 12);
+        this.memo.set('recentAlbums', { key, value });
+        return value;
     }
 
     /** Albums added to the library most recently. */
@@ -454,8 +472,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return this.lightTheme;
     }
 
-    private paletteForPath(path: string): ArtPalette | undefined {
-        return path ? this.tints.forUrl(toFileUrl(path), this.isLight) : undefined;
+    private paletteFor(track: TrackModel | undefined): ArtPalette | undefined {
+        return this.tints.forTrack(track, this.isLight);
     }
 
     /** The color at the top of an album, artist, playlist or mix page. */
@@ -464,13 +482,13 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         let p: ArtPalette | undefined;
         switch (v.kind) {
             case 'album':
-                p = this.paletteForPath(this.library.coverForAlbum(v.album));
+                p = this.paletteFor(v.tracks[0]);
                 break;
             case 'artist':
-                p = this.paletteForPath(this.library.coverForArtist(v.artist));
+                p = this.paletteFor(v.artist.tracks[0]);
                 break;
             case 'playlist':
-                p = v.tracks.length > 0 ? this.paletteForPath(this.library.coverFor(v.tracks[0])) : undefined;
+                p = this.paletteFor(v.tracks[0]);
                 break;
             case 'mix':
                 p = this.tints.forColor(v.mix.colors[0], this.isLight);
@@ -485,7 +503,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     /** The mini player takes the color of the playing song's cover. */
     public get miniTint(): string {
         const t = this.playback.currentTrack;
-        return (t && this.paletteForPath(this.library.coverFor(t))?.background) || '';
+        return this.paletteFor(t ?? undefined)?.background ?? '';
     }
 
     public mixTitle(mix: Mix): string {

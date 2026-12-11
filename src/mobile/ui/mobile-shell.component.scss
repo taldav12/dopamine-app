@@ -147,12 +147,17 @@
         &::-webkit-scrollbar {
             display: none;
         }
+        // Keeps the right padding when the row scrolls.
+        &::after {
+            content: '';
+            flex: 0 0 8px;
+        }
     }
     .m-tabs__tab {
-        font-size: 15px;
+        font-size: 14px;
         color: var(--m-text2);
-        height: 36px;
-        padding: 0 16px;
+        height: 32px;
+        padding: 0 13px;
         border-radius: 18px;
         background: var(--m-card);
         white-space: nowrap;
@@ -1946,7 +1951,7 @@
         display: flex;
         gap: 14px;
         overflow-x: auto;
-        padding: 0 16px 4px;
+        padding: 0 16px 20px;
         scroll-snap-type: x proximity;
         scrollbar-width: none;
         &::-webkit-scrollbar {
@@ -1973,9 +1978,9 @@
     }
     .m-hero__art {
         align-self: center;
-        width: min(62vw, 240px);
-        height: min(62vw, 240px);
-        margin: 4px 0 18px;
+        width: min(46vw, 184px);
+        height: min(46vw, 184px);
+        margin: 0 0 14px;
         border-radius: 8px;
         overflow: hidden;
         box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
