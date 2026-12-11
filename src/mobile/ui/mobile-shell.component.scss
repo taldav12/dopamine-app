@@ -453,6 +453,10 @@
         object-fit: cover;
         background: var(--m-card);
     }
+    .m-avatar.m-avatar--art {
+        display: block;
+        background: transparent;
+    }
     .m-track__lead {
         width: 24px;
         flex-shrink: 0;
