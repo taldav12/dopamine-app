@@ -783,7 +783,12 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 // Unreadable playlist: it keeps the plain picture.
             }
         }
-        if (playlists === this.playlists) this.playlistCovers = covers;
+        if (playlists !== this.playlists) return;
+        // The playlist files are read through the native bridge, outside Angular's zone.
+        this.zone.run(() => {
+            this.playlistCovers = covers;
+            this.cd.markForCheck();
+        });
     }
 
     public async newPlaylistAsync(): Promise<void> {
@@ -852,6 +857,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     public selectLibraryTab(t: LibraryTab): void {
         this.libraryTab = t;
+        // Covers may have been missing on start-up (library still loading); pick them up now.
+        if (t === 'playlists') void this.loadPlaylistCoversAsync(this.playlists);
         this.visitedTabs.add(t);
     }
 

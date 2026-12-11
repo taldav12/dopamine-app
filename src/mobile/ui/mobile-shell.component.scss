@@ -1062,6 +1062,12 @@
             background: var(--m-card-hi);
         }
     }
+    // Playlists sit straight on the background, like the other library lists.
+    .m-plist .m-avatar--art {
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+    }
     .m-row--new {
         background: color-mix(in srgb, var(--m-accent) 12%, transparent);
         .m-row__sub {
