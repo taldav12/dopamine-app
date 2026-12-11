@@ -444,7 +444,7 @@ const PALETTES: Array<[string, string, string]> = [
                 align-items: center;
                 padding: 12px 4px;
                 border-radius: 18px;
-                background: var(--m-surface);
+                background: var(--m-card);
                 min-width: 0;
             }
             .s-facts b,
@@ -475,7 +475,7 @@ const PALETTES: Array<[string, string, string]> = [
                 margin: 4px 12px 0;
                 border-radius: 20px;
                 overflow: hidden;
-                background: var(--m-surface);
+                background: var(--m-card);
             }
             .s-row {
                 display: flex;
@@ -502,7 +502,7 @@ const PALETTES: Array<[string, string, string]> = [
                 height: 48px;
                 border-radius: 10px;
                 overflow: hidden;
-                background: var(--m-raised);
+                background: var(--m-card-hi);
             }
             .s-thumb.is-round {
                 border-radius: 50%;
@@ -556,7 +556,7 @@ const PALETTES: Array<[string, string, string]> = [
                 margin: 6px 16px 0;
                 height: 38px;
                 border-radius: 19px;
-                background: var(--m-surface);
+                background: var(--m-card);
                 color: var(--m-text2);
                 font-size: 14px;
             }
@@ -581,7 +581,7 @@ const PALETTES: Array<[string, string, string]> = [
                 height: 112px;
                 border-radius: 18px;
                 overflow: hidden;
-                background: var(--m-surface);
+                background: var(--m-card);
                 box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
             }
             .s-hero__art.is-round {

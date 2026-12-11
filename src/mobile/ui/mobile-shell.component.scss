@@ -14,6 +14,9 @@
     --m-text2: var(--theme-secondary-text, #8f8f8f);
     --m-line: var(--theme-pane-separators, rgba(127, 127, 127, 0.18));
     --m-hover: var(--theme-hovered-item-background, rgba(127, 127, 127, 0.12));
+    // Rounded cards and boxes: clearly lighter than the background in any theme.
+    --m-card: color-mix(in srgb, var(--m-text) 7%, var(--m-bg));
+    --m-card-hi: color-mix(in srgb, var(--m-text) 13%, var(--m-bg));
     --m-safe-top: env(safe-area-inset-top, 0px);
     --m-safe-bottom: env(safe-area-inset-bottom, 0px);
     font-size: 15px;
@@ -120,7 +123,7 @@
         padding: 0 12px;
         height: 44px;
         border-radius: 22px;
-        background: var(--m-surface);
+        background: var(--m-card);
         color: var(--m-text2);
         font-size: 18px;
         input {
@@ -151,7 +154,7 @@
         height: 36px;
         padding: 0 16px;
         border-radius: 18px;
-        background: var(--m-surface);
+        background: var(--m-card);
         white-space: nowrap;
         flex-shrink: 0;
         &.is-on {
@@ -308,7 +311,7 @@
         font-size: 18px;
         &--square {
             border-radius: 12px;
-            background: var(--m-surface);
+            background: var(--m-card);
             color: var(--m-text2);
             font-size: 22px;
         }
@@ -349,7 +352,7 @@
         height: 100%;
         margin: 0 12px;
         border-radius: 20px 20px 0 0;
-        background: var(--m-surface);
+        background: var(--m-card);
         .m-track--playing {
             background: rgba(var(--theme-rgb-accent, 59, 155, 234), 0.12);
         }
@@ -378,7 +381,7 @@
         flex-shrink: 0;
         border-radius: 10px;
         overflow: hidden;
-        background: var(--m-raised);
+        background: var(--m-card-hi);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -402,7 +405,7 @@
     }
     .m-avatar--img {
         object-fit: cover;
-        background: var(--m-surface);
+        background: var(--m-card);
     }
     .m-track__lead {
         width: 24px;
@@ -541,7 +544,7 @@
         height: 60px;
         border-radius: 18px;
         overflow: hidden;
-        background: var(--m-surface);
+        background: var(--m-card);
         text-align: left;
         color: var(--m-text);
     }
@@ -697,7 +700,7 @@
         padding: 8px 4px 10px 8px;
         border-radius: 18px;
         overflow: hidden;
-        background: var(--m-raised);
+        background: var(--m-card);
         border: 1px solid var(--m-line);
         box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
     }
@@ -914,7 +917,7 @@
         margin: 0 12px 10px;
         border-radius: 20px;
         overflow: hidden;
-        background: var(--m-surface);
+        background: var(--m-card);
         flex-shrink: 0;
         .m-sheet__item + .m-sheet__item {
             border-top: 1px solid var(--m-line);
@@ -1000,12 +1003,12 @@
         margin: 0 12px;
         border-radius: 20px;
         overflow: hidden;
-        background: var(--m-surface);
+        background: var(--m-card);
         .m-row + .m-row {
             border-top: 1px solid var(--m-line);
         }
         .m-avatar--square {
-            background: var(--m-raised);
+            background: var(--m-card-hi);
         }
     }
     .m-row--new {
@@ -1537,7 +1540,7 @@
         }
         .m-track.cdk-drag-preview {
             box-sizing: border-box;
-            background: var(--m-surface);
+            background: var(--m-card);
             background: color-mix(in srgb, var(--m-bg) 86%, var(--m-text));
             border-radius: 10px;
             box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
@@ -1575,7 +1578,7 @@
         display: flex;
         margin: 0 16px 10px;
         border-radius: 21px;
-        background: var(--m-surface);
+        background: var(--m-card);
         padding: 4px;
         button {
             flex: 1;
@@ -1583,7 +1586,7 @@
             border-radius: 17px;
             color: var(--m-text2);
             &.is-on {
-                background: var(--m-raised);
+                background: var(--m-card-hi);
                 color: var(--m-accent);
             }
         }
@@ -1708,7 +1711,7 @@
         margin: 0 12px;
         border-radius: 20px;
         overflow: hidden;
-        background: var(--m-surface);
+        background: var(--m-card);
         .m-set + .m-set {
             border-top: 1px solid var(--m-line);
         }
