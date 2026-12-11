@@ -442,9 +442,9 @@ const PALETTES: Array<[string, string, string]> = [
                 display: flex;
                 flex-direction: column;
                 align-items: center;
-                padding: 10px 4px;
-                border-radius: 12px;
-                background: var(--m-surface);
+                padding: 12px 4px;
+                border-radius: 18px;
+                background: var(--m-card);
                 min-width: 0;
             }
             .s-facts b,
@@ -471,7 +471,11 @@ const PALETTES: Array<[string, string, string]> = [
                 overflow-x: auto;
             }
             .s-list {
-                padding: 2px 0;
+                padding: 4px 0;
+                margin: 4px 12px 0;
+                border-radius: 20px;
+                overflow: hidden;
+                background: var(--m-card);
             }
             .s-row {
                 display: flex;
@@ -496,9 +500,9 @@ const PALETTES: Array<[string, string, string]> = [
                 flex: none;
                 width: 48px;
                 height: 48px;
-                border-radius: 6px;
+                border-radius: 10px;
                 overflow: hidden;
-                background: var(--m-surface);
+                background: var(--m-card-hi);
             }
             .s-thumb.is-round {
                 border-radius: 50%;
@@ -552,7 +556,7 @@ const PALETTES: Array<[string, string, string]> = [
                 margin: 6px 16px 0;
                 height: 38px;
                 border-radius: 19px;
-                background: var(--m-surface);
+                background: var(--m-card);
                 color: var(--m-text2);
                 font-size: 14px;
             }
@@ -575,9 +579,9 @@ const PALETTES: Array<[string, string, string]> = [
                 flex: none;
                 width: 112px;
                 height: 112px;
-                border-radius: 10px;
+                border-radius: 18px;
                 overflow: hidden;
-                background: var(--m-surface);
+                background: var(--m-card);
                 box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
             }
             .s-hero__art.is-round {

@@ -49,6 +49,7 @@ import { CarLibraryService } from './car-library.service';
     template: `
         <div class="m-scroll m-settings">
             <h2>library</h2>
+            <div class="m-setgroup">
             <div class="m-set">
                 <div class="m-set__text">
                     <div>Your music</div>
@@ -92,7 +93,9 @@ import { CarLibraryService } from './car-library.service';
                 <input type="checkbox" class="m-switch" [checked]="mobile.artColors" (change)="mobile.artColors = $any($event.target).checked" />
             </label>
 
+            </div>
             <h2>audio</h2>
+            <div class="m-setgroup">
             <label class="m-set">
                 <i class="las la-headphones"></i>
                 <div class="m-set__text">
@@ -102,7 +105,9 @@ import { CarLibraryService } from './car-library.service';
                 <input type="checkbox" class="m-switch" [checked]="mobile.monoAudio" (change)="mobile.monoAudio = $any($event.target).checked" />
             </label>
 
+            </div>
             <h2>widgets</h2>
+            <div class="m-setgroup">
             <div class="m-set m-set--slider">
                 <div class="m-set__text">
                     <div>Widget background</div>
@@ -126,7 +131,9 @@ import { CarLibraryService } from './car-library.service';
                 </div>
             </div>
 
+            </div>
             <h2>in the car</h2>
+            <div class="m-setgroup">
             <div class="m-set">
                 <i class="las la-car"></i>
                 <div class="m-set__text">
@@ -148,7 +155,9 @@ import { CarLibraryService } from './car-library.service';
                 </div>
             </div>
 
+            </div>
             <h2>online</h2>
+            <div class="m-setgroup">
             <label class="m-set">
                 <div class="m-set__text">
                     <div>Download missing covers</div>
@@ -185,7 +194,9 @@ import { CarLibraryService } from './car-library.service';
                 </div>
             </button>
 
+            </div>
             <h2>backup</h2>
+            <div class="m-setgroup">
             <button class="m-set m-set--action" [disabled]="backupBusy" (click)="backUpAsync()">
                 <i class="las la-download"></i>
                 <div class="m-set__text">
@@ -202,7 +213,9 @@ import { CarLibraryService } from './car-library.service';
             </button>
             <input #restoreInput type="file" accept="application/json,.json" hidden (change)="pickedAsync(restoreInput)" />
 
+            </div>
             <h2>about</h2>
+            <div class="m-setgroup">
             <div class="m-set">
                 <div class="m-set__text">
                     <div>Dopamine for Android</div>
@@ -213,6 +226,7 @@ import { CarLibraryService } from './car-library.service';
                 <i class="lab la-github"></i>
                 <div class="m-set__text"><div>Source code</div><div class="m-set__sub">github.com/taldav12/dopamine-app</div></div>
             </button>
+            </div>
             <div class="m-list-spacer"></div>
         </div>
         @if (restoring; as r) {
