@@ -844,9 +844,12 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         }
     }
 
-    public onAddedToPlaylists(names: string[]): void {
+    public onAddedToPlaylists(result: { added: string[]; removed: string[] }): void {
         this.addToPlaylistTracks = undefined;
-        if (names.length > 0) this.showToast(names.length === 1 ? `Added to ${names[0]}` : `Added to ${names.length} playlists`);
+        const { added, removed } = result;
+        const list = (verb: string, names: string[]): string => (names.length === 1 ? `${verb} ${names[0]}` : `${verb} ${names.length} playlists`);
+        const parts = [added.length > 0 ? list('Added to', added) : '', removed.length > 0 ? list('Removed from', removed) : ''].filter((x) => x);
+        if (parts.length > 0) this.showToast(parts.join(', '));
         void this.loadPlaylistsAsync();
     }
 

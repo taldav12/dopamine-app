@@ -157,6 +157,26 @@
             color: var(--m-text);
             font-size: 15px;
             user-select: text;
+            // The browser's own clear button is tiny; ours replaces it.
+            &::-webkit-search-cancel-button {
+                -webkit-appearance: none;
+                display: none;
+            }
+        }
+    }
+    .m-search__clear {
+        width: 40px;
+        height: 40px;
+        margin-right: -10px;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        font-size: 24px;
+        color: var(--m-text);
+        &:active {
+            background: var(--m-hover);
         }
     }
 

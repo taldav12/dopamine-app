@@ -54,6 +54,10 @@ interface Row {
 }
 
 const TOP = 5;
+/** Top artist tile while its photo (and the photo's color) is still loading. */
+const PENDING_TILE = 'var(--m-card-hi)';
+/** Tile backgrounds already read from photos, by photo url ('' = couldn't read). */
+const tileCache = new Map<string, string>();
 const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], playtimeMs: 0, plays: 0 };
 
 /** Card colors per period: two for the background, one for highlights. */
@@ -747,7 +751,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     private tracksByPath: Map<string, TrackModel> = new Map();
     private tracksVersion: number = -1;
     /** Artists whose photo was asked for already (found or not). */
-    private photoRequested: Set<string> = new Set();
+    private photoRequests = new Map<string, Promise<string>>();
     private subscription?: Subscription;
 
     public constructor(
@@ -944,10 +948,17 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         this.palette = PALETTES[index % PALETTES.length];
 
         this.topArtistPhoto = this.topArtist ? (this.photos.get(this.topArtist.key) ?? '') : '';
-        this.tintArtistTile(this.topArtistPhoto);
         const wanted = this.topArtist;
-        if (wanted) {
-            this.requestPhoto(wanted.key, wanted.artist, (url) => {
+        if (!wanted) {
+            this.tintArtistTile('');
+        } else if (this.topArtistPhoto) {
+            this.tintArtistTile(this.topArtistPhoto);
+        } else {
+            // Neutral until we know whether there is a photo, so the tile doesn't flash the
+            // period color first.
+            this.artistTileFor = '?';
+            this.artistTile = PENDING_TILE;
+            void this.requestPhoto(wanted.key, wanted.artist).then((url) => {
                 if (this.topArtist?.key !== wanted.key) return;
                 this.topArtistPhoto = url;
                 this.tintArtistTile(url);
@@ -955,14 +966,24 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         }
     }
 
-    /** Colors the top artist tile from the artist's photo (or back to the period color). */
+    /** Colors the top artist tile from the artist's photo (or the period color without one). */
     private tintArtistTile(url: string): void {
         if (url === this.artistTileFor) return;
         this.artistTileFor = url;
-        this.artistTile = '';
-        if (!url) return;
+        if (!url) {
+            this.artistTile = '';
+            return;
+        }
+        const known = tileCache.get(url);
+        if (known !== undefined) {
+            this.artistTile = known;
+            return;
+        }
+        this.artistTile = PENDING_TILE;
         void imageMainColorAsync(url).then((color) => {
-            if (this.artistTileFor === url) this.artistTile = color ? tileBackground(color) : '';
+            const tile = color ? tileBackground(color) : '';
+            tileCache.set(url, tile);
+            if (this.artistTileFor === url) this.artistTile = tile;
         });
     }
 
@@ -1098,17 +1119,20 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     /** Looks up photos for the artists on screen (a handful at a time, only when shown). */
     private requestPhotos(rows: Row[]): void {
         for (const r of rows) {
-            if (r.photoFor) this.requestPhoto(r.photoFor, r.title);
+            if (r.photoFor) void this.requestPhoto(r.photoFor, r.title);
         }
     }
 
-    private requestPhoto(key: string, artist: string, done?: (url: string) => void): void {
-        if (this.photoRequested.has(key)) return;
-        this.photoRequested.add(key);
-        void this.artistPhotos.getPhotoUrlAsync(artist).then((url) => {
-            if (url) this.photos.set(key, url);
-            done?.(url);
-        });
+    private requestPhoto(key: string, artist: string): Promise<string> {
+        let request = this.photoRequests.get(key);
+        if (!request) {
+            request = this.artistPhotos.getPhotoUrlAsync(artist).then((url) => {
+                if (url) this.photos.set(key, url);
+                return url;
+            });
+            this.photoRequests.set(key, request);
+        }
+        return request;
     }
 
     /** Opens the phone's share sheet with the summary card as a picture. */

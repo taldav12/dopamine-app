@@ -30,6 +30,11 @@
         <div class="m-search">
             <i class="las la-search"></i>
             <input #searchInput type="search" placeholder="Search your music" [value]="search" (input)="search = $any($event.target).value" />
+            @if (search) {
+                <button class="m-search__clear" aria-label="Clear search" (click)="search = ''; searchInput.value = ''; searchInput.focus()">
+                    <i class="las la-times"></i>
+                </button>
+            }
         </div>
     </div>
 

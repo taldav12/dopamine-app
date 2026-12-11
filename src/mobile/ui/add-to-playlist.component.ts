@@ -7,11 +7,15 @@ import { FileAccessBase } from '../../app/common/io/file-access.base';
 interface Choice {
     playlist: PlaylistModel;
     count: number;
+    /** The songs were all in this playlist when the sheet opened. */
     alreadyIn: boolean;
+    /** Ticked now: unticking one that was already in takes the songs out. */
     checked: boolean;
+    /** This playlist's entries for the songs, used to take them out. */
+    entries: TrackModel[];
 }
 
-/** Bottom sheet for putting songs into one or more playlists at once. */
+/** Bottom sheet for putting songs into (or taking them out of) one or more playlists at once. */
 @Component({
     selector: 'app-mobile-add-to-playlist',
     standalone: true,
@@ -21,7 +25,7 @@ interface Choice {
             <div class="m-sheet__handle"></div>
             <div class="m-sheet__header">
                 <span>Add to playlist</span>
-                <button class="m-textbtn" (click)="saveAsync()">{{ anyChecked ? 'Done' : 'Close' }}</button>
+                <button class="m-textbtn" (click)="saveAsync()">{{ anyChanged ? 'Done' : 'Close' }}</button>
             </div>
             @if (creating) {
                 <div class="m-newpl">
@@ -44,11 +48,11 @@ interface Choice {
             }
             <div class="m-sheet__list">
                 @for (c of choices; track c.playlist.path) {
-                    <label class="m-check" [class.is-disabled]="c.alreadyIn">
-                        <input type="checkbox" [checked]="c.checked || c.alreadyIn" [disabled]="c.alreadyIn" (change)="c.checked = $any($event.target).checked" />
+                    <label class="m-check">
+                        <input type="checkbox" [checked]="c.checked" (change)="c.checked = $any($event.target).checked" />
                         <span class="m-check__box"><i class="las la-check"></i></span>
                         <span class="m-check__name">{{ c.playlist.name }}</span>
-                        <span class="m-check__count">{{ c.alreadyIn ? 'already in' : c.count }}</span>
+                        <span class="m-check__count">{{ c.alreadyIn && !c.checked ? 'will be removed' : c.count }}</span>
                     </label>
                 }
                 @if (!loading && choices.length === 0) {
@@ -59,24 +63,17 @@ interface Choice {
                     <span class="m-check__name">Favorites</span>
                     <span class="m-check__count">use the heart</span>
                 </div>
-                @for (s of smart; track s.path) {
-                    <div class="m-check is-disabled">
-                        <span class="m-check__box m-check__box--smart"><i class="las la-magic"></i></span>
-                        <span class="m-check__name">{{ s.name }}</span>
-                        <span class="m-check__count">smart, automatic</span>
-                    </div>
-                }
             </div>
         </div>
     `,
 })
 export class MobileAddToPlaylistComponent implements OnInit {
     @Input() public tracks: TrackModel[] = [];
-    @Output() public done: EventEmitter<string[]> = new EventEmitter();
+    /** Names of the playlists the songs were added to and taken out of. */
+    @Output() public done: EventEmitter<{ added: string[]; removed: string[] }> = new EventEmitter();
     @Output() public cancel: EventEmitter<void> = new EventEmitter();
 
     public choices: Choice[] = [];
-    public smart: PlaylistModel[] = [];
     public loading: boolean = true;
     public creating: boolean = false;
     public newName: string = '';
@@ -88,8 +85,8 @@ export class MobileAddToPlaylistComponent implements OnInit {
         private fileAccess: FileAccessBase,
     ) {}
 
-    public get anyChecked(): boolean {
-        return this.choices.some((c) => c.checked);
+    public get anyChanged(): boolean {
+        return this.choices.some((c) => c.checked !== c.alreadyIn);
     }
 
     public async ngOnInit(): Promise<void> {
@@ -98,7 +95,8 @@ export class MobileAddToPlaylistComponent implements OnInit {
 
     private async loadAsync(): Promise<void> {
         this.loading = true;
-        const keep = new Set(this.choices.filter((c) => c.checked).map((c) => c.playlist.path));
+        // Keep what was already ticked or unticked when the list reloads (after "new playlist").
+        const before = new Map(this.choices.map((c) => [c.playlist.path, c.checked]));
         const all = (await this.playlistService.getPlaylistsInParentFolder()).filter((p) => !p.isDefault);
         all.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
         const paths = new Set(this.tracks.map((t) => t.path));
@@ -107,10 +105,10 @@ export class MobileAddToPlaylistComponent implements OnInit {
             const inPlaylist = (await this.playlistService.getTracksAsync([p])).tracks;
             const present = new Set(inPlaylist.map((t) => t.path));
             const alreadyIn = paths.size > 0 && [...paths].every((x) => present.has(x));
-            choices.push({ playlist: p, count: inPlaylist.length, alreadyIn, checked: keep.has(p.path) });
+            const entries = inPlaylist.filter((t) => paths.has(t.path));
+            choices.push({ playlist: p, count: inPlaylist.length, alreadyIn, checked: before.get(p.path) ?? alreadyIn, entries });
         }
         this.choices = choices;
-        this.smart = all.filter((x) => x.isSmartPlaylist);
         this.loading = false;
     }
 
@@ -141,6 +139,7 @@ export class MobileAddToPlaylistComponent implements OnInit {
         if (this.saving) return;
         this.saving = true;
         const added: string[] = [];
+        const removed: string[] = [];
         try {
             for (const c of this.choices.filter((x) => x.checked && !x.alreadyIn)) {
                 const existing = new Set((await this.playlistService.getTracksAsync([c.playlist])).tracks.map((t) => t.path));
@@ -150,10 +149,15 @@ export class MobileAddToPlaylistComponent implements OnInit {
                 }
                 added.push(c.playlist.name);
             }
+            for (const c of this.choices.filter((x) => !x.checked && x.alreadyIn)) {
+                if (c.entries.length === 0) continue;
+                await this.playlistService.removeTracksFromPlaylistsAsync(c.entries);
+                removed.push(c.playlist.name);
+            }
         } finally {
             this.saving = false;
         }
         if (added.length > 0) this.playlistService.notifyPlaylistTracksChanged();
-        this.done.emit(added);
+        this.done.emit({ added, removed });
     }
 }
