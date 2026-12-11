@@ -7,9 +7,6 @@
             <button class="m-iconbtn" aria-label="Back" (click)="selectTab('home')"><i class="las la-arrow-left"></i></button>
         }
         @if (view.kind === 'root') {
-            @if (tab !== 'settings') {
-                <button class="m-me" aria-label="Settings" (click)="selectTab('settings')"><i class="las la-cog"></i></button>
-            }
             <h1 class="m-title">
                 @switch (tab) {
                     @case ('home') { {{ greeting }} }
@@ -25,6 +22,9 @@
         @if (tab === 'library' && view.kind === 'root') {
             <button class="m-iconbtn" aria-label="Search" (click)="showSearch = !showSearch; search = ''"><i class="las la-search"></i></button>
             <button class="m-iconbtn m-iconbtn--big" aria-label="New playlist or import" (click)="addPlaylistOpen = true"><i class="las la-plus"></i></button>
+        }
+        @if (view.kind === 'root' && tab !== 'settings') {
+            <button class="m-iconbtn" aria-label="Settings" (click)="selectTab('settings')"><i class="las la-ellipsis-v"></i></button>
         }
     </header>
 

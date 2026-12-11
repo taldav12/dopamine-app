@@ -78,11 +78,11 @@ adb shell cmd statusbar collapse; sleep 2
 tap 360 786 3
 shot 06-stats
 
-tap 299 75 2
+tapText "Top lists" 2 || tap 299 75 2
 shot 07-stats-top-lists
 
-# Settings opens from the round button at the top left
-tapText "Settings" 3 || tap 33 31 3
+# Settings opens from the three-dot button at the top right
+tapText "Settings" 3 || tap 383 31 3
 shot 08-settings
 
 # Screen off and on: playback should keep going

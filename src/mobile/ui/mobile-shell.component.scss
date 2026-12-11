@@ -163,9 +163,9 @@
         white-space: nowrap;
         flex-shrink: 0;
         &.is-on {
-            color: var(--m-accent);
-            background: rgba(var(--theme-rgb-accent, 59, 155, 234), 0.18);
-            font-weight: 500;
+            color: #0b1420;
+            background: var(--m-accent);
+            font-weight: 600;
         }
     }
 
@@ -1865,19 +1865,6 @@
         background-image: linear-gradient(180deg, var(--page-tint) 0, var(--m-bg) 440px);
     }
     // The round button at the top left of each main screen opens Settings.
-    .m-me {
-        width: 34px;
-        height: 34px;
-        flex-shrink: 0;
-        margin-right: 8px;
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: var(--m-accent) !important;
-        color: var(--m-bg) !important;
-        font-size: 20px;
-    }
 
     // Home
     .m-home {

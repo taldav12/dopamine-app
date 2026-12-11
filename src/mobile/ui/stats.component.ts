@@ -73,17 +73,17 @@ const PALETTES: Array<[string, string, string]> = [
     imports: [MobileAlbumArtComponent, NgTemplateOutlet],
     template: `
         <div class="m-stats">
-            <div class="m-seg">
-                <button [class.is-on]="screen === 'summary'" (click)="setScreen('summary')">summary</button>
-                <button [class.is-on]="screen === 'details'" (click)="setScreen('details')">top lists</button>
+            <div class="m-tabs s-views">
+                <button class="m-tabs__tab" [class.is-on]="screen === 'summary'" (click)="setScreen('summary')">Summary</button>
+                <button class="m-tabs__tab" [class.is-on]="screen === 'details'" (click)="setScreen('details')">Top lists</button>
             </div>
             <div class="m-chips">
-                <button class="m-chip" [class.is-on]="period === 'week'" (click)="setPeriod('week')">week</button>
-                <button class="m-chip" [class.is-on]="period === 'month'" (click)="setPeriod('month')">month</button>
+                <button class="m-chip" [class.is-on]="period === 'week'" (click)="setPeriod('week')">Week</button>
+                <button class="m-chip" [class.is-on]="period === 'month'" (click)="setPeriod('month')">Month</button>
                 <button class="m-chip" [class.is-on]="isYearPeriod" (click)="toggleYearMenu()" aria-label="Choose a year">
                     {{ yearChipLabel }} <i class="las la-angle-down m-chip__caret"></i>
                 </button>
-                <button class="m-chip" [class.is-on]="period === 'all'" (click)="setPeriod('all')">all time</button>
+                <button class="m-chip" [class.is-on]="period === 'all'" (click)="setPeriod('all')">All time</button>
                 <div class="m-header__spacer"></div>
                 @if (screen === 'summary') {
                     <button
@@ -241,17 +241,17 @@ const PALETTES: Array<[string, string, string]> = [
                     <h3 class="s-h">Songs</h3>
                     <ng-container *ngTemplateOutlet="list; context: { rows: drillSongRows }"></ng-container>
                 } @else {
-                    <div class="m-seg m-seg--small">
-                        <button [class.is-on]="tab === 'artists'" (click)="setTab('artists')">artists</button>
-                        <button [class.is-on]="tab === 'albums'" (click)="setTab('albums')">albums</button>
-                        <button [class.is-on]="tab === 'songs'" (click)="setTab('songs')">songs</button>
-                        <button [class.is-on]="tab === 'genres'" (click)="setTab('genres')">genres</button>
+                    <div class="s-kinds">
+                        <button [class.is-on]="tab === 'artists'" (click)="setTab('artists')">Artists</button>
+                        <button [class.is-on]="tab === 'albums'" (click)="setTab('albums')">Albums</button>
+                        <button [class.is-on]="tab === 'songs'" (click)="setTab('songs')">Songs</button>
+                        <button [class.is-on]="tab === 'genres'" (click)="setTab('genres')">Genres</button>
                     </div>
                     @if (tab !== 'genres') {
                         <div class="s-sort">
                             <span>by</span>
-                            <button class="m-chip" [class.is-on]="sort === 'playtime'" (click)="setSort('playtime')">listening time</button>
-                            <button class="m-chip" [class.is-on]="sort === 'plays'" (click)="setSort('plays')">plays</button>
+                            <button class="m-chip" [class.is-on]="sort === 'playtime'" (click)="setSort('playtime')">Listening time</button>
+                            <button class="m-chip" [class.is-on]="sort === 'plays'" (click)="setSort('plays')">Plays</button>
                         </div>
                     }
                     @if (rows.length === 0) {
@@ -266,7 +266,10 @@ const PALETTES: Array<[string, string, string]> = [
                         }
                     }
                 }
-                <div class="m-footnote">
+                <button class="s-how" (click)="showHow = !showHow">
+                    How listening is counted <i class="las" [class.la-angle-down]="!showHow" [class.la-angle-up]="showHow"></i>
+                </button>
+                <div class="m-footnote" [hidden]="!showHow">
                     Listening time counts the time a song actually played.
                     @if (logStartText) {
                         Plays before {{ logStartText }} count as one full song length each.
@@ -457,6 +460,40 @@ const PALETTES: Array<[string, string, string]> = [
             .s-facts span,
             .s-tiles span {
                 font-size: 12px;
+                color: var(--m-text2);
+            }
+
+            /* Summary / Top lists, and the kind of list: pills like the library's */
+            .s-views {
+                padding-bottom: 10px;
+            }
+            .s-kinds {
+                display: flex;
+                gap: 6px;
+                padding: 4px 16px 10px;
+                overflow-x: auto;
+                scrollbar-width: none;
+            }
+            .s-kinds button {
+                flex-shrink: 0;
+                height: 30px;
+                padding: 0 12px;
+                border-radius: 15px;
+                font-size: 13px;
+                color: var(--m-text2);
+                border: 1px solid rgba(127, 127, 127, 0.4);
+            }
+            .s-kinds button.is-on {
+                color: var(--m-text);
+                border-color: var(--m-text);
+                font-weight: 600;
+            }
+            .s-how {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                margin: 18px 16px 0;
+                font-size: 13px;
                 color: var(--m-text2);
             }
 
@@ -685,9 +722,11 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     }
 
     /** "year" until one is picked, then "12 months" or the year itself. */
+    public showHow = false;
+
     public get yearChipLabel(): string {
         if (typeof this.period === 'number') return String(this.period);
-        return this.period === 'year' ? '12 months' : 'year';
+        return this.period === 'year' ? '12 months' : 'Year';
     }
 
     public get periodTitle(): string {
