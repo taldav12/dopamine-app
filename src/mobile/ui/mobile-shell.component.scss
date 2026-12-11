@@ -115,6 +115,29 @@
     }
 
     // Search
+    // Slides open under the header: the row grows from nothing to the box's height and back,
+    // so the page below moves with it.
+    .m-search-wrap {
+        max-height: 0;
+        overflow: hidden;
+        opacity: 0;
+        transform: translateY(-6px);
+        transition:
+            max-height 0.22s ease,
+            opacity 0.18s ease,
+            transform 0.22s ease;
+        > .m-search {
+            margin-bottom: 8px;
+        }
+        &.is-open {
+            max-height: 52px;
+            opacity: 1;
+            transform: none;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            transition: none;
+        }
+    }
     .m-search {
         display: flex;
         align-items: center;
@@ -363,6 +386,19 @@
         border-radius: 20px;
         overflow: hidden;
         background: var(--m-card);
+        // The list scrolls inside .m-tracklist-scroll, not by itself, so it needs its full height
+        // from the spacer. The app-wide CDK workaround (css/cdk-virtual-scroll.scss and the
+        // spacer rule in angular-material-mods.scss) takes both out of the flow, which stopped
+        // the list after the first few dozen songs. Put the CDK's own layout back here.
+        .cdk-virtual-scroll-content-wrapper {
+            position: absolute !important;
+            top: 0 !important;
+            left: 0 !important;
+            width: 100%;
+        }
+        .cdk-virtual-scroll-spacer {
+            position: static;
+        }
         .m-track--playing {
             background: rgba(var(--theme-rgb-accent, 59, 155, 234), 0.12);
         }

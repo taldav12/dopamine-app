@@ -20,7 +20,9 @@
         }
         <div class="m-header__spacer"></div>
         @if (tab === 'library' && view.kind === 'root') {
-            <button class="m-iconbtn" aria-label="Search" (click)="showSearch = !showSearch; search = ''"><i class="las la-search"></i></button>
+            <button class="m-iconbtn" [class.is-on]="showSearch" [attr.aria-label]="showSearch ? 'Close search' : 'Search'" [attr.aria-expanded]="showSearch" (click)="toggleSearch(searchInput)">
+                <i class="las" [class.la-search]="!showSearch" [class.la-times]="showSearch"></i>
+            </button>
             <button class="m-iconbtn m-iconbtn--big" aria-label="New playlist or import" (click)="addPlaylistOpen = true"><i class="las la-plus"></i></button>
         }
         @if (view.kind === 'root' && tab !== 'settings') {
@@ -28,12 +30,13 @@
         }
     </header>
 
-    @if (showSearch) {
+    <!-- Always in the page so it can slide open and shut; the library's search button toggles it. -->
+    <div class="m-search-wrap" [class.is-open]="showSearch" [attr.inert]="showSearch ? null : ''">
         <div class="m-search">
             <i class="las la-search"></i>
-            <input type="search" placeholder="Search your music" [value]="search" (input)="search = $any($event.target).value" autofocus />
+            <input #searchInput type="search" placeholder="Search your music" [value]="search" (input)="search = $any($event.target).value" />
         </div>
-    }
+    </div>
 
     <input #playlistFileInput type="file" [accept]="playlistFileAccept" hidden (change)="pickedPlaylistFileAsync(playlistFileInput)" />
 
@@ -495,8 +498,7 @@
     <!-- Bottom navigation -->
     <nav class="m-nav">
         <button [class.is-on]="tab === 'home'" (click)="selectTab('home')" aria-label="Home"><i class="las la-home"></i><span>Home</span></button>
-        <button [class.is-on]="tab === 'library' && showSearch" (click)="openSearch()" aria-label="Search"><i class="las la-search"></i><span>Search</span></button>
-        <button [class.is-on]="tab === 'library' && !showSearch" (click)="selectTab('library')" aria-label="Your library"><i class="las la-book"></i><span>Your library</span></button>
+        <button [class.is-on]="tab === 'library'" (click)="selectTab('library')" aria-label="Your library"><i class="las la-book"></i><span>Your library</span></button>
         <button [class.is-on]="tab === 'stats'" (click)="selectTab('stats')" aria-label="Your stats"><i class="las la-chart-bar"></i><span>Stats</span></button>
     </nav>
 
