@@ -28,6 +28,7 @@ final class WidgetState {
     String path = "";
     String title = "";
     String artist = "";
+    String album = "";
     boolean isPlaying;
     boolean isLoved;
     boolean isShuffle;
@@ -50,6 +51,7 @@ final class WidgetState {
         s.path = p.getString("path", "");
         s.title = p.getString("title", "");
         s.artist = p.getString("artist", "");
+        s.album = p.getString("album", "");
         s.isPlaying = p.getBoolean("isPlaying", false);
         s.isLoved = p.getBoolean("isLoved", false);
         s.isShuffle = p.getBoolean("isShuffle", false);
@@ -79,18 +81,22 @@ final class WidgetState {
             .putBoolean("isShuffle", data.optBoolean("isShuffle", false));
         if (path == null || path.isEmpty()) {
             // Nothing loaded in the app
-            e.putString("path", "").putString("title", "").putString("artist", "").putBoolean("hasArt", false)
+            e.putString("path", "").putString("title", "").putString("artist", "").putString("album", "").putBoolean("hasArt", false)
                 .putBoolean("isPlaying", false);
         } else if (!path.equals(p.getString("path", ""))) {
             e.putString("path", path)
                 .putString("title", data.getString("title", ""))
                 .putString("artist", data.getString("artist", ""))
+                .putString("album", data.getString("album", ""))
                 .putBoolean("hasArt", false)
                 .putBoolean("nativeArt", false)
                 .putLong("positionMs", data.optLong("positionMs", 0))
                 .putLong("durationMs", data.optLong("durationMs", 0))
                 .putLong("positionAt", System.currentTimeMillis());
             loadArtAsync(c, path);
+        } else {
+            String album = data.getString("album", "");
+            if (album != null && !album.isEmpty()) e.putString("album", album);
         }
         e.apply();
 
@@ -117,6 +123,7 @@ final class WidgetState {
             .putString("path", item.mediaId)
             .putString("title", String.valueOf(item.mediaMetadata.title == null ? "" : item.mediaMetadata.title))
             .putString("artist", String.valueOf(item.mediaMetadata.artist == null ? "" : item.mediaMetadata.artist))
+            .putString("album", String.valueOf(item.mediaMetadata.albumTitle == null ? "" : item.mediaMetadata.albumTitle))
             .putLong("positionMs", 0)
             .putLong("durationMs", 0)
             .putLong("positionAt", System.currentTimeMillis())

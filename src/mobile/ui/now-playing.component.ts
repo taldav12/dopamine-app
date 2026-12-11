@@ -28,7 +28,12 @@ import { ArtPalette, artPalette, isLightColor, mainColor } from './art-colors';
             <div class="m-np__top">
                 <button class="m-iconbtn" aria-label="Close" (click)="close.emit()"><i class="las la-angle-down"></i></button>
                 <div class="m-np__heading">
-                    <span class="m-np__label">{{ panel === 'cover' ? 'now playing' : panel }}</span>
+                    @if (panel === 'cover') {
+                        <span class="m-np__label">Now playing</span>
+                        <span class="m-np__from">{{ track?.albumTitle }}</span>
+                    } @else {
+                        <span class="m-np__from">{{ panel === 'lyrics' ? 'Lyrics' : 'Queue' }}</span>
+                    }
                     @if (sleep.isOn) {
                         <button class="m-np__sleep" (click)="sleepTimer.emit()"><i class="las la-moon"></i>{{ sleep.statusText }}</button>
                     }
@@ -135,7 +140,7 @@ import { ArtPalette, artPalette, isLightColor, mainColor } from './art-colors';
                 <div class="m-np__info">
                     <div class="m-np__text">
                         <div class="m-np__title">{{ t.title }}</div>
-                        <div class="m-np__sub">{{ library.performerOf(t) }} · {{ t.albumTitle }}</div>
+                        <div class="m-np__sub">{{ library.performerOf(t) }}</div>
                     </div>
                     <button class="m-iconbtn m-iconbtn--accent" [attr.aria-label]="t.love === 1 ? 'Remove from favorites' : 'Add to favorites'" (click)="bridge.toggleLove(t)">
                         <i class="la-heart" [class.las]="t.love === 1" [class.lar]="t.love !== 1"></i>
@@ -171,17 +176,18 @@ import { ArtPalette, artPalette, isLightColor, mainColor } from './art-colors';
                 </div>
 
                 <div class="m-np__panels">
-                    <button [class.is-on]="panel === 'lyrics'" (click)="togglePanel('lyrics')"><i class="las la-microphone-alt"></i> lyrics</button>
-                    <button [class.is-on]="panel === 'queue'" (click)="togglePanel('queue')"><i class="las la-stream"></i> queue</button>
-                    <button [class.is-on]="songVolumes.isAdjusted(t.path)" (click)="songVolume.emit(t)"><i class="las la-volume-up"></i> volume</button>
                     <button
                         class="m-np__sleepbtn"
                         [class.is-on]="sleep.isOn"
                         [attr.aria-label]="sleep.isOn ? 'Sleep timer, ' + sleep.statusText : 'Sleep timer'"
                         (click)="sleepTimer.emit()"
                     >
-                        <i class="las la-moon"></i> {{ sleep.buttonLabel }}
+                        <i class="las la-moon"></i>
                     </button>
+                    <div class="m-header__spacer"></div>
+                    <button [class.is-on]="panel === 'lyrics'" aria-label="Lyrics" (click)="togglePanel('lyrics')"><i class="las la-microphone-alt"></i></button>
+                    <button [class.is-on]="songVolumes.isAdjusted(t.path)" aria-label="Song volume" (click)="songVolume.emit(t)"><i class="las la-volume-up"></i></button>
+                    <button [class.is-on]="panel === 'queue'" aria-label="Queue" (click)="togglePanel('queue')"><i class="las la-stream"></i></button>
                 </div>
             }
         </div>

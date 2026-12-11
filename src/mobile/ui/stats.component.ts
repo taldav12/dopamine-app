@@ -73,17 +73,17 @@ const PALETTES: Array<[string, string, string]> = [
     imports: [MobileAlbumArtComponent, NgTemplateOutlet],
     template: `
         <div class="m-stats">
-            <div class="m-seg">
-                <button [class.is-on]="screen === 'summary'" (click)="setScreen('summary')">summary</button>
-                <button [class.is-on]="screen === 'details'" (click)="setScreen('details')">top lists</button>
+            <div class="m-tabs s-views">
+                <button class="m-tabs__tab" [class.is-on]="screen === 'summary'" (click)="setScreen('summary')">Summary</button>
+                <button class="m-tabs__tab" [class.is-on]="screen === 'details'" (click)="setScreen('details')">Top lists</button>
             </div>
             <div class="m-chips">
-                <button class="m-chip" [class.is-on]="period === 'week'" (click)="setPeriod('week')">week</button>
-                <button class="m-chip" [class.is-on]="period === 'month'" (click)="setPeriod('month')">month</button>
+                <button class="m-chip" [class.is-on]="period === 'week'" (click)="setPeriod('week')">Week</button>
+                <button class="m-chip" [class.is-on]="period === 'month'" (click)="setPeriod('month')">Month</button>
                 <button class="m-chip" [class.is-on]="isYearPeriod" (click)="toggleYearMenu()" aria-label="Choose a year">
                     {{ yearChipLabel }} <i class="las la-angle-down m-chip__caret"></i>
                 </button>
-                <button class="m-chip" [class.is-on]="period === 'all'" (click)="setPeriod('all')">all time</button>
+                <button class="m-chip" [class.is-on]="period === 'all'" (click)="setPeriod('all')">All time</button>
                 <div class="m-header__spacer"></div>
                 @if (screen === 'summary') {
                     <button
@@ -142,63 +142,69 @@ const PALETTES: Array<[string, string, string]> = [
                     @if (report.plays === 0 && report.playtimeMs === 0) {
                         <div class="m-empty">{{ emptyText }}</div>
                     } @else {
-                        <div class="w-card" [style.--w-c1]="palette[0]" [style.--w-c2]="palette[1]" [style.--w-c3]="palette[2]">
-                            <button class="w-photo" (click)="topArtist && openArtist(topArtist)" aria-label="Top artist">
-                                @if (topArtistPhoto) {
-                                    <img [src]="topArtistPhoto" alt="" (error)="topArtistPhoto = ''" />
-                                } @else if (topArtist) {
-                                    <app-mobile-album-art
-                                        [track]="trackFor(topArtist.path)"
-                                        [label]="topArtist.artist"
-                                        [size]="600"
-                                    ></app-mobile-album-art>
-                                }
+                        <!-- The shareable card is drawn separately (summary-image.ts); this is the on-screen summary. -->
+                        <div class="s-sum">
+                            <button class="s-sum__time" (click)="openList('songs')">
+                                <span class="s-sum__label">You listened for</span>
+                                <span class="s-sum__big">{{ fmtTime(report.playtimeMs) }}</span>
+                                <span class="s-sum__meta">
+                                    {{ report.plays.toLocaleString() }} {{ report.plays === 1 ? 'play' : 'plays' }},
+                                    {{ report.songs.length.toLocaleString() }} {{ report.songs.length === 1 ? 'song' : 'songs' }},
+                                    {{ report.artists.length.toLocaleString() }} {{ report.artists.length === 1 ? 'artist' : 'artists' }},
+                                    {{ overallSkip }} skipped
+                                </span>
                             </button>
-                            <div class="w-cols">
-                                <div class="w-col">
-                                    <button class="w-h" (click)="openList('artists')">Top Artists</button>
-                                    @for (a of topArtists; track a.key; let i = $index) {
-                                        <button class="w-item" (click)="openArtist(a)">
-                                            <span class="w-n">{{ i + 1 }}</span><span class="w-name">{{ a.artist }}</span>
-                                        </button>
-                                    }
-                                </div>
-                                <div class="w-col">
-                                    <button class="w-h" (click)="openList('songs')">Top Songs</button>
-                                    @for (s of topSongs; track s.path; let i = $index) {
-                                        <button class="w-item" (click)="playSongs(topSongs, i)">
-                                            <span class="w-n">{{ i + 1 }}</span><span class="w-name">{{ s.song }}</span>
-                                        </button>
-                                    }
-                                </div>
-                            </div>
-                            <div class="w-cols w-cols--big">
-                                <div class="w-col">
-                                    <div class="w-h">Minutes Listened</div>
-                                    <div class="w-big">{{ minutesListened }}</div>
-                                </div>
-                                <button class="w-col" (click)="openList('genres')">
-                                    <div class="w-h">Top Genre</div>
-                                    <div class="w-big w-big--text">{{ topGenre }}</div>
+                            <div class="s-sum__pair">
+                                <button class="s-sum__tile" [style.background]="palette[1]" (click)="topArtist && openArtist(topArtist)">
+                                    <span class="s-sum__photo">
+                                        @if (topArtistPhoto) {
+                                            <img [src]="topArtistPhoto" alt="" (error)="topArtistPhoto = ''" />
+                                        } @else if (topArtist) {
+                                            <app-mobile-album-art [track]="trackFor(topArtist.path)" [label]="topArtist.artist" [size]="200"></app-mobile-album-art>
+                                        }
+                                    </span>
+                                    <span class="s-sum__label">Top artist</span>
+                                    <span class="s-sum__name">{{ topArtist?.artist ?? '–' }}</span>
+                                </button>
+                                <button class="s-sum__tile" [style.background]="palette[0]" (click)="openList('genres')">
+                                    <span class="s-sum__icon"><i class="las la-compact-disc"></i></span>
+                                    <span class="s-sum__label">Top genre</span>
+                                    <span class="s-sum__name">{{ topGenre }}</span>
                                 </button>
                             </div>
-                            <div class="w-foot">
-                                <span>DOPAMINE</span>
-                                <span>{{ periodTitle }}</span>
+                            <div class="s-sum__list">
+                                <button class="s-sum__h" (click)="openList('artists')">Top artists <i class="las la-angle-right"></i></button>
+                                @for (a of topArtists; track a.key; let i = $index) {
+                                    <button class="s-sum__row" (click)="openArtist(a)">
+                                        <span class="s-sum__n">{{ i + 1 }}</span>
+                                        <span class="s-sum__thumb is-round">
+                                            @if (photos.get(a.key)) {
+                                                <img [src]="photos.get(a.key)" alt="" />
+                                            } @else {
+                                                <app-mobile-album-art [track]="trackFor(a.path)" [label]="a.artist" [size]="120"></app-mobile-album-art>
+                                            }
+                                        </span>
+                                        <span class="s-sum__text">
+                                            <span>{{ a.artist }}</span>
+                                            <small>{{ fmtTime(a.playtimeMs) }} · {{ a.plays }} {{ a.plays === 1 ? 'play' : 'plays' }}</small>
+                                        </span>
+                                    </button>
+                                }
                             </div>
-                        </div>
-                        <div class="s-facts">
-                            <div>
-                                <b>{{ report.plays.toLocaleString() }}</b><span>plays</span>
-                            </div>
-                            <div>
-                                <b>{{ report.songs.length.toLocaleString() }}</b><span>songs</span>
-                            </div>
-                            <div>
-                                <b>{{ report.artists.length.toLocaleString() }}</b><span>artists</span>
-                            </div>
-                            <div>
-                                <b>{{ overallSkip }}</b><span>skipped</span>
+                            <div class="s-sum__list">
+                                <button class="s-sum__h" (click)="openList('songs')">Top songs <i class="las la-angle-right"></i></button>
+                                @for (t of topSongs; track t.path; let i = $index) {
+                                    <button class="s-sum__row" (click)="playSongs(topSongs, i)">
+                                        <span class="s-sum__n">{{ i + 1 }}</span>
+                                        <span class="s-sum__thumb">
+                                            <app-mobile-album-art [track]="trackFor(t.path)" [label]="t.song" [size]="120"></app-mobile-album-art>
+                                        </span>
+                                        <span class="s-sum__text">
+                                            <span>{{ t.song }}</span>
+                                            <small>{{ t.artist }}</small>
+                                        </span>
+                                    </button>
+                                }
                             </div>
                         </div>
                     }
@@ -241,17 +247,17 @@ const PALETTES: Array<[string, string, string]> = [
                     <h3 class="s-h">Songs</h3>
                     <ng-container *ngTemplateOutlet="list; context: { rows: drillSongRows }"></ng-container>
                 } @else {
-                    <div class="m-seg m-seg--small">
-                        <button [class.is-on]="tab === 'artists'" (click)="setTab('artists')">artists</button>
-                        <button [class.is-on]="tab === 'albums'" (click)="setTab('albums')">albums</button>
-                        <button [class.is-on]="tab === 'songs'" (click)="setTab('songs')">songs</button>
-                        <button [class.is-on]="tab === 'genres'" (click)="setTab('genres')">genres</button>
+                    <div class="s-kinds">
+                        <button [class.is-on]="tab === 'artists'" (click)="setTab('artists')">Artists</button>
+                        <button [class.is-on]="tab === 'albums'" (click)="setTab('albums')">Albums</button>
+                        <button [class.is-on]="tab === 'songs'" (click)="setTab('songs')">Songs</button>
+                        <button [class.is-on]="tab === 'genres'" (click)="setTab('genres')">Genres</button>
                     </div>
                     @if (tab !== 'genres') {
                         <div class="s-sort">
                             <span>by</span>
-                            <button class="m-chip" [class.is-on]="sort === 'playtime'" (click)="setSort('playtime')">listening time</button>
-                            <button class="m-chip" [class.is-on]="sort === 'plays'" (click)="setSort('plays')">plays</button>
+                            <button class="m-chip" [class.is-on]="sort === 'playtime'" (click)="setSort('playtime')">Listening time</button>
+                            <button class="m-chip" [class.is-on]="sort === 'plays'" (click)="setSort('plays')">Plays</button>
                         </div>
                     }
                     @if (rows.length === 0) {
@@ -266,7 +272,10 @@ const PALETTES: Array<[string, string, string]> = [
                         }
                     }
                 }
-                <div class="m-footnote">
+                <button class="s-how" (click)="showHow = !showHow">
+                    How listening is counted <i class="las" [class.la-angle-down]="!showHow" [class.la-angle-up]="showHow"></i>
+                </button>
+                <div class="m-footnote" [hidden]="!showHow">
                     Listening time counts the time a song actually played.
                     @if (logStartText) {
                         Plays before {{ logStartText }} count as one full song length each.
@@ -328,106 +337,139 @@ const PALETTES: Array<[string, string, string]> = [
                 font-size: 13px;
             }
 
-            /* Summary card */
-            .w-card {
-                position: relative;
-                margin: 6px 16px 0;
-                padding: 22px 20px 16px;
-                border-radius: 22px;
-                color: #fff;
-                background:
-                    radial-gradient(circle at 85% 8%, color-mix(in srgb, var(--w-c3) 55%, transparent) 0, transparent 38%),
-                    linear-gradient(160deg, var(--w-c1) 0%, var(--w-c2) 100%);
-                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-                overflow: hidden;
+            /* Summary */
+            .s-sum {
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+                padding: 4px 16px 0;
             }
-            .w-card button {
-                color: #fff;
+            .s-sum button {
                 text-align: left;
+                color: inherit;
             }
-            .w-photo {
-                position: relative;
-                display: block;
-                width: 64%;
-                aspect-ratio: 1;
-                margin: 4px auto 24px;
+            .s-sum__time {
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+                padding: 18px;
+                border-radius: 16px;
+                background: color-mix(in srgb, var(--m-accent) 82%, #000);
+                color: #fff !important;
             }
-            .w-photo::before {
-                content: '';
-                position: absolute;
-                inset: -9px 9px 9px -9px;
-                background: var(--w-c3);
-                transform: rotate(-4deg);
+            .s-sum__label {
+                font-size: 14px;
+                font-weight: 600;
             }
-            .w-photo img,
-            .w-photo app-mobile-album-art {
-                position: relative;
-                display: block;
+            .s-sum__big {
+                font-size: 40px;
+                font-weight: 800;
+                line-height: 1.1;
+                font-variant-numeric: tabular-nums;
+            }
+            .s-sum__meta {
+                font-size: 13px;
+                opacity: 0.8;
+            }
+            .s-sum__pair {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 10px;
+            }
+            .s-sum__tile {
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 2px;
+                min-width: 0;
+                padding: 14px;
+                border-radius: 16px;
+                color: #fff !important;
+            }
+            .s-sum__photo,
+            .s-sum__icon {
+                width: 64px;
+                height: 64px;
+                margin-bottom: 10px;
+                border-radius: 50%;
+                overflow: hidden;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: rgba(255, 255, 255, 0.16);
+            }
+            .s-sum__icon {
+                border-radius: 12px;
+                font-size: 34px;
+            }
+            .s-sum__photo img,
+            .s-sum__photo app-mobile-album-art,
+            .s-sum__thumb img,
+            .s-sum__thumb app-mobile-album-art {
                 width: 100%;
                 height: 100%;
                 object-fit: cover;
-                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+                display: block;
             }
-            .w-cols {
-                display: grid;
-                grid-template-columns: 1fr 1fr;
-                gap: 14px;
-            }
-            .w-cols--big {
-                margin-top: 20px;
-            }
-            .w-col {
-                min-width: 0;
-                display: flex;
-                flex-direction: column;
-            }
-            .w-h {
-                font-size: 13px;
+            .s-sum__name {
+                max-width: 100%;
+                font-size: 18px;
                 font-weight: 700;
-                opacity: 0.8;
-                margin-bottom: 6px;
-            }
-            .w-item {
-                display: flex;
-                gap: 8px;
-                min-width: 0;
-                padding: 2px 0;
-                font-size: 16px;
-                font-weight: 700;
-                line-height: 1.3;
-            }
-            .w-n {
-                flex: none;
-                width: 0.9em;
-                opacity: 0.65;
-            }
-            .w-name {
-                min-width: 0;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
             }
-            .w-big {
-                font-size: 34px;
-                font-weight: 800;
-                line-height: 1.1;
-                letter-spacing: -0.5px;
-                font-variant-numeric: tabular-nums;
+            .s-sum__list {
+                padding: 6px 0 8px;
+                border-radius: 16px;
+                background: var(--m-card);
             }
-            .w-big--text {
-                font-size: 26px;
-                overflow-wrap: anywhere;
-            }
-            .w-foot {
+            .s-sum__h {
                 display: flex;
-                justify-content: space-between;
-                margin-top: 22px;
-                font-size: 12px;
-                font-weight: 800;
-                letter-spacing: 1px;
-                opacity: 0.75;
+                align-items: center;
+                gap: 4px;
+                padding: 10px 16px 6px;
+                font-size: 17px;
+                font-weight: 700;
             }
-            .s-facts,
+            .s-sum__row {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                width: 100%;
+                padding: 7px 16px;
+            }
+            .s-sum__n {
+                width: 16px;
+                font-weight: 700;
+                color: var(--m-text2);
+                text-align: center;
+            }
+            .s-sum__thumb {
+                width: 44px;
+                height: 44px;
+                flex-shrink: 0;
+                border-radius: 6px;
+                overflow: hidden;
+            }
+            .s-sum__thumb.is-round {
+                border-radius: 50%;
+            }
+            .s-sum__text {
+                display: flex;
+                flex-direction: column;
+                min-width: 0;
+            }
+            .s-sum__text span,
+            .s-sum__text small {
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .s-sum__text small {
+                font-size: 13px;
+                color: var(--m-text2);
+            }
             .s-tiles {
                 display: grid;
                 grid-template-columns: repeat(4, 1fr);
@@ -437,7 +479,6 @@ const PALETTES: Array<[string, string, string]> = [
             .s-tiles--3 {
                 grid-template-columns: repeat(3, 1fr);
             }
-            .s-facts div,
             .s-tiles div {
                 display: flex;
                 flex-direction: column;
@@ -447,16 +488,48 @@ const PALETTES: Array<[string, string, string]> = [
                 background: var(--m-card);
                 min-width: 0;
             }
-            .s-facts b,
             .s-tiles b {
                 font-size: 17px;
                 font-weight: 700;
                 font-variant-numeric: tabular-nums;
                 white-space: nowrap;
             }
-            .s-facts span,
             .s-tiles span {
                 font-size: 12px;
+                color: var(--m-text2);
+            }
+
+            /* Summary / Top lists, and the kind of list: pills like the library's */
+            .s-views {
+                padding-bottom: 10px;
+            }
+            .s-kinds {
+                display: flex;
+                gap: 6px;
+                padding: 4px 16px 10px;
+                overflow-x: auto;
+                scrollbar-width: none;
+            }
+            .s-kinds button {
+                flex-shrink: 0;
+                height: 30px;
+                padding: 0 12px;
+                border-radius: 15px;
+                font-size: 13px;
+                color: var(--m-text2);
+                border: 1px solid rgba(127, 127, 127, 0.4);
+            }
+            .s-kinds button.is-on {
+                color: var(--m-text);
+                border-color: var(--m-text);
+                font-weight: 600;
+            }
+            .s-how {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                margin: 18px 16px 0;
+                font-size: 13px;
                 color: var(--m-text2);
             }
 
@@ -685,9 +758,11 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     }
 
     /** "year" until one is picked, then "12 months" or the year itself. */
+    public showHow = false;
+
     public get yearChipLabel(): string {
         if (typeof this.period === 'number') return String(this.period);
-        return this.period === 'year' ? '12 months' : 'year';
+        return this.period === 'year' ? '12 months' : 'Year';
     }
 
     public get periodTitle(): string {
