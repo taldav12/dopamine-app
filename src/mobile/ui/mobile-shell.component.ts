@@ -11,6 +11,7 @@ import { PlaylistFolderModel } from '../../app/services/playlist-folder/playlist
 import { App } from '@capacitor/app';
 import { DialogServiceBase } from '../../app/services/dialog/dialog.service.base';
 import { IndexingService } from '../../app/services/indexing/indexing.service';
+import { FavoritesKeeperService } from './favorites-keeper.service';
 import { CollectionServiceBase } from '../../app/services/collection/collection.service.base';
 import { PlaybackProgress } from '../../app/services/playback/playback-progress';
 import { MobileArtist, MobileFolder, MobileLibraryService } from './mobile-library.service';
@@ -162,6 +163,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         private mixesService: MixesService,
         private playlistTransfer: PlaylistTransferService,
         private trendingService: TrendingService,
+        private favoritesKeeper: FavoritesKeeperService,
     ) {}
 
     public async ngOnInit(): Promise<void> {
@@ -188,6 +190,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
         this.subscriptions.add(
             this.indexingService.indexingFinished$.subscribe(() => {
+                // Songs that dropped out of the library and came back get their hearts again.
+                this.favoritesKeeper.refillSamePath();
                 this.library.reload();
                 this.refreshOpenViews();
                 void this.lookup.runIfEnabledAsync();

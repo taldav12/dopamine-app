@@ -13,6 +13,7 @@ import { BackupService } from './backup.service';
 import { BackupFile, BackupSummary, formatBytes, summarizeBackup } from './backup';
 import { CAR_MAX_TABS, CAR_TAB_TITLES, CAR_TABS, CarTab } from './car-library';
 import { CarLibraryService } from './car-library.service';
+import { FavoritesKeeperService } from './favorites-keeper.service';
 
 @Component({
     selector: 'app-mobile-settings',
@@ -212,6 +213,13 @@ import { CarLibraryService } from './car-library.service';
                 </div>
             </button>
             <input #restoreInput type="file" accept="application/json,.json" hidden (change)="pickedAsync(restoreInput)" />
+            <button class="m-set m-set--action" (click)="bringBackFavorites()">
+                <i class="las la-heart"></i>
+                <div class="m-set__text">
+                    <div>Bring back favorites</div>
+                    <div class="m-set__sub">Puts hearts back on songs that lost them, from the app's own record of every song you've hearted</div>
+                </div>
+            </button>
 
             </div>
             <h2>about</h2>
@@ -282,7 +290,14 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
         private backups: BackupService,
         private carLibrary: CarLibraryService,
         private lyrics: MobileLyricsService,
+        private favoritesKeeper: FavoritesKeeperService,
     ) {}
+
+    public bringBackFavorites(): void {
+        const count = this.favoritesKeeper.bringBack();
+        if (count > 0) this.library.reload();
+        this.toast.emit(count === 0 ? 'No missing favorites found' : count === 1 ? 'Brought back 1 favorite' : `Brought back ${count} favorites`);
+    }
 
     public lyricsFolders: string[] = [];
 
