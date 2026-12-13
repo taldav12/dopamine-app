@@ -20,12 +20,12 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="12dp"
-        android:paddingEnd="8dp">
+        android:paddingEnd="6dp">
 
         <ImageView
             android:id="@+id/w_art"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_width="58dp"
+            android:layout_height="58dp"
             android:background="@drawable/widget_art_round"
             android:clipToOutline="true"
             android:scaleType="centerCrop"
@@ -37,37 +37,45 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
-            android:layout_marginEnd="4dp"
+            android:layout_marginEnd="2dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
+            <!-- Shrinks long titles from 17sp down to 13sp, then ends in "…". Auto-size needs a fixed height. -->
             <TextView
                 android:id="@+id/w_title"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="22dp"
+                android:autoSizeMaxTextSize="17sp"
+                android:autoSizeMinTextSize="13sp"
+                android:autoSizeStepGranularity="0.5sp"
+                android:autoSizeTextType="uniform"
                 android:ellipsize="end"
+                android:gravity="center_vertical"
+                android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#FFFFFFFF"
-                android:textSize="15sp"
+                android:textSize="17sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/w_artist"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
                 android:ellipsize="end"
+                android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#B8FFFFFF"
-                android:textSize="13sp" />
+                android:textSize="14sp" />
         </LinearLayout>
 
         <ImageButton
             android:id="@+id/w_previous"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
-            
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:background="@android:color/transparent"
-            android:padding="8dp"
+            android:padding="7dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_w_previous"
             android:contentDescription="Previous" />
@@ -75,8 +83,8 @@
             android:id="@+id/w_play"
             android:layout_width="44dp"
             android:layout_height="44dp"
-            android:layout_marginStart="6dp"
-            android:layout_marginEnd="6dp"
+            android:layout_marginStart="3dp"
+            android:layout_marginEnd="3dp"
             android:background="@drawable/widget_play_white"
             android:padding="12dp"
             android:scaleType="fitCenter"
@@ -84,11 +92,10 @@
             android:contentDescription="Play or pause" />
         <ImageButton
             android:id="@+id/w_next"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
-            
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:background="@android:color/transparent"
-            android:padding="8dp"
+            android:padding="7dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_w_next"
             android:contentDescription="Next" />
