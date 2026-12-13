@@ -41,11 +41,17 @@
             android:layout_weight="1"
             android:orientation="vertical">
 
+            <!-- Shrinks long titles from 17sp down to 13sp, then ends in "…". Auto-size needs a fixed height. -->
             <TextView
                 android:id="@+id/w_title"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="22dp"
+                android:autoSizeMaxTextSize="17sp"
+                android:autoSizeMinTextSize="13sp"
+                android:autoSizeStepGranularity="0.5sp"
+                android:autoSizeTextType="uniform"
                 android:ellipsize="end"
+                android:gravity="center_vertical"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#FFFFFFFF"
