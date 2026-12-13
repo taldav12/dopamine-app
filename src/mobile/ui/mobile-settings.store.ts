@@ -29,6 +29,8 @@ interface MobileSettingsData {
     sleepTimerFade: boolean;
     // Android Auto: the tabs on the car screen, in order (up to four).
     carTabs: string[];
+    // Home's "Trending now" shelf: the worldwide or the Israel chart.
+    trendingRegion: 'global' | 'il';
 }
 
 const DEFAULTS: MobileSettingsData = {
@@ -45,6 +47,7 @@ const DEFAULTS: MobileSettingsData = {
     sleepTimerCustomMinutes: 25,
     sleepTimerFade: true,
     carTabs: ['recent', 'playlists', 'albums', 'artists'],
+    trendingRegion: 'global',
 };
 
 /** Settings that only exist in the Android version. */
@@ -135,6 +138,15 @@ export class MobileSettingsStore {
         } catch {
             // Nothing to tell the player about (no native side).
         }
+    }
+
+    public get trendingRegion(): 'global' | 'il' {
+        return this.data.trendingRegion === 'il' ? 'il' : 'global';
+    }
+
+    public set trendingRegion(v: 'global' | 'il') {
+        this.data.trendingRegion = v;
+        this.save();
     }
 
     public get onlineWifiOnly(): boolean {
