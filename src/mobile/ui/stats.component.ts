@@ -427,6 +427,7 @@ const PALETTES: Array<[string, string, string]> = [
                 max-width: 100%;
                 font-size: 18px;
                 font-weight: 700;
+                line-height: 1.3;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
