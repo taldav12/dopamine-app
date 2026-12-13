@@ -43,6 +43,8 @@ import { toFileUrl } from '../../app/common/utils/file-url';
 import { Constants } from '../../app/common/application/constants';
 import { PlaylistImportPreview, PlaylistTransferService } from '../../app/services/playlist/playlist-transfer.service';
 import { PLAYLIST_FILE_ACCEPT } from '../../app/services/playlist/playlist-transfer';
+import { TrendingService, TrendingView } from './trending.service';
+import { ChartSong, TrendingRegion, tileGradient } from './trending';
 
 type Tab = 'home' | 'library' | 'stats' | 'settings';
 type LibraryTab = 'playlists' | 'albums' | 'artists' | 'songs' | 'genres' | 'folders';
@@ -159,6 +161,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         private carLibrary: CarLibraryService,
         private mixesService: MixesService,
         private playlistTransfer: PlaylistTransferService,
+        private trendingService: TrendingService,
     ) {}
 
     public async ngOnInit(): Promise<void> {
@@ -170,6 +173,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             // Pick up music added or removed while the app was in the background.
             await App.addListener('resume', () =>
                 this.zone.run(() => {
+                    // A new day's chart, if the app was left open overnight.
+                    void this.trendingService.refreshIfStaleAsync();
                     // At most every 10 minutes, and never while a scan is still running.
                     const now = Date.now();
                     if (this.indexingService.isIndexingCollection || now - this.lastResumeScan < 10 * 60 * 1000) return;
@@ -219,12 +224,15 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         // Android Auto's copy of the library.
         this.carLibrary.start();
         void this.lookup.runIfEnabledAsync();
+        this.subscriptions.add(this.trendingService.changed$.subscribe(() => this.zone.run(() => this.cd.markForCheck())));
+        void this.trendingService.refreshIfStaleAsync();
     }
 
     private onOnline = (): void => {
         this.zone.run(() => {
             void this.lookup.runIfEnabledAsync();
             void this.indexingService.indexAlbumArtworkOnlyAsync(true);
+            void this.trendingService.refreshIfStaleAsync();
         });
     };
 
@@ -251,6 +259,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             this.stacks[tab] = [{ kind: 'root' }];
         }
         if (tab !== 'library') this.justImported = '';
+        if (tab === 'home') void this.trendingService.refreshIfStaleAsync();
         this.tab = tab;
         this.showSearch = false;
         this.search = '';
@@ -444,6 +453,27 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             .slice(0, 12);
         this.memo.set('recentAlbums', { key, value });
         return value;
+    }
+
+    /** "Trending now": the day's chart without the songs you have. */
+    public get trending(): TrendingView {
+        return this.trendingService.view;
+    }
+
+    public get trendingRegion(): TrendingRegion {
+        return this.trendingService.region;
+    }
+
+    public get trendingLoading(): boolean {
+        return this.trendingService.isLoading;
+    }
+
+    public setTrendingRegion(r: TrendingRegion): void {
+        this.trendingService.region = r;
+    }
+
+    public trendingTile(s: ChartSong): string {
+        return tileGradient(s);
     }
 
     /** Albums added to the library most recently. */

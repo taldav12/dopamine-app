@@ -1,0 +1,65 @@
+import { ChartSong, libraryIndex, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists } from './trending';
+
+const PAGE = `<html><body><span>Spotify Daily Chart - Global - 2026/12/11</span>
+<table id="spotifydaily" class="sortable"><thead><tr><th>Pos</th><th>P+</th><th>Artist and Title</th><th>Days</th></tr></thead><tbody>
+<tr><td>1</td><td class="np">=</td><td class="text mp"><div><a href="../artist/a.html">Wham!</a> - <a href="../track/1.html">Last Christmas</a></div></td><td>604</td></tr>
+<tr><td>2</td><td>+3</td><td class="text mp"><div><a href="x">Kaia Brook</a> - <a href="y">Hollow Heart</a> (w/ J. Ren)</div></td><td>12</td></tr>
+<tr><td>3</td><td>-1</td><td class="text mp"><div><a href="x">Simon &amp; Garfunkel</a> - <a href="y">It&#39;s Over</a></div></td><td>3</td></tr>
+<tr><td>4</td><td>NEW</td><td class="text mp"><div><a href="x">נועה לוי</a> - <a href="y">שקיעה בתל אביב</a></div></td><td>1</td></tr>
+</tbody></table><table><tr><td>99</td><td>=</td><td>Not - Chart</td></tr></table></body></html>`;
+
+function chart(n: number): ChartSong[] {
+    return Array.from({ length: n }, (_, i) => ({ rank: i + 1, title: `Song ${i + 1}`, artist: `Artist ${i + 1}`, move: 'same' as const }));
+}
+
+describe('trending now', () => {
+    it('reads the kworb chart table', () => {
+        const songs = parseKworbChart(PAGE);
+        expect(songs).toEqual([
+            { rank: 1, title: 'Last Christmas', artist: 'Wham!', move: 'same' },
+            { rank: 2, title: 'Hollow Heart', artist: 'Kaia Brook', move: 'up' },
+            { rank: 3, title: "It's Over", artist: 'Simon & Garfunkel', move: 'down' },
+            { rank: 4, title: 'שקיעה בתל אביב', artist: 'נועה לוי', move: 'new' },
+        ]);
+    });
+
+    it('reads a Last.fm chart', () => {
+        const json = {
+            tracks: {
+                track: [
+                    { name: 'A', artist: { name: 'B' } },
+                    { name: '', artist: { name: 'C' } },
+                ],
+            },
+        };
+        expect(parseLastFmChart(json)).toEqual([{ rank: 1, title: 'A', artist: 'B', move: 'same' }]);
+        expect(parseLastFmChart(undefined)).toEqual([]);
+    });
+
+    it('ignores feat., remaster and edit tags, case and accents', () => {
+        expect(normalizeTitle('Hollow Heart (feat. J. Ren)')).toBe('hollow heart');
+        expect(normalizeTitle('Run It Back - Remastered 2011')).toBe('run it back');
+        expect(normalizeTitle('Café Lights [Radio Edit]')).toBe('cafe lights');
+        expect(normalizeTitle('Love (Part II)')).toBe('love part ii');
+        expect(normalizeTitle('Up - Down')).toBe('up down');
+        expect(splitArtists('Kaia Brook, J. Ren & Mo feat. Zed')).toEqual(['kaia brook', 'j ren', 'mo', 'zed']);
+    });
+
+    it('leaves out songs you have, and reads on to fill ten', () => {
+        const list = chart(15);
+        const index = libraryIndex([
+            { title: 'song 2 (Remastered)', artists: ['ARTIST 2'] },
+            { title: 'Song 3', artists: ['Someone else'] },
+            { title: 'Song 5', artists: ['Other;Artist 5'] },
+            { title: 'Song 7', artists: ['Artist 7, Guest'] },
+        ]);
+        const picked = pickTrending(list, index);
+        expect(picked).toHaveLength(10);
+        expect(picked.map((s) => s.rank)).toEqual([1, 3, 4, 6, 8, 9, 10, 11, 12, 13]);
+    });
+
+    it('matches Hebrew titles too', () => {
+        const index = libraryIndex([{ title: 'שקיעה בתל אביב', artists: ['נועה לוי'] }]);
+        expect(pickTrending(parseKworbChart(PAGE), index).map((s) => s.rank)).toEqual([1, 2, 3]);
+    });
+});

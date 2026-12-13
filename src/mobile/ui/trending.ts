@@ -1,0 +1,153 @@
+/**
+ * "Trending now" on Home: the daily Spotify chart (as republished by kworb.net), minus the songs
+ * already in the library. Plain functions, so they can be tested without the app.
+ */
+
+export type TrendingRegion = 'global' | 'il';
+export type TrendingMove = 'up' | 'down' | 'same' | 'new';
+
+export interface ChartSong {
+    rank: number;
+    title: string;
+    artist: string;
+    move: TrendingMove;
+}
+
+export interface LibrarySong {
+    title: string;
+    artists: string[];
+}
+
+export const TRENDING_COUNT = 10;
+
+export function kworbUrl(region: TrendingRegion): string {
+    return `https://kworb.net/spotify/country/${region === 'il' ? 'il' : 'global'}_daily.html`;
+}
+
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+export function htmlText(html: string): string {
+    return html
+        .replace(/<[^>]*>/g, '')
+        .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
+        .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(parseInt(d, 10)))
+        .replace(/&([a-z]+);/gi, (m, n: string) => ENTITIES[n.toLowerCase()] ?? m)
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function moveOf(text: string): TrendingMove {
+    const t = text.trim().toUpperCase();
+    if (t === 'NEW' || t === 'RE') return 'new';
+    if (t.startsWith('+')) return 'up';
+    if (t.startsWith('-')) return 'down';
+    return 'same';
+}
+
+/**
+ * Reads kworb's daily chart page: table#spotifydaily, one row per song, cells are position,
+ * change ("=", "+3", "-2", "NEW", "RE") and "Artist - Title (w/ Other)".
+ */
+export function parseKworbChart(html: string): ChartSong[] {
+    const start = html.search(/<table[^>]*id=["']?spotifydaily/i);
+    const end = start >= 0 ? html.indexOf('</table>', start) : -1;
+    const body = start >= 0 ? html.slice(start, end > start ? end : undefined) : html;
+    const out: ChartSong[] = [];
+    const seen = new Set<number>();
+    for (const row of body.match(/<tr[\s\S]*?<\/tr>/gi) ?? []) {
+        const cells = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1]);
+        if (cells.length < 3) continue;
+        const rank = parseInt(htmlText(cells[0]), 10);
+        if (!(rank > 0) || seen.has(rank)) continue;
+        const both = htmlText(cells[2]);
+        const dash = both.indexOf(' - ');
+        if (dash <= 0) continue;
+        const artist = both.slice(0, dash).trim();
+        const title = both
+            .slice(dash + 3)
+            .replace(/\s*\((w\/|with|feat\.?|ft\.?)\s[^)]*\)\s*$/i, '')
+            .trim();
+        if (!artist || !title) continue;
+        seen.add(rank);
+        out.push({ rank, title, artist, move: moveOf(htmlText(cells[1])) });
+    }
+    return out.sort((a, b) => a.rank - b.rank);
+}
+
+/** Last.fm's chart.getTopTracks / geo.getTopTracks answer, as a chart (no moves known). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function parseLastFmChart(json: any): ChartSong[] {
+    const list = json?.tracks?.track ?? json?.toptracks?.track ?? [];
+    if (!Array.isArray(list)) return [];
+    return list
+        .map((t, i) => ({
+            rank: i + 1,
+            title: String(t?.name ?? '').trim(),
+            artist: String(t?.artist?.name ?? t?.artist ?? '').trim(),
+            move: 'same' as TrendingMove,
+        }))
+        .filter((s) => s.title && s.artist);
+}
+
+/** Lower case, no accents or punctuation, so tags and chart names compare equal. */
+export function normalizeName(s: string): string {
+    return (s ?? '')
+        .normalize('NFKD')
+        .replace(/\p{M}+/gu, '')
+        .toLocaleLowerCase()
+        .replace(/&/g, ' and ')
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .trim()
+        .replace(/\s+/g, ' ');
+}
+
+const EXTRA =
+    /\b(feat|ft|featuring|with|w|remaster(ed)?|remix|radio edit|edit|version|mono|stereo|live|acoustic|explicit|clean|bonus|deluxe|original mix|from)\b/i;
+
+/** The title without "(feat. X)", "- Remastered 2011", "[Radio Edit]" and the like. */
+export function normalizeTitle(title: string): string {
+    let t = (title ?? '').replace(/\s*[([]([^)\]]*)[)\]]/g, (m, inner: string) => (EXTRA.test(inner) ? ' ' : m));
+    t = t.replace(/\s+(feat\.?|ft\.?|featuring)\s.*$/i, '');
+    t = t.replace(/\s+[-–—]\s+(.*)$/, (m, rest: string) => (EXTRA.test(rest) || /\b(19|20)\d\d\b/.test(rest) ? '' : m));
+    return normalizeName(t);
+}
+
+/** Every artist named in a tag: "A, B & C feat. D" gives A, B, C and D. */
+export function splitArtists(s: string): string[] {
+    return (s ?? '')
+        .split(/\s*(?:,|;|\/|&|\bx\b|\band\b|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b)\s*/i)
+        .map(normalizeName)
+        .filter((a) => a.length > 0);
+}
+
+/** Title → the artists the library has it by. */
+export function libraryIndex(songs: LibrarySong[]): Map<string, Set<string>> {
+    const index = new Map<string, Set<string>>();
+    for (const s of songs) {
+        const title = normalizeTitle(s.title);
+        if (!title) continue;
+        let artists = index.get(title);
+        if (!artists) index.set(title, (artists = new Set()));
+        for (const a of s.artists) for (const one of splitArtists(a)) artists.add(one);
+    }
+    return index;
+}
+
+export function isInLibrary(song: ChartSong, index: Map<string, Set<string>>): boolean {
+    const artists = index.get(normalizeTitle(song.title));
+    if (!artists) return false;
+    return splitArtists(song.artist).some((a) => artists.has(a));
+}
+
+/** The first `count` chart songs that aren't in the library, keeping their chart order. */
+export function pickTrending(chart: ChartSong[], index: Map<string, Set<string>>, count: number = TRENDING_COUNT): ChartSong[] {
+    return chart.filter((s) => !isInLibrary(s, index)).slice(0, count);
+}
+
+/** A colour for the song's tile, the same every day. */
+export function tileGradient(song: ChartSong): string {
+    let h = 0;
+    for (const c of `${song.artist}|${song.title}`) h = (h * 31 + c.codePointAt(0)!) >>> 0;
+    const hue = h % 360;
+    return `linear-gradient(135deg, hsl(${hue} 70% 42%), hsl(${(hue + 30) % 360} 85% 72%))`;
+}

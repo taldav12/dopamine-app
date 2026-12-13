@@ -160,6 +160,46 @@
                                 }
                             </div>
                         }
+                        <div class="m-trend__head">
+                            <div class="m-trend__top">
+                                <h2>Trending now</h2>
+                                <div class="m-trend__switch" role="group" aria-label="Chart">
+                                    <button [class.is-on]="trendingRegion === 'global'" [attr.aria-pressed]="trendingRegion === 'global'" (click)="setTrendingRegion('global')">Global</button>
+                                    <button [class.is-on]="trendingRegion === 'il'" [attr.aria-pressed]="trendingRegion === 'il'" (click)="setTrendingRegion('il')">Israel</button>
+                                </div>
+                            </div>
+                            @if (trending.note) {
+                                <span class="m-trend__note" [class.is-stale]="trending.stale">{{ trending.note }}</span>
+                            }
+                        </div>
+                        @if (trending.songs.length > 0) {
+                            <div class="m-trend">
+                                @for (s of trending.songs; track s.rank; let i = $index) {
+                                    <div class="m-trend__row">
+                                        <span class="m-trend__rank" [class.is-top]="i < 3">{{ i + 1 }}</span>
+                                        <span class="m-trend__tile" [style.background]="trendingTile(s)"><i class="las la-music"></i></span>
+                                        <span class="m-trend__text">
+                                            <span class="m-trend__title" dir="auto">{{ s.title }}</span>
+                                            <span class="m-trend__artist" dir="auto">{{ s.artist }}</span>
+                                        </span>
+                                        <span class="m-trend__move">
+                                            @switch (s.move) {
+                                                @case ('new') { <span class="m-trend__new">NEW</span> }
+                                                @case ('up') { <i class="las la-angle-up m-trend__up" aria-label="Rising"></i> }
+                                                @case ('down') { <i class="las la-angle-down m-trend__down" aria-label="Falling"></i> }
+                                                @default { <span class="m-trend__same" aria-label="Same place"></span> }
+                                            }
+                                        </span>
+                                    </div>
+                                }
+                            </div>
+                            <div class="m-trend__foot">Only songs that aren't in your library. Updates once a day.</div>
+                        } @else {
+                            <div class="m-trend m-trend--empty">
+                                <i class="las" [class.la-wifi]="!trendingLoading" [class.la-spinner]="trendingLoading"></i>
+                                <span>{{ trendingLoading ? 'Loading what\'s trending…' : (trending.note ? 'You already have every trending song. Nice.' : 'What\'s trending shows up here the first time you\'re online.') }}</span>
+                            </div>
+                        }
                         <div class="m-list-spacer"></div>
                     </div>
                 }
