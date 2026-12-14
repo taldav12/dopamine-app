@@ -413,6 +413,37 @@ export class RatingBackupService {
         return Promise.resolve();
     }
 
+    /**
+     * Gives hearts back to songs that lost them, from the backup file. Unlike the one-time
+     * auto-restore this can run any time: it only adds hearts to songs that have none, and a
+     * song you unheart is taken out of the file, so it stays unhearted.
+     * @param matchByTitle also match songs whose path changed, by title and artist
+     * @returns how many songs got their heart back
+     */
+    public restoreMissingLoves(tracks: Track[], matchByTitle: boolean): number {
+        try {
+            const loved = this.loadBackup().ratings.filter((entry) => (entry.love ?? 0) > 0);
+            if (loved.length === 0) return 0;
+            const byPath = new Map(loved.map((entry) => [entry.trackPath, entry]));
+            let restored = 0;
+            for (const track of tracks) {
+                if (track.trackId === undefined || track.trackId <= 0 || (track.love ?? 0) !== 0) continue;
+                const entry = byPath.get(track.path) ?? (matchByTitle ? this.findMatchingEntryForTrack(track, loved) : undefined);
+                if (entry == undefined) continue;
+                this.trackRepository.updateLove(track.trackId, entry.love);
+                track.love = entry.love;
+                restored++;
+            }
+            if (restored > 0) {
+                this.logger.info(`Restored ${restored} favorites from the backup file`, 'RatingBackupService', 'restoreMissingLoves');
+            }
+            return restored;
+        } catch (e: unknown) {
+            this.logger.error(e, 'Could not restore favorites', 'RatingBackupService', 'restoreMissingLoves');
+            return 0;
+        }
+    }
+
     public async deleteBackupAsync(): Promise<void> {
         try {
             if (this.fileAccess.pathExists(this._ratingsBackupPath)) {

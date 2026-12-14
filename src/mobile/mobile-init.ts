@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from '../../main/common/settings/default-settings';
 import { DopamineNative, MediaTrack } from './native';
 import { MOBILE_APP_DATA } from './mobile-desktop';
 import { backfillMissingTags, splitJoinedArtists } from './tag-backfill';
+import { checkScan, songsInFolders } from './scan-guard';
 import { namesWithSeparators, splitArtistTag } from '../app/common/utils/artist-names';
 import { OnlinePolicy } from '../app/common/io/online-policy';
 
@@ -110,6 +111,21 @@ function ensureFolders(tracks: MediaTrack[]): void {
 
 let lastScan: MediaTrack[] = [];
 
+/** Songs the library has now, in the folders that get indexed. */
+function librarySongs(): string[] {
+    const db = new Database(`${MOBILE_APP_DATA}/Dopamine.db`);
+    let rows: Array<{ Path: string }> = [];
+    try {
+        rows = db.prepare('SELECT Path FROM Track').all() as Array<{ Path: string }>;
+    } catch {
+        // No library yet (first run).
+    }
+    return songsInFolders(
+        rows.map((r) => vfs.norm(r.Path)),
+        chosenMusicFolders().map((f) => vfs.norm(f)),
+    );
+}
+
 export async function scanMediaAsync(): Promise<MediaTrack[]> {
     let { granted } = await DopamineNative.checkAudioPermission();
     if (!granted) ({ granted } = await DopamineNative.requestAudioPermission());
@@ -131,7 +147,19 @@ let indexing: Promise<void> | undefined;
 
 async function runIndexerAsync(arg: any): Promise<void> {
     try {
+        const previousScan = lastScan;
         const tracks = await scanMediaAsync();
+        // An empty or very short scan would make the indexer drop songs and add them back later
+        // without their hearts, ratings and play counts. Wait for a scan that can be trusted.
+        const check = checkScan(librarySongs(), new Set(tracks.map((t) => vfs.norm(t.path))));
+        if (!check.trust) {
+            console.warn(`Indexing skipped: ${check.reason}`);
+            if (previousScan.length > 0) {
+                lastScan = previousScan;
+                mediaIndex.set(previousScan);
+            }
+            return;
+        }
         ensureFolders(tracks);
 
         Object.assign(workerState.workerData.arg, arg);
