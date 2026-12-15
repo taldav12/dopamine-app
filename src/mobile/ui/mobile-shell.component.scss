@@ -1917,6 +1917,13 @@
     .m-app--tinted {
         background-image: linear-gradient(180deg, var(--page-tint) 0, var(--m-bg) 440px);
     }
+    // The songs sit straight on the page, so the cover's tint fades in behind them instead of
+    // a grey card cutting across it.
+    .m-app--cover .m-tracklist {
+        margin: 0;
+        border-radius: 0;
+        background: transparent;
+    }
     // The round button at the top left of each main screen opens Settings.
 
     // Home

@@ -1,4 +1,4 @@
-<div class="m-app" [class.m-app--tinted]="!!pageTint" [style.--page-tint]="pageTint || null">
+<div class="m-app" [class.m-app--tinted]="!!pageTint" [class.m-app--cover]="isCoverPage" [style.--page-tint]="pageTint || null">
     <!-- Header -->
     <header class="m-header">
         @if (canGoBack) {

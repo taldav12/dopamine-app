@@ -527,6 +527,12 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return this.tints.forTrack(track, this.isLight);
     }
 
+    /** Album, artist, playlist, mix and favorites pages: a cover at the top, songs below on the page itself. */
+    public get isCoverPage(): boolean {
+        const kind = this.view.kind;
+        return kind === 'album' || kind === 'artist' || kind === 'playlist' || kind === 'mix' || kind === 'favorites';
+    }
+
     /** The color at the top of an album, artist, playlist or mix page. */
     public get pageTint(): string {
         const v = this.view;
