@@ -98,9 +98,6 @@
                                                 }
                                             </span>
                                         }
-                                        @default {
-                                            <app-mobile-album-art class="m-shortcut__art" [path]="library.coverForAlbum(s.album!)" [label]="s.title" [size]="120"></app-mobile-album-art>
-                                        }
                                     }
                                     <span class="m-shortcut__title">{{ s.title }}</span>
                                 </button>
@@ -135,18 +132,6 @@
                             } @else {
                                 <div class="m-mixes__hint">Mixes made from your listening show up here after you've played some music.</div>
                             }
-                        }
-                        @if (recentAlbums.length > 0) {
-                            <div class="m-shelf__head"><h2>Jump back in</h2></div>
-                            <div class="m-shelf">
-                                @for (a of recentAlbums; track a.albumKey) {
-                                    <button class="m-card m-shelf__card" (click)="openAlbum(a)">
-                                        <app-mobile-album-art [path]="library.coverForAlbum(a)" [label]="a.albumTitle" [size]="300"></app-mobile-album-art>
-                                        <div class="m-card__title">{{ a.albumTitle }}</div>
-                                        <div class="m-card__sub">{{ a.albumArtist }}</div>
-                                    </button>
-                                }
-                            </div>
                         }
                         @if (newAlbums.length > 0) {
                             <div class="m-shelf__head"><h2>Recently added</h2></div>

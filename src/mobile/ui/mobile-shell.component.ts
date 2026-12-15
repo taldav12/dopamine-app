@@ -55,8 +55,7 @@ type LibraryTab = 'playlists' | 'albums' | 'artists' | 'songs' | 'genres' | 'fol
 interface Shortcut {
     key: string;
     title: string;
-    kind: 'favorites' | 'mix' | 'album';
-    album?: AlbumModel;
+    kind: 'favorites' | 'mix';
     mix?: Mix;
 }
 
@@ -451,25 +450,6 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
     }
 
-    /** Albums played most recently, newest first. */
-    public get recentAlbums(): AlbumModel[] {
-        // Taken from the songs, whose play dates change as they're played (the albums' don't).
-        const key = `${this.library.version}|${this.playback.currentTrack?.path ?? ''}`;
-        const hit = this.memo.get('recentAlbums');
-        if (hit && hit.key === key) return hit.value as AlbumModel[];
-        const last = new Map<string, number>();
-        for (const t of this.library.tracks) {
-            const d = t.dateLastPlayed;
-            if (d > (last.get(t.albumKey) ?? 0)) last.set(t.albumKey, d);
-        }
-        const value = this.library.albums
-            .filter((a) => (last.get(a.albumKey) ?? 0) > 0)
-            .sort((a, b) => (last.get(b.albumKey) ?? 0) - (last.get(a.albumKey) ?? 0))
-            .slice(0, 12);
-        this.memo.set('recentAlbums', { key, value });
-        return value;
-    }
-
     /** "Trending now": the day's chart without the songs you have. */
     public get trending(): TrendingView {
         return this.trendingService.view;
@@ -597,24 +577,17 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         );
     }
 
-    /** Up to six tiles: Favorites, the first daily mix, On repeat, then recent albums. */
+    /** The two tiles at the top of Home: Favorites and On Repeat. */
     public get shortcuts(): Shortcut[] {
-        const mx = this.mixes;
         const out: Shortcut[] = [{ key: 'favorites', title: 'Favorites', kind: 'favorites' }];
-        if (mx?.daily[0]) out.push({ key: mx.daily[0].id, title: this.mixTitle(mx.daily[0]), kind: 'mix', mix: mx.daily[0] });
-        if (mx?.onRepeat) out.push({ key: mx.onRepeat.id, title: 'On Repeat', kind: 'mix', mix: mx.onRepeat });
-        const albums = this.recentAlbums.length > 0 ? this.recentAlbums : this.newAlbums;
-        for (const a of albums) {
-            if (out.length >= 6) break;
-            out.push({ key: a.albumKey, title: a.albumTitle, kind: 'album', album: a });
-        }
+        const onRepeat = this.mixes?.onRepeat;
+        if (onRepeat) out.push({ key: onRepeat.id, title: 'On Repeat', kind: 'mix', mix: onRepeat });
         return out;
     }
 
     public openShortcut(s: Shortcut): void {
         if (s.kind === 'favorites') this.openFavorites();
-        else if (s.kind === 'mix' && s.mix) this.openMix(s.mix);
-        else if (s.album) this.openAlbum(s.album);
+        else if (s.mix) this.openMix(s.mix);
     }
 
     public trackShortcut = (_: number, s: Shortcut): string => s.key;
