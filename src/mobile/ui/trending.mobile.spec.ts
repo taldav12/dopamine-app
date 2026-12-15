@@ -1,4 +1,4 @@
-import { ChartSong, libraryIndex, TRENDING_MAX, parseDeezerSearch, parseItunesSearch, previewExpired, previewKey, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists } from './trending';
+import { ChartSong, kworbChartDate, kworbUrl, parseKworbYear, libraryIndex, TRENDING_MAX, parseDeezerSearch, parseItunesSearch, previewExpired, previewKey, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists } from './trending';
 
 const PAGE = `<html><body><span>Spotify Daily Chart - Global - 2026/12/11</span>
 <table id="spotifydaily" class="sortable"><thead><tr><th>Pos</th><th>P+</th><th>Artist and Title</th><th>Days</th></tr></thead><tbody>
@@ -69,6 +69,29 @@ describe('trending now', () => {
         const picked = pickTrending(list, index, TRENDING_MAX);
         expect(picked.length).toBe(100);
         expect(picked[99].rank).toBe(199);
+    });
+
+    it('reads the weekly chart table and its date', () => {
+        const week = PAGE.replace('spotifydaily', 'spotifyweekly').replace('Daily Chart - Global - 2026/12/11', 'Weekly Chart - Global - 2026/12/10');
+        expect(parseKworbChart(week).map((s) => s.title)).toEqual(['Last Christmas', 'Hollow Heart', "It's Over", 'שקיעה בתל אביב']);
+        expect(kworbChartDate(week)).toBe(new Date(2026, 11, 10).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
+        expect(kworbChartDate('<html></html>')).toBe('');
+    });
+
+    it('reads the year list, in order and without moves', () => {
+        const html = `<h2>Spotify Most Streamed Songs Released In 2026</h2><table><tr><th>Artist and Title</th><th>Streams</th></tr>
+<tr><td class="text"><a href="a">Kaia Brook</a> - <a href="t">Hollow Heart</a> (w/ J. Ren)</td><td>2,351,032,442</td><td>1,824,056</td></tr>
+<tr><td class="text"><a href="a">Wham!</a> - <a href="t">Last Christmas</a></td><td>2,306,785,313</td><td>1,767,603</td></tr></table>`;
+        expect(parseKworbYear(html)).toEqual([
+            { rank: 1, artist: 'Kaia Brook', title: 'Hollow Heart', move: 'none' },
+            { rank: 2, artist: 'Wham!', title: 'Last Christmas', move: 'none' },
+        ]);
+    });
+
+    it('builds the chart addresses', () => {
+        expect(kworbUrl('il', 'day')).toBe('https://kworb.net/spotify/country/il_daily.html');
+        expect(kworbUrl('global', 'week')).toBe('https://kworb.net/spotify/country/global_weekly.html');
+        expect(kworbUrl('il', 'year', 2026)).toBe('https://kworb.net/spotify/songs_2026.html');
     });
 
     describe('previews', () => {

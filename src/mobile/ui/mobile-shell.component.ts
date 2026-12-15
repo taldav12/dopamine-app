@@ -46,7 +46,7 @@ import { PlaylistImportPreview, PlaylistTransferService } from '../../app/servic
 import { PLAYLIST_FILE_ACCEPT } from '../../app/services/playlist/playlist-transfer';
 import { TrendingService, TrendingView } from './trending.service';
 import { TrendingPreviewService } from './trending-preview.service';
-import { ChartSong, previewKey, TRENDING_COUNT, TrendingRegion, tileGradient } from './trending';
+import { ChartSong, previewKey, TRENDING_COUNT, TrendingPeriod, TrendingRegion, tileGradient } from './trending';
 
 type Tab = 'home' | 'library' | 'stats' | 'settings';
 type LibraryTab = 'playlists' | 'albums' | 'artists' | 'songs' | 'genres' | 'folders';
@@ -559,6 +559,23 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     public get trendingLoading(): boolean {
         return this.trendingService.isLoading;
+    }
+
+    public readonly trendingPeriods: { id: TrendingPeriod; label: string }[] = [
+        { id: 'day', label: 'Today' },
+        { id: 'week', label: 'Week' },
+        { id: 'year', label: 'Year' },
+    ];
+
+    public get trendingPeriod(): TrendingPeriod {
+        return this.trendingService.period;
+    }
+
+    public setTrendingPeriod(p: TrendingPeriod): void {
+        if (p === this.trendingService.period) return;
+        this.trendingService.period = p;
+        this.trendingPage = 0;
+        this.trendingPreviews.stop();
     }
 
     public setTrendingRegion(r: TrendingRegion): void {

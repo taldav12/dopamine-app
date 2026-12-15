@@ -31,6 +31,8 @@ interface MobileSettingsData {
     carTabs: string[];
     // Home's "Trending now" shelf: the worldwide or the Israel chart.
     trendingRegion: 'global' | 'il';
+    // ... and which chart: today's, this week's or the year's.
+    trendingPeriod: 'day' | 'week' | 'year';
 }
 
 const DEFAULTS: MobileSettingsData = {
@@ -48,6 +50,7 @@ const DEFAULTS: MobileSettingsData = {
     sleepTimerFade: true,
     carTabs: ['recent', 'playlists', 'albums', 'artists'],
     trendingRegion: 'global',
+    trendingPeriod: 'day',
 };
 
 /** Settings that only exist in the Android version. */
@@ -146,6 +149,16 @@ export class MobileSettingsStore {
 
     public set trendingRegion(v: 'global' | 'il') {
         this.data.trendingRegion = v;
+        this.save();
+    }
+
+    public get trendingPeriod(): 'day' | 'week' | 'year' {
+        const p = this.data.trendingPeriod;
+        return p === 'week' || p === 'year' ? p : 'day';
+    }
+
+    public set trendingPeriod(v: 'day' | 'week' | 'year') {
+        this.data.trendingPeriod = v;
         this.save();
     }
 

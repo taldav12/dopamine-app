@@ -163,14 +163,21 @@
                         <div class="m-trend__head">
                             <div class="m-trend__top">
                                 <h2>Trending now</h2>
-                                <div class="m-trend__switch" role="group" aria-label="Chart">
-                                    <button [class.is-on]="trendingRegion === 'global'" [attr.aria-pressed]="trendingRegion === 'global'" (click)="setTrendingRegion('global')">Global</button>
-                                    <button [class.is-on]="trendingRegion === 'il'" [attr.aria-pressed]="trendingRegion === 'il'" (click)="setTrendingRegion('il')">Israel</button>
-                                </div>
+                                @if (trendingPeriod !== 'year') {
+                                    <div class="m-trend__switch" role="group" aria-label="Chart">
+                                        <button [class.is-on]="trendingRegion === 'global'" [attr.aria-pressed]="trendingRegion === 'global'" (click)="setTrendingRegion('global')">Global</button>
+                                        <button [class.is-on]="trendingRegion === 'il'" [attr.aria-pressed]="trendingRegion === 'il'" (click)="setTrendingRegion('il')">Israel</button>
+                                    </div>
+                                }
                             </div>
                             @if (trending.note) {
                                 <span class="m-trend__note" [class.is-stale]="trending.stale">{{ trending.note }}</span>
                             }
+                            <div class="m-trend__periods" role="group" aria-label="Chart period">
+                                @for (p of trendingPeriods; track p.id) {
+                                    <button [class.is-on]="trendingPeriod === p.id" [attr.aria-pressed]="trendingPeriod === p.id" (click)="setTrendingPeriod(p.id)">{{ p.label }}</button>
+                                }
+                            </div>
                         </div>
                         @if (trending.songs.length > 0) {
                             <div class="m-trend">
@@ -212,6 +219,7 @@
                                                 @case ('new') { <span class="m-trend__new">NEW</span> }
                                                 @case ('up') { <i class="las la-angle-up m-trend__up" aria-label="Rising"></i> }
                                                 @case ('down') { <i class="las la-angle-down m-trend__down" aria-label="Falling"></i> }
+                                                @case ('none') { }
                                                 @default { <span class="m-trend__same" aria-label="Same place"></span> }
                                             }
                                         </span>
