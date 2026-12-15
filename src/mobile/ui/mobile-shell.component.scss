@@ -1919,10 +1919,14 @@
     }
     // The songs sit straight on the page, so the cover's tint fades in behind them instead of
     // a grey card cutting across it.
-    .m-app--cover .m-tracklist {
+    .m-app--cover .m-tracklist,
+    .m-app--cover .m-group {
         margin: 0;
         border-radius: 0;
         background: transparent;
+    }
+    .m-app--cover .m-group .m-row + .m-row {
+        border-top: 0;
     }
     // The round button at the top left of each main screen opens Settings.
 
