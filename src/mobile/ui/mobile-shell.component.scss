@@ -545,6 +545,9 @@
     .m-mix {
         width: 140px;
         flex-shrink: 0;
+        // A button centres its content vertically, so a card with a one-line subtitle sat lower
+        // than its neighbours when the row stretched them to the same height.
+        align-self: flex-start;
         text-align: left;
         scroll-snap-align: start;
         color: var(--m-text);
