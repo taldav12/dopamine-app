@@ -163,12 +163,10 @@
                         <div class="m-trend__head">
                             <div class="m-trend__top">
                                 <h2>Trending now</h2>
-                                @if (trendingPeriod !== 'year') {
-                                    <div class="m-trend__switch" role="group" aria-label="Chart">
-                                        <button [class.is-on]="trendingRegion === 'global'" [attr.aria-pressed]="trendingRegion === 'global'" (click)="setTrendingRegion('global')">Global</button>
-                                        <button [class.is-on]="trendingRegion === 'il'" [attr.aria-pressed]="trendingRegion === 'il'" (click)="setTrendingRegion('il')">Israel</button>
-                                    </div>
-                                }
+                                <div class="m-trend__switch" role="group" aria-label="Chart">
+                                    <button [class.is-on]="trendingRegion === 'global'" [attr.aria-pressed]="trendingRegion === 'global'" (click)="setTrendingRegion('global')">Global</button>
+                                    <button [class.is-on]="trendingRegion === 'il'" [attr.aria-pressed]="trendingRegion === 'il'" (click)="setTrendingRegion('il')">Israel</button>
+                                </div>
                             </div>
                             @if (trending.note) {
                                 <span class="m-trend__note" [class.is-stale]="trending.stale">{{ trending.note }}</span>

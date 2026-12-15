@@ -100,9 +100,8 @@ export class TrendingService {
         void this.refreshIfStaleAsync();
     }
 
-    /** The year's list is worldwide only, so it's the same for both regions. */
     private get key(): ChartKey {
-        return this.period === 'year' ? 'global|year' : `${this.region}|${this.period}`;
+        return `${this.region}|${this.period}`;
     }
 
     public get isLoading(): boolean {
@@ -122,7 +121,9 @@ export class TrendingService {
             const stale = chart.day !== dayKey(Date.now());
             const where = region === 'il' ? 'Israel' : 'worldwide';
             let label: string;
-            if (period === 'year') {
+            if (period === 'year' && region === 'il') {
+                label = 'All-time, Israel · most streamed on the weekly chart';
+            } else if (period === 'year') {
                 label = `Biggest songs released in ${chart.year ?? new Date(chart.fetchedAt).getFullYear()} · worldwide`;
             } else if (period === 'week') {
                 label = `Spotify weekly chart, ${where}${chart.date ? ` · week of ${chart.date}` : ''}`;
@@ -161,7 +162,7 @@ export class TrendingService {
             if (!(await OnlinePolicy.isAllowedAsync())) return;
             const chart =
                 period === 'year'
-                    ? await this.yearFromKworbAsync()
+                    ? await this.yearFromKworbAsync(region)
                     : ((await this.fromKworbAsync(region, period)) ?? (period === 'day' ? await this.fromLastFmAsync(region) : undefined));
             if (chart) {
                 this.saved[key] = chart;
@@ -196,11 +197,14 @@ export class TrendingService {
         return { day: dayKey(Date.now()), fetchedAt: Date.now(), source: 'spotify', songs: songs.slice(0, KEEP), date };
     }
 
-    /** This year's biggest songs; early in January, when there are hardly any yet, last year's. */
-    private async yearFromKworbAsync(): Promise<SavedChart | undefined> {
+    /**
+     * This year's biggest songs; early in January, when there are hardly any yet, last year's.
+     * For Israel, which has no year list, the all-time totals.
+     */
+    private async yearFromKworbAsync(region: TrendingRegion): Promise<SavedChart | undefined> {
         const thisYear = new Date().getFullYear();
-        for (const year of [thisYear, thisYear - 1]) {
-            const html = await this.getTextAsync(kworbUrl('global', 'year', year));
+        for (const year of region === 'il' ? [thisYear] : [thisYear, thisYear - 1]) {
+            const html = await this.getTextAsync(kworbUrl(region, 'year', year));
             const songs = html ? parseKworbYear(html) : [];
             if (songs.length >= 50) return { day: dayKey(Date.now()), fetchedAt: Date.now(), source: 'spotify', songs: songs.slice(0, KEEP), year };
         }

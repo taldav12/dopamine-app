@@ -25,8 +25,8 @@ export const TRENDING_COUNT = 10;
 export const TRENDING_MAX = 100;
 
 export function kworbUrl(region: TrendingRegion, period: TrendingPeriod = 'day', year: number = new Date().getFullYear()): string {
-    // The year's list is worldwide only.
-    if (period === 'year') return `https://kworb.net/spotify/songs_${year}.html`;
+    // There's no year list for Israel; its all-time totals stand in.
+    if (period === 'year') return region === 'il' ? 'https://kworb.net/spotify/country/il_weekly_totals.html' : `https://kworb.net/spotify/songs_${year}.html`;
     return `https://kworb.net/spotify/country/${region === 'il' ? 'il' : 'global'}_${period === 'week' ? 'weekly' : 'daily'}.html`;
 }
 
@@ -100,8 +100,9 @@ function splitArtistTitle(both: string): { artist: string; title: string } | und
 }
 
 /**
- * kworb's "Most streamed songs released in <year>" page: one row per song, first cell
- * "Artist - Title", then streams. Rows are already in order; there are no moves.
+ * kworb's "Most streamed songs released in <year>" page, or a country's all-time weekly chart
+ * totals: one row per song, first cell "Artist - Title", then numbers. Rows are already in
+ * order; there are no moves.
  */
 export function parseKworbYear(html: string): ChartSong[] {
     const start = html.search(/<table/i);
