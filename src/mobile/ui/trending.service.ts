@@ -119,10 +119,10 @@ export class TrendingService {
         if (chart) {
             const index = libraryIndex(this.library.tracks.map((t) => ({ title: t.rawTitle || t.title, artists: t.rawArtists })));
             const stale = chart.day !== dayKey(Date.now());
-            const where = region === 'il' ? 'Israel' : 'worldwide';
+            const where = region === 'il' ? 'Israel' : region === 'us' ? 'US' : 'worldwide';
             let label: string;
-            if (period === 'year' && region === 'il') {
-                label = 'All-time, Israel · most streamed on the weekly chart';
+            if (period === 'year' && region !== 'global') {
+                label = `All-time, ${where} · most streamed on the weekly chart`;
             } else if (period === 'year') {
                 label = `Biggest songs released in ${chart.year ?? new Date(chart.fetchedAt).getFullYear()} · worldwide`;
             } else if (period === 'week') {
@@ -203,7 +203,7 @@ export class TrendingService {
      */
     private async yearFromKworbAsync(region: TrendingRegion): Promise<SavedChart | undefined> {
         const thisYear = new Date().getFullYear();
-        for (const year of region === 'il' ? [thisYear] : [thisYear, thisYear - 1]) {
+        for (const year of region === 'global' ? [thisYear, thisYear - 1] : [thisYear]) {
             const html = await this.getTextAsync(kworbUrl(region, 'year', year));
             const songs = html ? parseKworbYear(html) : [];
             if (songs.length >= 50) return { day: dayKey(Date.now()), fetchedAt: Date.now(), source: 'spotify', songs: songs.slice(0, KEEP), year };
@@ -213,7 +213,7 @@ export class TrendingService {
 
     private async fromLastFmAsync(region: TrendingRegion): Promise<SavedChart | undefined> {
         if (!LASTFM_API_KEY) return undefined;
-        const method = region === 'il' ? 'geo.gettoptracks&country=Israel' : 'chart.gettoptracks';
+        const method = region === 'il' ? 'geo.gettoptracks&country=Israel' : region === 'us' ? 'geo.gettoptracks&country=United%20States' : 'chart.gettoptracks';
         const text = await this.getTextAsync(
             `https://ws.audioscrobbler.com/2.0/?method=${method}&limit=${KEEP}&format=json&api_key=${LASTFM_API_KEY}`,
         );

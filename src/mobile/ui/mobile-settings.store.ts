@@ -30,7 +30,7 @@ interface MobileSettingsData {
     // Android Auto: the tabs on the car screen, in order (up to four).
     carTabs: string[];
     // Home's "Trending now" shelf: the worldwide or the Israel chart.
-    trendingRegion: 'global' | 'il';
+    trendingRegion: 'global' | 'il' | 'us';
     // ... and which chart: today's, this week's or the year's.
     trendingPeriod: 'day' | 'week' | 'year';
 }
@@ -143,11 +143,12 @@ export class MobileSettingsStore {
         }
     }
 
-    public get trendingRegion(): 'global' | 'il' {
-        return this.data.trendingRegion === 'il' ? 'il' : 'global';
+    public get trendingRegion(): 'global' | 'il' | 'us' {
+        const r = this.data.trendingRegion;
+        return r === 'il' || r === 'us' ? r : 'global';
     }
 
-    public set trendingRegion(v: 'global' | 'il') {
+    public set trendingRegion(v: 'global' | 'il' | 'us') {
         this.data.trendingRegion = v;
         this.save();
     }

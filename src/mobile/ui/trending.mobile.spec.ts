@@ -93,6 +93,8 @@ describe('trending now', () => {
         expect(kworbUrl('global', 'week')).toBe('https://kworb.net/spotify/country/global_weekly.html');
         expect(kworbUrl('global', 'year', 2026)).toBe('https://kworb.net/spotify/songs_2026.html');
         expect(kworbUrl('il', 'year', 2026)).toBe('https://kworb.net/spotify/country/il_weekly_totals.html');
+        expect(kworbUrl('us', 'day')).toBe('https://kworb.net/spotify/country/us_daily.html');
+        expect(kworbUrl('us', 'year', 2026)).toBe('https://kworb.net/spotify/country/us_weekly_totals.html');
     });
 
     describe('previews', () => {
