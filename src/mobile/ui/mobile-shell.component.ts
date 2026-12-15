@@ -651,6 +651,24 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return mix.kind === 'daily' ? `Daily Mix ${mix.number}` : mix.title;
     }
 
+    private mixCovers = new WeakMap<Mix, TrackModel[]>();
+
+    /** Up to four songs with different covers from a daily mix, for a playlist-style cover. */
+    public mixCoverTracks(mix: Mix): TrackModel[] {
+        let picked = this.mixCovers.get(mix);
+        if (!picked) {
+            const byPath = new Map(this.library.tracks.map((t) => [t.path, t]));
+            const tracks: TrackModel[] = [];
+            for (const p of mix.paths) {
+                const t = byPath.get(p);
+                if (t) tracks.push(t);
+            }
+            picked = mosaicTracks(tracks);
+            this.mixCovers.set(mix, picked);
+        }
+        return picked;
+    }
+
     public mixBackground(mix: Mix): string {
         return `linear-gradient(160deg, ${mix.colors[0]}, ${mix.colors[1]})`;
     }

@@ -113,11 +113,13 @@
                                     @for (m of mx.daily; track m.id) {
                                         <button class="m-mix" (click)="openMix(m)">
                                             <div class="m-mix__cover" [style.background]="mixBackground(m)">
+                                                @if (mixCoverTracks(m).length > 0) {
+                                                    <app-mobile-playlist-art class="m-mix__art" [tracks]="mixCoverTracks(m)" [label]="m.title" [size]="280"></app-mobile-playlist-art>
+                                                    <span class="m-mix__shade"></span>
+                                                }
                                                 <span class="m-mix__label">DAILY MIX</span>
-                                                <span class="m-mix__number">{{ m.number }}</span>
-                                                <span class="m-mix__ring"></span>
+                                                <span class="m-mix__genre" dir="auto">{{ m.title }}</span>
                                             </div>
-                                            <div class="m-mix__title">{{ m.title }}</div>
                                             <div class="m-mix__sub">{{ m.subtitle }}</div>
                                         </button>
                                     }
@@ -466,8 +468,12 @@
                         <div class="m-hero">
                             <div class="m-hero__art m-mixhead__cover" [style.background]="mixBackground($any(view).mix)">
                                 @if ($any(view).mix.kind === 'daily') {
+                                    @if (mixCoverTracks($any(view).mix).length > 0) {
+                                        <app-mobile-playlist-art class="m-mix__art" [tracks]="mixCoverTracks($any(view).mix)" [label]="$any(view).mix.title" [size]="600"></app-mobile-playlist-art>
+                                        <span class="m-mix__shade"></span>
+                                    }
                                     <span class="m-mix__label">DAILY MIX</span>
-                                    <span class="m-mix__number">{{ $any(view).mix.number }}</span>
+                                    <span class="m-mix__genre" dir="auto">{{ $any(view).mix.title }}</span>
                                 } @else {
                                     <i class="las" [class.la-redo-alt]="$any(view).mix.kind === 'repeat'" [class.la-heart]="$any(view).mix.kind === 'forgotten'"></i>
                                 }
