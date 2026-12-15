@@ -10,8 +10,12 @@ import { MobileSettingsStore } from './mobile-settings.store';
 /**
  * Keeps Android Auto's copy of the library up to date: after a scan, when playlists or hearts
  * change, and as you listen (for the Recent tab). Changes are gathered for a few seconds and
- * sent in one go, and only when something actually changed.
+ * sent in one go, and only when something actually changed. Sending means going through the
+ * whole library on the app's main thread, so sends are at least MIN_GAP_MS apart: while you
+ * skip through songs, the app stays quick to respond.
  */
+const MIN_GAP_MS = 30000;
+
 @Injectable({ providedIn: 'root' })
 export class CarLibraryService {
     private started: boolean = false;
@@ -21,6 +25,8 @@ export class CarLibraryService {
     private libraryVersion: number = -1;
     private lastSent: string = '';
     private dueAt: number = 0;
+    private lastSentAt: number = 0;
+    private reasons: Set<string> = new Set();
 
     public constructor(
         private library: MobileLibraryService,
@@ -33,30 +39,32 @@ export class CarLibraryService {
     public start(): void {
         if (this.started) return;
         this.started = true;
-        this.playlists.playlistsChanged$.subscribe(() => this.markDirty());
-        this.playlists.playlistTracksChanged$.subscribe(() => this.markDirty());
-        this.metadata.loveSaved$.subscribe(() => this.markDirty());
+        this.playlists.playlistsChanged$.subscribe(() => this.markDirty(4000, 'playlists'));
+        this.playlists.playlistTracksChanged$.subscribe(() => this.markDirty(4000, 'playlist songs'));
+        this.metadata.loveSaved$.subscribe(() => this.markDirty(4000, 'heart'));
         // Recent and Most played move as you listen; no need to hurry for those.
-        this.playHistory.changed$.subscribe(() => this.markDirty(60000));
+        this.playHistory.changed$.subscribe(() => this.markDirty(60000, 'played'));
         // The library has no event of its own: notice when it was reloaded (after a scan).
         this.watcher = setInterval(() => {
-            if (this.library.version !== this.libraryVersion) this.markDirty(1000);
+            if (this.library.version !== this.libraryVersion) this.markDirty(1000, `library v${this.libraryVersion}->v${this.library.version}`);
         }, 5000);
-        this.markDirty(3000);
+        this.markDirty(3000, 'start');
     }
 
     /** Sends the library again soon (the car tabs changed, for example). */
-    public markDirty(delayMs: number = 4000): void {
+    public markDirty(delayMs: number = 4000, reason: string = 'asked'): void {
         this.dirty = true;
+        this.reasons.add(reason);
+        // Never sooner than MIN_GAP_MS after the last send.
+        const due = Math.max(Date.now() + delayMs, this.lastSentAt + MIN_GAP_MS);
         // A sooner send wins over one already waiting.
-        const due = Date.now() + delayMs;
         if (this.timer && this.dueAt <= due) return;
         if (this.timer) clearTimeout(this.timer);
         this.dueAt = due;
         this.timer = setTimeout(() => {
             this.timer = undefined;
             void this.sendAsync();
-        }, delayMs);
+        }, due - Date.now());
     }
 
     private async sendAsync(): Promise<void> {
@@ -65,6 +73,9 @@ export class CarLibraryService {
         // once the library is in.
         if (this.library.version === 0) return;
         this.dirty = false;
+        this.lastSentAt = Date.now();
+        console.info(`[CarLibrary] Updating Android Auto's library (${[...this.reasons].join(', ')})`);
+        this.reasons.clear();
         try {
             this.libraryVersion = this.library.version;
             const json = JSON.stringify(buildCarLibrary(await this.gatherAsync()));

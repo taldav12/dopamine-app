@@ -42,6 +42,9 @@ export class MobileLibraryService {
     private _artworkByAlbum: Map<string, string> = new Map();
     /** Changes every time the library is reloaded; screens use it to know when to refresh. */
     public version: number = 0;
+    /** Each genre's songs, kept until the library changes (Mixes and Android Auto ask for all of them). */
+    private genreTracks: Map<string, TrackModel[]> = new Map();
+    private genreTracksVersion: number = -1;
 
     public constructor(
         private albumService: AlbumServiceBase,
@@ -170,7 +173,16 @@ export class MobileLibraryService {
     }
 
     public tracksForGenre(genre: GenreModel): TrackModel[] {
-        return this.sortByAlbum(this.trackService.getTracksForGenres([genre.name]).tracks);
+        if (this.genreTracksVersion !== this.version) {
+            this.genreTracks.clear();
+            this.genreTracksVersion = this.version;
+        }
+        let tracks = this.genreTracks.get(genre.name);
+        if (tracks == undefined) {
+            tracks = this.sortByAlbum(this.trackService.getTracksForGenres([genre.name]).tracks);
+            this.genreTracks.set(genre.name, tracks);
+        }
+        return [...tracks];
     }
 
     public albumsForArtist(artist: MobileArtist): AlbumModel[] {
