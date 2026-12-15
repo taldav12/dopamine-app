@@ -1,27 +1,53 @@
+import { hslToHex, mainColor } from './art-colors';
+
 /**
  * The stats summary card as a picture: drawn on a canvas at 1080×1920 (the size of a phone
- * story), with the same colors and layout as the card on the stats screen. Drawn by hand rather
- * than copied from the screen, so the picture is sharp and doesn't depend on the screen size.
+ * story), in the same look as the stats screen (grey background, rounded cards, blue accents).
+ * Drawn by hand rather than copied from the screen, so the picture is sharp and doesn't depend
+ * on the screen size.
  */
 
+export interface SummaryTile {
+    label: string;
+    value: string;
+    /** The small line under the value ('' for none). */
+    sub: string;
+    /** Draws the small line in the accent blue rather than grey. */
+    highlight: boolean;
+}
+
+export interface SummaryListItem {
+    name: string;
+    /** Artist photo or album cover, already loaded. */
+    image?: CanvasImageSource;
+}
+
 export interface SummaryImageData {
-    /** Two background colors and one highlight color. */
-    palette: [string, string, string];
-    topArtists: string[];
-    topSongs: string[];
-    minutesListened: string;
-    topGenre: string;
-    periodTitle: string;
+    /** Shown in the chip at the top right, e.g. "Past 30 days" or "2026". */
+    periodLabel: string;
+    topArtist: string;
+    /** Under the top artist's name, e.g. "6h 40m · 74 plays". */
+    topArtistLine: string;
     /** The top artist's photo, or an album cover, already loaded. */
     photo?: CanvasImageSource;
-    /** Shown in place of a photo when there's none: the top artist's name. */
-    photoLabel: string;
+    /** Listened, top genre, artists and songs. */
+    tiles: SummaryTile[];
+    topArtists: SummaryListItem[];
+    topSongs: SummaryListItem[];
 }
 
 export const SUMMARY_IMAGE_WIDTH = 1080;
 export const SUMMARY_IMAGE_HEIGHT = 1920;
 
 const FONT = 'opensans, "Open Sans", Roboto, sans-serif';
+const BACKGROUND = '#2A2A2C';
+const CARD = '#38383B';
+const RAISED = '#4A4A4E';
+const ACCENT = '#3B9BEA';
+const TEXT2 = '#A7A7AB';
+const TEXT_SOFT = '#D6D6D9';
+/** The glow behind the photo when no color can be read from it. */
+const DEFAULT_GLOW = '#3B9BEA';
 
 /** Measures text in the current canvas font. */
 export type Measure = (text: string) => number;
@@ -61,119 +87,212 @@ export function initials(name: string): string {
 }
 
 /** Draws the card. The canvas must be SUMMARY_IMAGE_WIDTH × SUMMARY_IMAGE_HEIGHT. */
-export function drawSummaryCard(ctx: CanvasRenderingContext2D, d: SummaryImageData): void {
+export function drawSummaryCard(ctx: CanvasRenderingContext2D, d: SummaryImageData, glow: string = DEFAULT_GLOW): void {
     const W = SUMMARY_IMAGE_WIDTH;
     const H = SUMMARY_IMAGE_HEIGHT;
-    const [c1, c2, c3] = d.palette;
-    const pad = 90;
+    const pad = 60;
+    const measure: Measure = (t) => ctx.measureText(t).width;
 
-    // Background: a diagonal from the first color to the second, with a glow of the highlight
-    // color in the top right, as on the screen.
-    const angle = (160 * Math.PI) / 180;
-    const dx = Math.sin(angle);
-    const dy = -Math.cos(angle);
-    const half = (Math.abs(W * dx) + Math.abs(H * dy)) / 2;
-    const bg = ctx.createLinearGradient(W / 2 - dx * half, H / 2 - dy * half, W / 2 + dx * half, H / 2 + dy * half);
-    bg.addColorStop(0, c1);
-    bg.addColorStop(1, c2);
-    ctx.fillStyle = bg;
+    ctx.fillStyle = BACKGROUND;
     ctx.fillRect(0, 0, W, H);
-    const glow = ctx.createRadialGradient(W * 0.85, H * 0.08, 0, W * 0.85, H * 0.08, Math.max(W, H) * 0.38);
-    glow.addColorStop(0, withAlpha(c3, 0.55));
-    glow.addColorStop(1, withAlpha(c3, 0));
-    ctx.fillStyle = glow;
+    // A soft glow of the photo's color behind it.
+    const g = ctx.createRadialGradient(330, 210, 0, 330, 210, 520);
+    g.addColorStop(0, withAlpha(glow, 0.4));
+    g.addColorStop(1, withAlpha(glow, 0));
+    ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
-
-    // Photo with a tilted block of the highlight color behind it.
-    const size = 660;
-    const px = (W - size) / 2;
-    const py = 150;
-    ctx.save();
-    ctx.translate(px + size / 2 - 24, py + size / 2 - 24);
-    ctx.rotate((-4 * Math.PI) / 180);
-    ctx.fillStyle = c3;
-    ctx.fillRect(-size / 2, -size / 2, size, size);
-    ctx.restore();
-    ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.4)';
-    ctx.shadowBlur = 50;
-    ctx.shadowOffsetY = 18;
-    ctx.fillStyle = '#222';
-    ctx.fillRect(px, py, size, size);
-    ctx.restore();
-    if (d.photo) {
-        drawCover(ctx, d.photo, px, py, size);
-    } else {
-        ctx.fillStyle = withAlpha(c1, 0.9);
-        ctx.fillRect(px, py, size, size);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.font = `700 220px ${FONT}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(initials(d.photoLabel) || '♪', W / 2, py + size / 2);
-        ctx.textAlign = 'left';
-    }
-
-    // Top artists and top songs, side by side.
     ctx.textBaseline = 'alphabetic';
-    const colGap = 50;
-    const colW = (W - pad * 2 - colGap) / 2;
-    let y = py + size + 140;
-    drawList(ctx, 'Top Artists', d.topArtists, pad, y, colW);
-    drawList(ctx, 'Top Songs', d.topSongs, pad + colW + colGap, y, colW);
-
-    // Minutes and genre.
-    y += 50 + 5 * 66 + 90;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-    ctx.font = `700 38px ${FONT}`;
-    ctx.fillText('Minutes Listened', pad, y);
-    ctx.fillText('Top Genre', pad + colW + colGap, y);
-    ctx.fillStyle = '#fff';
-    ctx.font = `700 104px ${FONT}`;
-    ctx.fillText(
-        fitText(d.minutesListened, colW, (t) => ctx.measureText(t).width),
-        pad,
-        y + 112,
-    );
-    const genreSize = fitFontSize(colW, 80, 48, (s) => {
-        ctx.font = `700 ${s}px ${FONT}`;
-        return ctx.measureText(d.topGenre).width;
-    });
-    ctx.font = `700 ${genreSize}px ${FONT}`;
-    ctx.fillText(
-        fitText(d.topGenre, colW, (t) => ctx.measureText(t).width),
-        pad + colW + colGap,
-        y + 104,
-    );
-
-    // Footer.
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-    ctx.font = `700 34px ${FONT}`;
-    setLetterSpacing(ctx, '3px');
-    ctx.fillText('DOPAMINE', pad, H - 110);
-    ctx.textAlign = 'right';
-    ctx.fillText(d.periodTitle, W - pad, H - 110);
     ctx.textAlign = 'left';
+
+    // Header: the app's name, and the period in a chip.
+    ctx.fillStyle = ACCENT;
+    ctx.beginPath();
+    ctx.arc(pad + 14, 104, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = `700 40px ${FONT}`;
+    ctx.fillText('Dopamine', pad + 42, 118);
+    ctx.font = `700 33px ${FONT}`;
+    const chipText = fitText(d.periodLabel, 480, measure);
+    const chipW = measure(chipText) + 60;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+    roundRect(ctx, W - pad - chipW, 68, chipW, 72, 36);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText(chipText, W - pad - chipW + 30, 116);
+
+    // The top artist: photo and name.
+    const size = 396;
+    const py = 210;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = 84;
+    ctx.shadowOffsetY = 30;
+    ctx.fillStyle = RAISED;
+    roundRect(ctx, pad, py, size, size, 72);
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    roundRect(ctx, pad, py, size, size, 72);
+    ctx.clip();
+    if (d.photo) {
+        drawCover(ctx, d.photo, pad, py, size);
+    } else {
+        drawInitials(ctx, d.topArtist, pad, py, size, 150);
+    }
+    ctx.restore();
+
+    const tx = pad + size + 48;
+    const tw = W - pad - tx;
+    const mid = py + size / 2;
+    ctx.fillStyle = TEXT2;
+    ctx.font = `700 33px ${FONT}`;
+    setLetterSpacing(ctx, '3px');
+    ctx.fillText('TOP ARTIST', tx, mid - 70);
     setLetterSpacing(ctx, '0px');
+    const nameSize = fitFontSize(tw, 84, 54, (s) => {
+        ctx.font = `700 ${s}px ${FONT}`;
+        return measure(d.topArtist);
+    });
+    ctx.font = `700 ${nameSize}px ${FONT}`;
+    ctx.fillStyle = '#fff';
+    ctx.fillText(fitText(d.topArtist, tw, measure), tx, mid + 20);
+    ctx.font = `400 36px ${FONT}`;
+    ctx.fillStyle = TEXT_SOFT;
+    ctx.fillText(fitText(d.topArtistLine, tw, measure), tx, mid + 78);
+
+    // Four tiles, two by two.
+    const gap = 24;
+    const tileW = (W - pad * 2 - gap) / 2;
+    const tileH = 246;
+    let y = py + size + 48;
+    d.tiles.slice(0, 4).forEach((t, i) => {
+        const x = pad + (i % 2) * (tileW + gap);
+        const ty = y + Math.floor(i / 2) * (tileH + gap);
+        drawTile(ctx, t, x, ty, tileW, tileH);
+    });
+    y += tileH * 2 + gap + 30;
+
+    // Top artists and top songs, side by side in one card.
+    const rows = Math.max(Math.min(d.topArtists.length, 5), Math.min(d.topSongs.length, 5), 1);
+    const rowH = 96;
+    const cardH = 36 + 60 + rows * rowH + 18;
+    ctx.fillStyle = CARD;
+    roundRect(ctx, pad, y, W - pad * 2, cardH, 48);
+    ctx.fill();
+    const colW = (W - pad * 2 - 36 * 2 - 72) / 2;
+    const c1 = pad + 36;
+    const c2 = c1 + colW + 72;
+    ctx.fillStyle = RAISED;
+    ctx.fillRect(W / 2 - 1.5, y + 36, 3, cardH - 72);
+    drawList(ctx, 'Top artists', d.topArtists, c1, y + 36, colW, rowH, true);
+    drawList(ctx, 'Top songs', d.topSongs, c2, y + 36, colW, rowH, false);
 }
 
-function drawList(ctx: CanvasRenderingContext2D, title: string, items: string[], x: number, y: number, width: number): void {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-    ctx.font = `700 38px ${FONT}`;
-    ctx.fillText(title, x, y);
-    ctx.font = `700 46px ${FONT}`;
-    const numW = 44;
-    items.slice(0, 5).forEach((name, i) => {
-        const ly = y + 76 + i * 66;
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
-        ctx.fillText(String(i + 1), x, ly);
-        ctx.fillStyle = '#fff';
-        ctx.fillText(
-            fitText(name, width - numW, (t) => ctx.measureText(t).width),
-            x + numW,
-            ly,
-        );
+function drawTile(ctx: CanvasRenderingContext2D, t: SummaryTile, x: number, y: number, w: number, h: number): void {
+    const measure: Measure = (s) => ctx.measureText(s).width;
+    const inner = w - 84;
+    ctx.fillStyle = CARD;
+    roundRect(ctx, x, y, w, h, 48);
+    ctx.fill();
+    ctx.fillStyle = TEXT2;
+    ctx.font = `700 33px ${FONT}`;
+    ctx.fillText(fitText(t.label, inner, measure), x + 42, y + 72);
+    const size = fitFontSize(inner, 69, 44, (s) => {
+        ctx.font = `700 ${s}px ${FONT}`;
+        return measure(t.value);
     });
+    ctx.font = `700 ${size}px ${FONT}`;
+    ctx.fillStyle = '#fff';
+    ctx.fillText(fitText(t.value, inner, measure), x + 42, y + 152);
+    if (t.sub !== '') {
+        const subSize = fitFontSize(inner, 33, 27, (s) => {
+            ctx.font = `700 ${s}px ${FONT}`;
+            return measure(t.sub);
+        });
+        ctx.font = `700 ${subSize}px ${FONT}`;
+        ctx.fillStyle = t.highlight ? ACCENT : TEXT2;
+        ctx.fillText(fitText(t.sub, inner, measure), x + 42, y + 206);
+    }
+}
+
+function drawList(
+    ctx: CanvasRenderingContext2D,
+    title: string,
+    items: SummaryListItem[],
+    x: number,
+    y: number,
+    width: number,
+    rowH: number,
+    round: boolean,
+): void {
+    const measure: Measure = (t) => ctx.measureText(t).width;
+    ctx.fillStyle = TEXT2;
+    ctx.font = `700 33px ${FONT}`;
+    ctx.fillText(title, x, y + 36);
+    const art = 78;
+    const numW = 42;
+    items.slice(0, 5).forEach((item, i) => {
+        const top = y + 60 + i * rowH + (rowH - art) / 2;
+        const base = top + art / 2 + 13;
+        ctx.fillStyle = TEXT2;
+        ctx.font = `700 33px ${FONT}`;
+        ctx.fillText(String(i + 1), x, base);
+        const ax = x + numW;
+        ctx.save();
+        if (round) {
+            ctx.beginPath();
+            ctx.arc(ax + art / 2, top + art / 2, art / 2, 0, Math.PI * 2);
+        } else {
+            roundRect(ctx, ax, top, art, art, 18);
+        }
+        ctx.clip();
+        if (item.image) drawCover(ctx, item.image, ax, top, art);
+        else drawInitials(ctx, item.name, ax, top, art, 30);
+        ctx.restore();
+        ctx.fillStyle = '#fff';
+        ctx.font = `700 37px ${FONT}`;
+        const nx = ax + art + 24;
+        ctx.fillText(fitText(item.name, x + width - nx, measure), nx, base);
+    });
+}
+
+/** A grey square with the name's initials, for a missing photo or cover. */
+function drawInitials(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, size: number, fontSize: number): void {
+    ctx.fillStyle = RAISED;
+    ctx.fillRect(x, y, size, size);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.font = `700 ${fontSize}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(initials(name) || '♪', x + size / 2, y + size / 2);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+}
+
+/** The main color of a loaded picture as "#rrggbb", or undefined if it can't be read. */
+function pictureColor(img: CanvasImageSource): string | undefined {
+    try {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 32;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return undefined;
+        ctx.drawImage(img, 0, 0, 32, 32);
+        const hsl = mainColor(ctx.getImageData(0, 0, 32, 32).data);
+        return hsl ? hslToHex({ h: hsl.h, s: Math.min(Math.max(hsl.s, 0.35), 0.8), l: 0.55 }) : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 /** Draws the image filling a square, cropped to the middle (like object-fit: cover). */
@@ -237,14 +356,16 @@ export async function renderSummaryPngAsync(d: SummaryImageData): Promise<string
     canvas.height = SUMMARY_IMAGE_HEIGHT;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('No canvas');
-    drawSummaryCard(ctx, d);
-    let url: string;
+    const glow = (d.photo !== undefined ? pictureColor(d.photo) : undefined) ?? DEFAULT_GLOW;
+    drawSummaryCard(ctx, d, glow);
     try {
-        url = canvas.toDataURL('image/png');
+        const url = canvas.toDataURL('image/png');
+        return url.substring(url.indexOf(',') + 1);
     } catch {
-        // A photo the canvas isn't allowed to read: draw again without it.
-        drawSummaryCard(ctx, { ...d, photo: undefined });
-        url = canvas.toDataURL('image/png');
+        // A picture the canvas isn't allowed to read: draw again without any.
+        const strip = (items: SummaryListItem[]): SummaryListItem[] => items.map((i) => ({ name: i.name }));
+        drawSummaryCard(ctx, { ...d, photo: undefined, topArtists: strip(d.topArtists), topSongs: strip(d.topSongs) });
+        const url = canvas.toDataURL('image/png');
+        return url.substring(url.indexOf(',') + 1);
     }
-    return url.substring(url.indexOf(',') + 1);
 }

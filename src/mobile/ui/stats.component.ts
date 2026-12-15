@@ -73,15 +73,6 @@ const PENDING_TILE = 'var(--m-card-hi)';
 const tileCache = new Map<string, string>();
 const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], playtimeMs: 0, plays: 0 };
 
-/** Card colors per period: two for the background, one for highlights. */
-const PALETTES: Array<[string, string, string]> = [
-    ['#3a0ca3', '#f72585', '#4cc9f0'],
-    ['#0d3b66', '#1f8a70', '#f4d35e'],
-    ['#2d0b59', '#c2185b', '#ffd54f'],
-    ['#7f1d1d', '#ea580c', '#fde68a'],
-    ['#1e1b4b', '#7c3aed', '#a3e635'],
-];
-
 /**
  * Listening stats: a summary card in the style of a year-in-review (top artist photo, top 5
  * artists and songs, minutes listened, top genre), and ranked lists of artists, albums, songs
@@ -999,9 +990,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     public artistTile = '';
     public genreTile = '';
     private artistTileFor = '';
-    public minutesListened: string = '0';
     public overallSkip: string = '–';
-    public palette: [string, string, string] = PALETTES[0];
     public logStartText: string = '';
 
     public rows: Row[] = [];
@@ -1059,11 +1048,6 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
             year: 'Listening this year',
             all: 'Listening, all time',
         }[this.period];
-    }
-
-    public get periodTitle(): string {
-        if (typeof this.period === 'number') return String(this.period);
-        return { week: 'PAST 7 DAYS', month: 'PAST 30 DAYS', year: 'PAST 12 MONTHS', all: 'ALL TIME' }[this.period];
     }
 
     private get periodFileLabel(): string {
@@ -1227,11 +1211,8 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         this.change = this.changeLine();
         this.week = this.weekChart();
         this.genreTile = r.genres[0] ? tileBackgroundHex(genreIcon(r.genres[0].genre).color) : '';
-        this.minutesListened = Math.round(r.playtimeMs / 60_000).toLocaleString();
         const totals = r.songs.reduce((t, s) => ({ skips: t.skips + s.skips, rated: t.rated + s.rated }), { skips: 0, rated: 0 });
         this.overallSkip = formatSkipRatio(totals);
-        const index = typeof this.period === 'number' ? 4 + (this.period % 2) : { week: 2, month: 1, year: 0, all: 3 }[this.period];
-        this.palette = PALETTES[index % PALETTES.length];
 
         for (const a of this.topArtists.slice(1)) void this.requestPhoto(a.key, a.artist);
         this.topArtistPhoto = this.topArtist ? (this.photos.get(this.topArtist.key) ?? '') : '';
@@ -1512,15 +1493,38 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         if (!this.hasSummary || this.makingImage) return undefined;
         this.makingImage = true;
         try {
+            const r = this.report;
+            const artists = this.topArtists.slice(0, 5);
+            const songs = this.topSongs.slice(0, 5);
+            const [photo, artistImages, songImages] = await Promise.all([
+                this.loadTopPhotoAsync(),
+                Promise.all(artists.map((a) => this.loadArtistImageAsync(a))),
+                Promise.all(songs.map((s) => this.loadCoverAsync(s.path, 200))),
+            ]);
+            const top = this.topArtist;
             return await renderSummaryPngAsync({
-                palette: this.palette,
-                topArtists: this.topArtists.map((a) => a.artist),
-                topSongs: this.topSongs.map((s) => s.song),
-                minutesListened: this.minutesListened,
-                topGenre: this.topGenre,
-                periodTitle: this.periodTitle,
-                photo: await this.loadTopPhotoAsync(),
-                photoLabel: this.topArtist?.artist ?? '',
+                periodLabel: this.periodLabel,
+                topArtist: top?.artist ?? '–',
+                topArtistLine: top ? `${formatPlaytime(top.playtimeMs)} · ${this.playsText(top.plays)}` : '',
+                photo,
+                tiles: [
+                    {
+                        label: 'Listened',
+                        value: formatPlaytime(r.playtimeMs),
+                        sub: this.change.text.replace(' the ', ' '),
+                        highlight: this.change.up,
+                    },
+                    { label: 'Top genre', value: this.topGenre, sub: this.genreShare, highlight: true },
+                    {
+                        label: 'Artists',
+                        value: r.artists.length.toLocaleString(),
+                        sub: this.newText(this.extras.newArtists),
+                        highlight: true,
+                    },
+                    { label: 'Songs', value: r.songs.length.toLocaleString(), sub: this.newText(this.extras.newSongs), highlight: true },
+                ],
+                topArtists: artists.map((a, i) => ({ name: a.artist, image: artistImages[i] })),
+                topSongs: songs.map((s, i) => ({ name: s.song, image: songImages[i] })),
             });
         } catch {
             this.toast.emit("Couldn't make the picture");
@@ -1530,31 +1534,55 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         }
     }
 
-    /**
-     * The top artist's photo in a form the canvas may read. Online photos are fetched through
-     * the phone (no browser cross-site rules); without one, the top artist's album cover.
-     */
+    /** The period as shown in the picture's chip. */
+    private get periodLabel(): string {
+        if (typeof this.period === 'number') return String(this.period);
+        return { week: 'Past 7 days', month: 'Past 30 days', year: 'Past 12 months', all: 'All time' }[this.period];
+    }
+
+    private playsText(plays: number): string {
+        return `${plays.toLocaleString()} ${plays === 1 ? 'play' : 'plays'}`;
+    }
+
+    /** The top artist's photo in a form the canvas may read; without one, their album cover. */
     private async loadTopPhotoAsync(): Promise<HTMLImageElement | undefined> {
-        if (this.topArtistPhoto) {
-            try {
-                const response = await CapacitorHttp.get({ url: this.topArtistPhoto, responseType: 'blob' });
-                if (response.status >= 200 && response.status < 300 && typeof response.data === 'string') {
-                    const mime = /\.png(\?|$)/i.test(this.topArtistPhoto) ? 'image/png' : 'image/jpeg';
-                    const img = await loadImageAsync(`data:${mime};base64,${response.data}`);
-                    if (img) return img;
-                }
-            } catch {
-                // Try the browser's way, then the album cover.
+        const photo = this.topArtistPhoto !== '' ? await this.loadPhotoAsync(this.topArtistPhoto) : undefined;
+        return photo ?? (await this.loadCoverAsync(this.topArtist?.path, 800));
+    }
+
+    /** An artist's photo for the picture's list, else the cover of their most played song. */
+    private async loadArtistImageAsync(artist: ArtistStat): Promise<HTMLImageElement | undefined> {
+        const url = this.photos.get(artist.key) ?? (await this.requestPhoto(artist.key, artist.artist).catch(() => ''));
+        const photo = url !== '' ? await this.loadPhotoAsync(url) : undefined;
+        return photo ?? (await this.loadCoverAsync(artist.path, 200));
+    }
+
+    /**
+     * A photo in a form the canvas may read. Online photos are fetched through the phone (no
+     * browser cross-site rules).
+     */
+    private async loadPhotoAsync(url: string): Promise<HTMLImageElement | undefined> {
+        try {
+            const response = await CapacitorHttp.get({ url, responseType: 'blob' });
+            if (response.status >= 200 && response.status < 300 && typeof response.data === 'string') {
+                const mime = /\.png(\?|$)/i.test(url) ? 'image/png' : 'image/jpeg';
+                const img = await loadImageAsync(`data:${mime};base64,${response.data}`);
+                if (img) return img;
             }
-            const img = await loadImageAsync(this.topArtistPhoto);
-            if (img) return img;
+        } catch {
+            // Try the browser's way.
         }
-        const track = this.trackFor(this.topArtist?.path);
+        return await loadImageAsync(url);
+    }
+
+    /** The album cover of a song in the library, if it has one. */
+    private async loadCoverAsync(path: string | undefined, size: number): Promise<HTMLImageElement | undefined> {
+        const track = this.trackFor(path);
         if (!track) return undefined;
         try {
             const cached = this.metadata.getAlbumArtworkPath(track.albumKey);
             let url = cached ? toFileUrl(cached) : '';
-            if (!url) url = await this.metadata.createAlbumImageUrlAsync(track, 800);
+            if (!url) url = await this.metadata.createAlbumImageUrlAsync(track, size);
             return url && url !== Constants.emptyImage ? await loadImageAsync(url) : undefined;
         } catch {
             return undefined;
