@@ -13,7 +13,9 @@ const TICKS_PER_MS = 10000;
 
 /**
  * The mixes on the Playlists tab. They're worked out when the tab opens and kept until the
- * day, the library or the play history changes.
+ * day or the library changes, or until Home is opened again after songs were played.
+ * Songs played while Home is on screen don't remake them: that took about 400 ms on every
+ * song change, before the next song could start.
  */
 @Injectable({ providedIn: 'root' })
 export class MixesService {
@@ -21,6 +23,8 @@ export class MixesService {
     /** Daily mixes stay the same all day (unless songs are added or removed). */
     private daily?: { key: string; mixes: Mix[] };
     private historyVersion: number = 0;
+    /** The play history the mixes on screen were made from. */
+    private shownHistoryVersion: number = 0;
 
     public constructor(
         private library: MobileLibraryService,
@@ -31,10 +35,15 @@ export class MixesService {
         this.playHistory.changed$.subscribe(() => this.historyVersion++);
     }
 
+    /** Home was opened: the next look at the mixes takes in the songs played since. */
+    public refresh(): void {
+        this.shownHistoryVersion = this.historyVersion;
+    }
+
     public get mixes(): MixSet {
         const now = Date.now();
         const dailyKey = `${dayKey(now)}|${this.library.tracks.length}`;
-        const key = `${dailyKey}|${this.library.version}|${this.historyVersion}`;
+        const key = `${dailyKey}|${this.library.version}|${this.shownHistoryVersion}`;
         if (this.cache?.key === key) return this.cache.mixes;
         try {
             const built = this.build(now);

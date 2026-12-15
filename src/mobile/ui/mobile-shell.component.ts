@@ -263,7 +263,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             this.stacks[tab] = [{ kind: 'root' }];
         }
         if (tab !== 'library') this.justImported = '';
-        if (tab === 'home') void this.trendingService.refreshIfStaleAsync();
+        if (tab === 'home') {
+            void this.trendingService.refreshIfStaleAsync();
+            this.mixesService.refresh();
+        }
         this.tab = tab;
         this.showSearch = false;
         this.search = '';
@@ -337,6 +340,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             return true;
         }
         if (this.tab !== 'home') {
+            this.mixesService.refresh();
             this.tab = 'home';
             return true;
         }
