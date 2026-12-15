@@ -2105,6 +2105,63 @@
         justify-content: center;
         color: rgba(255, 255, 255, 0.85);
         font-size: 20px;
+        position: relative;
+        overflow: hidden;
+        img {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+    }
+    .m-trend__row.can-play {
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        &:active {
+            background: rgba(255, 255, 255, 0.04);
+        }
+    }
+    .m-trend__row.is-playing .m-trend__title {
+        color: var(--m-accent, #3b9bea);
+    }
+    .m-trend__play {
+        position: absolute;
+        right: 2px;
+        bottom: 2px;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: rgba(0, 0, 0, 0.6);
+        color: #fff;
+        font-size: 11px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        .la-spinner {
+            animation: m-trend-spin 1s linear infinite;
+        }
+    }
+    .m-trend__row.is-playing .m-trend__play {
+        inset: 0;
+        width: auto;
+        height: auto;
+        border-radius: 0;
+        background: rgba(0, 0, 0, 0.45);
+        font-size: 18px;
+    }
+    .m-trend__bar {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        height: 3px;
+        background: var(--m-accent, #3b9bea);
+        transition: width 0.25s linear;
+    }
+    @keyframes m-trend-spin {
+        to {
+            transform: rotate(360deg);
+        }
     }
     .m-trend__text {
         flex: 1;

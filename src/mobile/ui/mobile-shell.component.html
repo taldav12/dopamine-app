@@ -175,9 +175,34 @@
                         @if (trending.songs.length > 0) {
                             <div class="m-trend">
                                 @for (s of trending.songs; track s.rank; let i = $index) {
-                                    <div class="m-trend__row">
+                                    <div
+                                        class="m-trend__row"
+                                        [class.can-play]="trendingHasPreview(s)"
+                                        [class.is-playing]="trendingIsPlaying(s)"
+                                        [attr.role]="trendingHasPreview(s) ? 'button' : null"
+                                        [attr.aria-label]="trendingHasPreview(s) ? (trendingIsPlaying(s) ? 'Stop preview' : 'Play a 30-second preview') : null"
+                                        (click)="trendingHasPreview(s) && toggleTrendingPreview(s)"
+                                    >
                                         <span class="m-trend__rank" [class.is-top]="i < 3">{{ i + 1 }}</span>
-                                        <span class="m-trend__tile" [style.background]="trendingTile(s)"><i class="las la-music"></i></span>
+                                        <span class="m-trend__tile" [style.background]="trendingTile(s)">
+                                            @if (trendingArt(s); as art) {
+                                                <img [src]="art" alt="" loading="lazy" decoding="async" />
+                                            } @else {
+                                                <i class="las la-music"></i>
+                                            }
+                                            @if (trendingHasPreview(s)) {
+                                                <span class="m-trend__play">
+                                                    @if (trendingIsPlaying(s)) {
+                                                        <i class="las" [class.la-spinner]="trendingPreviewStarting" [class.la-stop]="!trendingPreviewStarting"></i>
+                                                    } @else {
+                                                        <i class="las la-play"></i>
+                                                    }
+                                                </span>
+                                            }
+                                            @if (trendingIsPlaying(s)) {
+                                                <span class="m-trend__bar" [style.width.%]="trendingPreviewProgress * 100"></span>
+                                            }
+                                        </span>
                                         <span class="m-trend__text">
                                             <span class="m-trend__title" dir="auto">{{ s.title }}</span>
                                             <span class="m-trend__artist" dir="auto">{{ s.artist }}</span>
@@ -193,7 +218,7 @@
                                     </div>
                                 }
                             </div>
-                            <div class="m-trend__foot">Only songs that aren't in your library. Updates once a day.</div>
+                            <div class="m-trend__foot">Only songs that aren't in your library. Updates once a day. Tap a song to hear 30 seconds.</div>
                         } @else {
                             <div class="m-trend m-trend--empty">
                                 <i class="las" [class.la-wifi]="!trendingLoading" [class.la-spinner]="trendingLoading"></i>

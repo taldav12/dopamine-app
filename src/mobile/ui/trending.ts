@@ -151,3 +151,65 @@ export function tileGradient(song: ChartSong): string {
     const hue = h % 360;
     return `linear-gradient(135deg, hsl(${hue} 70% 42%), hsl(${(hue + 30) % 360} 85% 72%))`;
 }
+
+/** Cover art and a 30-second audio preview for a chart song, found on iTunes or Deezer. */
+export interface SongPreview {
+    art?: string;
+    audio?: string;
+    /** Deezer's preview links stop working after a while; the track id gets a fresh one. */
+    deezerId?: number;
+}
+
+/** One key per song, the same however the chart spells "feat." and the like. */
+export function previewKey(song: { title: string; artist: string }): string {
+    return `${splitArtists(song.artist)[0] ?? ''}|${normalizeTitle(song.title)}`;
+}
+
+/** iTunes Search: https://itunes.apple.com/search, songs only. */
+export function itunesSearchUrl(song: ChartSong, region: TrendingRegion): string {
+    const term = encodeURIComponent(`${splitArtists(song.artist)[0] ?? song.artist} ${song.title}`);
+    return `https://itunes.apple.com/search?term=${term}&media=music&entity=song&limit=10&country=${region === 'il' ? 'IL' : 'US'}`;
+}
+
+export function deezerSearchUrl(song: ChartSong): string {
+    return `https://api.deezer.com/search?limit=10&q=${encodeURIComponent(`${song.artist} ${song.title}`)}`;
+}
+
+/** Same title, and at least one artist in common (or, failing that, the main artist's name inside theirs). */
+function sameSong(song: ChartSong, title: string, artist: string): boolean {
+    const a = normalizeTitle(title);
+    const b = normalizeTitle(song.title);
+    if (!a || !b || (a !== b && !a.startsWith(`${b} `) && !b.startsWith(`${a} `))) return false;
+    const theirs = splitArtists(artist);
+    const ours = splitArtists(song.artist);
+    if (ours.some((x) => theirs.includes(x))) return true;
+    const all = normalizeName(artist);
+    return ours.length > 0 && all.includes(ours[0]);
+}
+
+/** The best iTunes result for the song, with a bigger cover than the 100 px one it gives. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function parseItunesSearch(json: any, song: ChartSong): SongPreview | undefined {
+    const list = Array.isArray(json?.results) ? json.results : [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const hit = list.find((r: any) => r?.previewUrl && sameSong(song, String(r?.trackName ?? ''), String(r?.artistName ?? '')));
+    if (!hit) return undefined;
+    const art = typeof hit.artworkUrl100 === 'string' ? hit.artworkUrl100.replace(/\/\d+x\d+bb\./, '/200x200bb.') : undefined;
+    return { art, audio: String(hit.previewUrl) };
+}
+
+/** The best Deezer result for the song. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function parseDeezerSearch(json: any, song: ChartSong): SongPreview | undefined {
+    const list = Array.isArray(json?.data) ? json.data : [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const hit = list.find((r: any) => r?.preview && sameSong(song, String(r?.title ?? ''), String(r?.artist?.name ?? '')));
+    if (!hit) return undefined;
+    return { art: hit.album?.cover_medium ?? hit.album?.cover ?? undefined, audio: String(hit.preview), deezerId: Number(hit.id) || undefined };
+}
+
+/** Deezer preview links carry "exp=<unix seconds>"; true once that has passed (or is about to). */
+export function previewExpired(url: string, now: number = Date.now()): boolean {
+    const m = /[?&~=]exp=(\d+)/.exec(url);
+    return m != undefined && parseInt(m[1], 10) * 1000 < now + 60 * 1000;
+}
