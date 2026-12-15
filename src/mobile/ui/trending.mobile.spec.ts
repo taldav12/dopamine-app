@@ -1,4 +1,4 @@
-import { ChartSong, libraryIndex, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists } from './trending';
+import { ChartSong, libraryIndex, parseDeezerSearch, parseItunesSearch, previewExpired, previewKey, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists } from './trending';
 
 const PAGE = `<html><body><span>Spotify Daily Chart - Global - 2026/12/11</span>
 <table id="spotifydaily" class="sortable"><thead><tr><th>Pos</th><th>P+</th><th>Artist and Title</th><th>Days</th></tr></thead><tbody>
@@ -61,5 +61,40 @@ describe('trending now', () => {
     it('matches Hebrew titles too', () => {
         const index = libraryIndex([{ title: 'שקיעה בתל אביב', artists: ['נועה לוי'] }]);
         expect(pickTrending(parseKworbChart(PAGE), index).map((s) => s.rank)).toEqual([1, 2, 3]);
+    });
+
+    describe('previews', () => {
+        const song: ChartSong = { rank: 1, title: 'Hollow Heart', artist: 'Kaia Brook', move: 'same' };
+
+        it('picks the iTunes result for the same song, with a bigger cover', () => {
+            const json = {
+                results: [
+                    { trackName: 'Hollow Heart', artistName: 'Someone Else', previewUrl: 'https://a/wrong.m4a', artworkUrl100: 'https://x/100x100bb.jpg' },
+                    { trackName: 'Hollow Heart (feat. J. Ren)', artistName: 'Kaia Brook & J. Ren', previewUrl: 'https://a/ok.m4a', artworkUrl100: 'https://x/img/100x100bb.jpg' },
+                ],
+            };
+            expect(parseItunesSearch(json, song)).toEqual({ art: 'https://x/img/200x200bb.jpg', audio: 'https://a/ok.m4a' });
+        });
+
+        it('finds nothing rather than a different song', () => {
+            const json = { results: [{ trackName: 'Other Song', artistName: 'Kaia Brook', previewUrl: 'https://a/x.m4a' }] };
+            expect(parseItunesSearch(json, song)).toBeUndefined();
+            expect(parseItunesSearch(undefined, song)).toBeUndefined();
+        });
+
+        it('reads Deezer search results', () => {
+            const json = { data: [{ id: 42, title: 'Hollow Heart', artist: { name: 'Kaia Brook' }, preview: 'https://cdn/p.mp3?hdnea=exp=1~acl', album: { cover_medium: 'https://c/250.jpg' } }] };
+            expect(parseDeezerSearch(json, song)).toEqual({ art: 'https://c/250.jpg', audio: 'https://cdn/p.mp3?hdnea=exp=1~acl', deezerId: 42 });
+        });
+
+        it('knows when a Deezer link has expired', () => {
+            expect(previewExpired('https://cdn/p.mp3?hdnea=exp=1000~acl', 2000 * 1000)).toBe(true);
+            expect(previewExpired('https://cdn/p.mp3?hdnea=exp=9000~acl', 2000 * 1000)).toBe(false);
+            expect(previewExpired('https://audio-ssl.itunes.apple.com/p.m4a', 2000 * 1000)).toBe(false);
+        });
+
+        it('keys a song the same however its title is written', () => {
+            expect(previewKey({ title: 'Hollow Heart (feat. J. Ren)', artist: 'Kaia Brook, J. Ren' })).toBe(previewKey(song));
+        });
     });
 });

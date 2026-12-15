@@ -45,7 +45,8 @@ import { Constants } from '../../app/common/application/constants';
 import { PlaylistImportPreview, PlaylistTransferService } from '../../app/services/playlist/playlist-transfer.service';
 import { PLAYLIST_FILE_ACCEPT } from '../../app/services/playlist/playlist-transfer';
 import { TrendingService, TrendingView } from './trending.service';
-import { ChartSong, TrendingRegion, tileGradient } from './trending';
+import { TrendingPreviewService } from './trending-preview.service';
+import { ChartSong, previewKey, TrendingRegion, tileGradient } from './trending';
 
 type Tab = 'home' | 'library' | 'stats' | 'settings';
 type LibraryTab = 'playlists' | 'albums' | 'artists' | 'songs' | 'genres' | 'folders';
@@ -163,6 +164,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         private mixesService: MixesService,
         private playlistTransfer: PlaylistTransferService,
         private trendingService: TrendingService,
+        private trendingPreviews: TrendingPreviewService,
         private favoritesKeeper: FavoritesKeeperService,
     ) {}
 
@@ -184,6 +186,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                     void this.indexingService.indexCollectionIfOutdatedAsync();
                 }),
             );
+            // A trending preview doesn't keep playing once the app is in the background.
+            await App.addListener('pause', () => this.zone.run(() => this.trendingPreviews.stop()));
         } catch {
             // Browser preview
         }
@@ -229,6 +233,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.carLibrary.start();
         void this.lookup.runIfEnabledAsync();
         this.subscriptions.add(this.trendingService.changed$.subscribe(() => this.zone.run(() => this.cd.markForCheck())));
+        this.subscriptions.add(this.trendingPreviews.changed$.subscribe(() => this.zone.run(() => this.cd.markForCheck())));
         void this.trendingService.refreshIfStaleAsync();
     }
 
@@ -245,6 +250,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         clearInterval(this.scanRefresh);
         this.subscriptions.unsubscribe();
         this.removeBack?.();
+        this.trendingPreviews.stop();
     }
 
     // ---- Navigation ----
@@ -263,6 +269,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             this.stacks[tab] = [{ kind: 'root' }];
         }
         if (tab !== 'library') this.justImported = '';
+        if (tab !== 'home') this.trendingPreviews.stop();
         if (tab === 'home') {
             void this.trendingService.refreshIfStaleAsync();
             this.mixesService.refresh();
@@ -465,7 +472,39 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     /** "Trending now": the day's chart without the songs you have. */
     public get trending(): TrendingView {
-        return this.trendingService.view;
+        const view = this.trendingService.view;
+        if (view !== this.trendingLookedUp && view.songs.length > 0) {
+            // Covers and previews for the songs on the shelf (saved, so only new songs are looked up).
+            this.trendingLookedUp = view;
+            void this.trendingPreviews.lookupAsync(view.songs, this.trendingService.region);
+        }
+        return view;
+    }
+
+    private trendingLookedUp?: TrendingView;
+
+    public trendingArt(s: ChartSong): string | undefined {
+        return this.trendingPreviews.artOf(s);
+    }
+
+    public trendingHasPreview(s: ChartSong): boolean {
+        return this.trendingPreviews.hasPreview(s);
+    }
+
+    public trendingIsPlaying(s: ChartSong): boolean {
+        return this.trendingPreviews.playingKey === previewKey(s);
+    }
+
+    public get trendingPreviewProgress(): number {
+        return this.trendingPreviews.progress;
+    }
+
+    public get trendingPreviewStarting(): boolean {
+        return this.trendingPreviews.isStarting;
+    }
+
+    public toggleTrendingPreview(s: ChartSong): void {
+        void this.trendingPreviews.toggleAsync(s);
     }
 
     public get trendingRegion(): TrendingRegion {
