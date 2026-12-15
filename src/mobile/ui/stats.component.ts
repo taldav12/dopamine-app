@@ -247,7 +247,7 @@ const PALETTES: Array<[string, string, string]> = [
 
                             @if (week.max > 0) {
                                 <div class="s-card">
-                                    <div class="s-card__h"><h3>When you listen</h3></div>
+                                    <div class="s-card__h"><h3>{{ weekTitle }}</h3></div>
                                     <div class="s-card__note">{{ week.note }}</div>
                                     <div class="s-week" role="img" [attr.aria-label]="week.label">
                                         @for (d of week.days; track d.name) {
@@ -1046,6 +1046,17 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     public get yearChipLabel(): string {
         if (typeof this.period === 'number') return String(this.period);
         return this.period === 'year' ? '12 months' : 'Year';
+    }
+
+    /** The weekday chart's title, following the period picked. */
+    public get weekTitle(): string {
+        if (typeof this.period === 'number') return `Listening in ${this.period}`;
+        return {
+            week: 'Listening this week',
+            month: 'Listening this month',
+            year: 'Listening this year',
+            all: 'Listening, all time',
+        }[this.period];
     }
 
     public get periodTitle(): string {
