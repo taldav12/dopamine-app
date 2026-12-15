@@ -629,7 +629,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     // ---- Mini player swipe: drag the song left for the next one, right for the previous one ----
 
-    public miniSwipe: { dx: number; settling: boolean; previous?: TrackModel; next?: TrackModel } = { dx: 0, settling: false };
+    /** current: the song in the middle while swiping, kept there until the slide is done. */
+    public miniSwipe: { dx: number; settling: boolean; previous?: TrackModel; current?: TrackModel; next?: TrackModel } = { dx: 0, settling: false };
     private miniPointer?: { id: number; x0: number; y0: number; t0: number; width: number; dragging: boolean };
     private miniDragged: boolean = false;
     private static readonly miniGap: number = 16;
@@ -675,7 +676,13 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             }
             p.dragging = true;
             (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-            this.miniSwipe = { dx: 0, settling: false, previous: this.playback.trackBeforeCurrent, next: this.playback.trackAfterCurrent };
+            this.miniSwipe = {
+                dx: 0,
+                settling: false,
+                previous: this.playback.trackBeforeCurrent,
+                current: this.playback.currentTrack ?? undefined,
+                next: this.playback.trackAfterCurrent,
+            };
         }
         // Nothing on that side: the song only gives a little, like a rubber band.
         if ((dx > 0 && this.miniSwipe.previous == undefined) || (dx < 0 && this.miniSwipe.next == undefined)) {
@@ -712,23 +719,17 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         }
     }
 
-    /** Slides the song to `dx` (off to one side, or back to the middle), then skips if asked. */
+    /**
+     * Slides the song to `dx` (off to one side, or back to the middle). A skip starts right away,
+     * so the music changes while the song slides; the mini player keeps showing the songs it
+     * slides until the slide is done.
+     */
     private finishMiniSwipe(dx: number, skip?: () => Promise<void>): void {
         this.miniSwipe.settling = true;
         this.miniSwipe.dx = dx;
-        setTimeout(
-            () =>
-                this.zone.run(async () => {
-                    try {
-                        if (skip != undefined) {
-                            await skip();
-                        }
-                    } finally {
-                        this.miniSwipe = { dx: 0, settling: false };
-                    }
-                }),
-            220,
-        );
+        const slid = new Promise<void>((resolve) => setTimeout(resolve, 220));
+        const skipped: Promise<void> = skip != undefined ? skip().catch((e: unknown) => console.warn('Skip failed', e)) : Promise.resolve();
+        void Promise.all([slid, skipped]).then(() => this.zone.run(() => (this.miniSwipe = { dx: 0, settling: false })));
     }
 
     // ---- Song menu ----

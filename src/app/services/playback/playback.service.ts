@@ -54,6 +54,8 @@ export class PlaybackService {
     private subscription: Subscription = new Subscription();
     private _audioPlayer: IAudioPlayer;
     private _preloadTimeoutId: NodeJS.Timeout | number | undefined;
+    /** Phone: the song a quick next/previous is leaving, and where (see skipToNeighbourOnMobileAsync). */
+    private _quickSkipFrom?: { path: string; endPositionMs: number };
     private _queueSaveTimeoutId: NodeJS.Timeout | number | undefined;
     // Phone app: the next pass through the queue, planned ahead so the native player can carry on
     // into it by itself while the app sleeps. `basis` is the queue order it was planned after.
@@ -406,11 +408,8 @@ export class PlaybackService {
     }
 
     public async playPreviousAsync(): Promise<void> {
-        if (this.audioPlayer.progressSeconds <= 3) {
-            this.increaseCountersForCurrentTrackBasedOnProgress();
-            if (await this.skipToNeighbourOnMobileAsync('previous')) {
-                return;
-            }
+        if (this.audioPlayer.progressSeconds <= 3 && (await this.skipToNeighbourOnMobileAsync('previous'))) {
+            return;
         }
 
         let trackToPlay: TrackModel | undefined;
@@ -450,11 +449,15 @@ export class PlaybackService {
         if (target == undefined) {
             return false;
         }
+        // Where the song was left, for the stats; it's counted once the player has moved on.
+        this._quickSkipFrom = { path: this.currentTrack.path, endPositionMs: this.audioPlayer.progressSeconds * 1000 };
         try {
             return await this._audioPlayer.skipToNeighbourAsync(target, direction);
         } catch (e: unknown) {
             this.logger.error(e, 'Quick skip failed; loading the song instead', 'PlaybackService', 'skipToNeighbourOnMobile');
             return false;
+        } finally {
+            this._quickSkipFrom = undefined;
         }
     }
 
@@ -492,6 +495,9 @@ export class PlaybackService {
 
     /** Plays the song before the current one, even when the current one has played for a while. */
     public async playTrackBeforeCurrentAsync(): Promise<void> {
+        if (await this.skipToNeighbourOnMobileAsync('previous')) {
+            return;
+        }
         const previous: TrackModel | undefined = this.trackBeforeCurrent;
         if (previous != undefined) {
             await this.stopAndPlayAsync(previous, true);
@@ -568,11 +574,13 @@ export class PlaybackService {
     }
 
     public async playNextAsync(): Promise<void> {
-        this.increaseCountersForCurrentTrackBasedOnProgress();
-
+        // Phone: the player moves on first, so the music changes at once; the song that was
+        // playing is counted right after (see playingPreloadedTrackHandler).
         if (await this.skipToNeighbourOnMobileAsync('next')) {
             return;
         }
+
+        this.increaseCountersForCurrentTrackBasedOnProgress();
 
         const trackToPlay: TrackModel | undefined = this.getTrackAfterCurrent();
 
@@ -829,7 +837,10 @@ export class PlaybackService {
         // The phone's player also handles next/previous from the widget and lock screen itself;
         // those count as skips, not as songs heard to the end.
         const reason: 'auto' | 'next' | 'previous' = this._audioPlayer.lastTransitionReason ?? 'auto';
-        this.settleCurrentTrack(reason === 'auto', at);
+        const from = this._quickSkipFrom;
+        const endPositionMs: number | undefined =
+            reason !== 'auto' && from != undefined && from.path === this.currentTrack?.path ? from.endPositionMs : undefined;
+        this.settleCurrentTrack(reason === 'auto', at, endPositionMs);
 
         if (reason === 'auto' && this.loopMode === LoopMode.One && this.currentTrack != undefined) {
             await this.playAsync(this.currentTrack, false);

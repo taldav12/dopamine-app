@@ -516,10 +516,11 @@
                         </div>
                     }
                     <div class="m-mini__song">
-                        <app-mobile-album-art class="m-mini__art" [track]="t"></app-mobile-album-art>
+                        @let c = miniSwipe.current ?? t;
+                        <app-mobile-album-art class="m-mini__art" [track]="c"></app-mobile-album-art>
                         <div class="m-mini__text">
-                            <div class="m-mini__title">{{ t.title }}</div>
-                            <div class="m-mini__sub">{{ trackArtist(t) }}</div>
+                            <div class="m-mini__title">{{ c.title }}</div>
+                            <div class="m-mini__sub">{{ trackArtist(c) }}</div>
                         </div>
                     </div>
                     @if (miniSwipe.next; as n) {
