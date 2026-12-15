@@ -1,4 +1,4 @@
-import { ChartSong, libraryIndex, parseDeezerSearch, parseItunesSearch, previewExpired, previewKey, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists } from './trending';
+import { ChartSong, libraryIndex, TRENDING_MAX, parseDeezerSearch, parseItunesSearch, previewExpired, previewKey, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists } from './trending';
 
 const PAGE = `<html><body><span>Spotify Daily Chart - Global - 2026/12/11</span>
 <table id="spotifydaily" class="sortable"><thead><tr><th>Pos</th><th>P+</th><th>Artist and Title</th><th>Days</th></tr></thead><tbody>
@@ -61,6 +61,14 @@ describe('trending now', () => {
     it('matches Hebrew titles too', () => {
         const index = libraryIndex([{ title: 'שקיעה בתל אביב', artists: ['נועה לוי'] }]);
         expect(pickTrending(parseKworbChart(PAGE), index).map((s) => s.rank)).toEqual([1, 2, 3]);
+    });
+
+    it('can fill the shelf up to 100 songs you do not have', () => {
+        const list = chart(200);
+        const index = libraryIndex(list.filter((s) => s.rank % 2 === 0).map((s) => ({ title: s.title, artists: [s.artist] })));
+        const picked = pickTrending(list, index, TRENDING_MAX);
+        expect(picked.length).toBe(100);
+        expect(picked[99].rank).toBe(199);
     });
 
     describe('previews', () => {

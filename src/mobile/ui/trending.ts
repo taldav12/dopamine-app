@@ -19,6 +19,8 @@ export interface LibrarySong {
 }
 
 export const TRENDING_COUNT = 10;
+/** "Show next 10" goes this far down the list. */
+export const TRENDING_MAX = 100;
 
 export function kworbUrl(region: TrendingRegion): string {
     return `https://kworb.net/spotify/country/${region === 'il' ? 'il' : 'global'}_daily.html`;

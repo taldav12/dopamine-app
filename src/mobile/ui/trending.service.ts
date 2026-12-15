@@ -5,7 +5,7 @@ import { OnlinePolicy } from '../../app/common/io/online-policy';
 import { dayKey } from './mixes';
 import { MobileLibraryService } from './mobile-library.service';
 import { MobileSettingsStore } from './mobile-settings.store';
-import { ChartSong, kworbUrl, libraryIndex, parseKworbChart, parseLastFmChart, pickTrending, TrendingRegion } from './trending';
+import { ChartSong, kworbUrl, libraryIndex, parseKworbChart, parseLastFmChart, pickTrending, TRENDING_MAX, TrendingRegion } from './trending';
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
 const vfs = require('../shims/vfs');
 
@@ -83,7 +83,7 @@ export class TrendingService {
             const where = region === 'il' ? 'Israel' : 'worldwide';
             const chartName = chart.source === 'lastfm' ? `Last.fm chart, ${where}` : `Spotify daily chart, ${where}`;
             view = {
-                songs: pickTrending(chart.songs, index),
+                songs: pickTrending(chart.songs, index, TRENDING_MAX),
                 note: stale ? `Offline · from ${this.dayLabel(chart.fetchedAt)}` : `${chartName} · today`,
                 stale,
             };

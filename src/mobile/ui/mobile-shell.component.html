@@ -174,7 +174,10 @@
                         </div>
                         @if (trending.songs.length > 0) {
                             <div class="m-trend">
-                                @for (s of trending.songs; track s.rank; let i = $index) {
+                                @for (s of trendingShown; track s.rank; let i = $index) {
+                                    @if (i > 0 && i % 10 === 0) {
+                                        <div class="m-trend__group"><span>{{ i + 1 }}–{{ i + 10 }}</span></div>
+                                    }
                                     <div
                                         class="m-trend__row"
                                         [class.can-play]="trendingHasPreview(s)"
@@ -215,6 +218,20 @@
                                                 @default { <span class="m-trend__same" aria-label="Same place"></span> }
                                             }
                                         </span>
+                                    </div>
+                                }
+                                @if (trendingNextRange || trendingCanFold) {
+                                    <div class="m-trend__more">
+                                        @if (trendingNextRange) {
+                                            <button class="m-trend__next" (click)="showMoreTrending()">
+                                                <span>Show next 10</span><span class="m-trend__range">{{ trendingNextRange }}</span><i class="las la-angle-down"></i>
+                                            </button>
+                                        } @else {
+                                            <span class="m-trend__end">That's the whole top {{ trending.songs.length }}</span>
+                                        }
+                                        @if (trendingCanFold) {
+                                            <button class="m-trend__fold" (click)="showTopTrending()">Top 10 only</button>
+                                        }
                                     </div>
                                 }
                             </div>

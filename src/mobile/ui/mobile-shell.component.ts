@@ -46,7 +46,7 @@ import { PlaylistImportPreview, PlaylistTransferService } from '../../app/servic
 import { PLAYLIST_FILE_ACCEPT } from '../../app/services/playlist/playlist-transfer';
 import { TrendingService, TrendingView } from './trending.service';
 import { TrendingPreviewService } from './trending-preview.service';
-import { ChartSong, previewKey, TrendingRegion, tileGradient } from './trending';
+import { ChartSong, previewKey, TRENDING_COUNT, TRENDING_MAX, TrendingRegion, tileGradient } from './trending';
 
 type Tab = 'home' | 'library' | 'stats' | 'settings';
 type LibraryTab = 'playlists' | 'albums' | 'artists' | 'songs' | 'genres' | 'folders';
@@ -472,16 +472,47 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     /** "Trending now": the day's chart without the songs you have. */
     public get trending(): TrendingView {
-        const view = this.trendingService.view;
-        if (view !== this.trendingLookedUp && view.songs.length > 0) {
-            // Covers and previews for the songs on the shelf (saved, so only new songs are looked up).
-            this.trendingLookedUp = view;
-            void this.trendingPreviews.lookupAsync(view.songs, this.trendingService.region);
-        }
-        return view;
+        return this.trendingService.view;
     }
 
-    private trendingLookedUp?: TrendingView;
+    /** How many of the shelf's songs are open: 10, then 10 more per "Show next 10". */
+    private trendingCount = TRENDING_COUNT;
+    private trendingShownMemo?: { view: TrendingView; count: number; songs: ChartSong[] };
+
+    /** The songs on the shelf right now. */
+    public get trendingShown(): ChartSong[] {
+        const view = this.trendingService.view;
+        const m = this.trendingShownMemo;
+        if (m?.view === view && m.count === this.trendingCount) return m.songs;
+        const songs = view.songs.slice(0, this.trendingCount);
+        this.trendingShownMemo = { view, count: this.trendingCount, songs };
+        if (songs.length > 0) {
+            // Covers and previews for the songs on the shelf (saved, so only new songs are looked up).
+            void this.trendingPreviews.lookupAsync(songs, this.trendingService.region);
+        }
+        return songs;
+    }
+
+    /** "21–30" on the "Show next 10" button; empty when there are no more. */
+    public get trendingNextRange(): string {
+        const total = this.trendingService.view.songs.length;
+        const shown = Math.min(this.trendingCount, total);
+        if (shown >= total) return '';
+        return `${shown + 1}–${Math.min(shown + TRENDING_COUNT, total)}`;
+    }
+
+    public get trendingCanFold(): boolean {
+        return this.trendingCount > TRENDING_COUNT && this.trendingService.view.songs.length > TRENDING_COUNT;
+    }
+
+    public showMoreTrending(): void {
+        this.trendingCount = Math.min(this.trendingCount + TRENDING_COUNT, TRENDING_MAX);
+    }
+
+    public showTopTrending(): void {
+        this.trendingCount = TRENDING_COUNT;
+        this.trendingPreviews.stop();
+    }
 
     public trendingArt(s: ChartSong): string | undefined {
         return this.trendingPreviews.artOf(s);
@@ -517,6 +548,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     public setTrendingRegion(r: TrendingRegion): void {
         this.trendingService.region = r;
+        this.trendingCount = TRENDING_COUNT;
     }
 
     public trendingTile(s: ChartSong): string {
