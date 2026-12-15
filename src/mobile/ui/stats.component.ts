@@ -14,10 +14,12 @@ import {
     formatPlaytime,
     formatSkipRatio,
     GenreStat,
+    NO_EXTRAS,
     genresCsv,
     SongStat,
     songsCsv,
     sortStats,
+    StatsExtras,
     StatsPeriod,
     StatsReport,
     StatsSort,
@@ -54,6 +56,17 @@ interface Row {
 }
 
 const TOP = 5;
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const WEEKDAY_NAMES = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
+/** Tallest bar of the weekday chart, in px. */
+const WEEK_BAR_PX = 100;
+
+interface WeekChart {
+    days: Array<{ name: string; ms: number; px: number; top: boolean }>;
+    max: number;
+    note: string;
+    label: string;
+}
 /** Top artist tile while its photo (and the photo's color) is still loading. */
 const PENDING_TILE = 'var(--m-card-hi)';
 /** Tile backgrounds already read from photos, by photo url ('' = couldn't read). */
@@ -152,69 +165,174 @@ const PALETTES: Array<[string, string, string]> = [
                     } @else {
                         <!-- The shareable card is drawn separately (summary-image.ts); this is the on-screen summary. -->
                         <div class="s-sum">
-                            <button class="s-sum__time" (click)="openList('songs')">
-                                <span class="s-sum__label">You listened for</span>
-                                <span class="s-sum__big">{{ fmtTime(report.playtimeMs) }}</span>
-                                <span class="s-sum__meta">
-                                    {{ report.plays.toLocaleString() }} {{ report.plays === 1 ? 'play' : 'plays' }},
-                                    {{ report.songs.length.toLocaleString() }} {{ report.songs.length === 1 ? 'song' : 'songs' }},
-                                    {{ report.artists.length.toLocaleString() }} {{ report.artists.length === 1 ? 'artist' : 'artists' }},
-                                    {{ overallSkip }} skipped
-                                </span>
-                            </button>
-                            <div class="s-sum__pair">
-                                <button class="s-sum__tile" [style.background]="artistTile || palette[1]" (click)="topArtist && openArtist(topArtist)">
-                                    <span class="s-sum__photo">
-                                        @if (topArtistPhoto) {
-                                            <img [src]="topArtistPhoto" alt="" (error)="topArtistPhoto = ''" />
-                                        } @else if (topArtist) {
-                                            <app-mobile-album-art [track]="trackFor(topArtist.path)" [label]="topArtist.artist" [size]="200"></app-mobile-album-art>
+                            <div class="s-kpis">
+                                <button class="s-kpi" (click)="openList('songs')">
+                                    <span class="s-kpi__top"><span class="s-kpi__label">Listened</span></span>
+                                    <span class="s-kpi__body">
+                                        <span class="s-kpi__big">{{ fmtTime(report.playtimeMs) }}</span>
+                                        <span class="s-kpi__sub" [class.is-up]="change.up">{{ change.text }}</span>
+                                    </span>
+                                </button>
+                                <button class="s-kpi" (click)="openList('genres')">
+                                    <span class="s-kpi__top">
+                                        <span class="s-kpi__label">Top genre</span>
+                                        @if (report.genres[0]) {
+                                            <span class="s-kpi__icon" [style]="genreStyle(topGenre)"></span>
                                         }
                                     </span>
-                                    <span class="s-sum__label">Top artist</span>
-                                    <span class="s-sum__name">{{ topArtist?.artist ?? '–' }}</span>
+                                    <span class="s-kpi__body">
+                                        <span class="s-kpi__name">{{ topGenre }}</span>
+                                        <span class="s-kpi__sub">{{ genreShare }}</span>
+                                    </span>
                                 </button>
-                                <button class="s-sum__tile" [style.background]="genreTile || palette[0]" (click)="openList('genres')">
-                                    @if (topGenre !== '–') {
-                                        <span class="s-sum__icon" [style]="genreStyle(topGenre)"></span>
-                                    } @else {
-                                        <span class="s-sum__icon"><i class="las la-compact-disc"></i></span>
-                                    }
-                                    <span class="s-sum__label">Top genre</span>
-                                    <span class="s-sum__name">{{ topGenre }}</span>
+                                <button class="s-kpi" (click)="openList('artists')">
+                                    <span class="s-kpi__top"><span class="s-kpi__label">Artists</span></span>
+                                    <span class="s-kpi__body">
+                                        <span class="s-kpi__big">{{ report.artists.length.toLocaleString() }}</span>
+                                        <span class="s-kpi__sub is-up">{{ newText(extras.newArtists) }}</span>
+                                    </span>
+                                </button>
+                                <button class="s-kpi" (click)="openList('songs')">
+                                    <span class="s-kpi__top"><span class="s-kpi__label">Songs</span></span>
+                                    <span class="s-kpi__body">
+                                        <span class="s-kpi__big">{{ report.songs.length.toLocaleString() }}</span>
+                                        <span class="s-kpi__sub is-up">{{ newText(extras.newSongs) }}</span>
+                                    </span>
+                                </button>
+                                <button class="s-kpi" (click)="topArtist && openArtist(topArtist)">
+                                    <span class="s-kpi__top">
+                                        <span class="s-kpi__label">Top artist</span>
+                                        @if (topArtist) {
+                                            <span class="s-kpi__art is-round">
+                                                @if (topArtistPhoto) {
+                                                    <img [src]="topArtistPhoto" alt="" (error)="topArtistPhoto = ''" />
+                                                } @else {
+                                                    <app-mobile-album-art
+                                                        [track]="trackFor(topArtist.path)"
+                                                        [label]="topArtist.artist"
+                                                        [size]="120"
+                                                    ></app-mobile-album-art>
+                                                }
+                                            </span>
+                                        }
+                                    </span>
+                                    <span class="s-kpi__body">
+                                        <span class="s-kpi__name">{{ topArtist?.artist ?? '–' }}</span>
+                                        <span class="s-kpi__sub">{{ topArtist ? fmtTime(topArtist.playtimeMs) : '' }}</span>
+                                    </span>
+                                </button>
+                                <button class="s-kpi" (click)="topSongs.length && playSongs(topSongs, 0)">
+                                    <span class="s-kpi__top">
+                                        <span class="s-kpi__label">Top song</span>
+                                        @if (topSongs[0]; as s) {
+                                            <span class="s-kpi__art">
+                                                <app-mobile-album-art
+                                                    [track]="trackFor(s.path)"
+                                                    [label]="s.album"
+                                                    [size]="120"
+                                                ></app-mobile-album-art>
+                                            </span>
+                                        }
+                                    </span>
+                                    <span class="s-kpi__body">
+                                        <span class="s-kpi__name">{{ topSongs[0]?.song ?? '–' }}</span>
+                                        <span class="s-kpi__sub">
+                                            @if (topSongs[0]; as s) {
+                                                {{ s.artist }} · {{ s.plays }} {{ s.plays === 1 ? 'play' : 'plays' }}
+                                            }
+                                        </span>
+                                    </span>
                                 </button>
                             </div>
-                            <div class="s-sum__list">
-                                <button class="s-sum__h" (click)="openList('artists')">Top artists <i class="las la-angle-right"></i></button>
+
+                            @if (week.max > 0) {
+                                <div class="s-card">
+                                    <div class="s-card__h"><h3>When you listen</h3></div>
+                                    <div class="s-card__note">{{ week.note }}</div>
+                                    <div class="s-week" role="img" [attr.aria-label]="week.label">
+                                        @for (d of week.days; track d.name) {
+                                            <div class="s-week__day" [class.is-top]="d.top">
+                                                <span class="s-week__val">{{ d.top ? fmtTime(d.ms) : '' }}</span>
+                                                <span class="s-week__bar" [style.height.px]="d.px"></span>
+                                                <span class="s-week__name">{{ d.name }}</span>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+
+                            <div class="s-card">
+                                <div class="s-card__h">
+                                    <h3>Top artists</h3>
+                                    <button class="s-card__all" (click)="openList('artists')">See all</button>
+                                </div>
                                 @for (a of topArtists; track a.key; let i = $index) {
-                                    <button class="s-sum__row" (click)="openArtist(a)">
-                                        <span class="s-sum__n">{{ i + 1 }}</span>
-                                        <span class="s-sum__thumb is-round">
+                                    <button class="s-bar-row" (click)="openArtist(a)">
+                                        <span class="s-bar-row__n">{{ i + 1 }}</span>
+                                        <span class="s-bar-row__thumb is-round">
                                             @if (photos.get(a.key)) {
                                                 <img [src]="photos.get(a.key)" alt="" />
                                             } @else {
-                                                <app-mobile-album-art [track]="trackFor(a.path)" [label]="a.artist" [size]="120"></app-mobile-album-art>
+                                                <app-mobile-album-art
+                                                    [track]="trackFor(a.path)"
+                                                    [label]="a.artist"
+                                                    [size]="120"
+                                                ></app-mobile-album-art>
                                             }
                                         </span>
-                                        <span class="s-sum__text">
-                                            <span>{{ a.artist }}</span>
-                                            <small>{{ fmtTime(a.playtimeMs) }} · {{ a.plays }} {{ a.plays === 1 ? 'play' : 'plays' }}</small>
+                                        <span class="s-bar-row__main">
+                                            <span class="s-bar-row__line">
+                                                <span class="s-bar-row__title">{{ a.artist }}</span>
+                                                <span class="s-bar-row__num">{{ fmtTime(a.playtimeMs) }}</span>
+                                            </span>
+                                            <span class="s-track"
+                                                ><span [style.width.%]="share(a.playtimeMs, topArtists[0].playtimeMs)"></span
+                                            ></span>
                                         </span>
                                     </button>
                                 }
                             </div>
-                            <div class="s-sum__list">
-                                <button class="s-sum__h" (click)="openList('songs')">Top songs <i class="las la-angle-right"></i></button>
-                                @for (t of topSongs; track t.path; let i = $index) {
-                                    <button class="s-sum__row" (click)="playSongs(topSongs, i)">
-                                        <span class="s-sum__n">{{ i + 1 }}</span>
-                                        <span class="s-sum__thumb">
-                                            <app-mobile-album-art [track]="trackFor(t.path)" [label]="t.song" [size]="120"></app-mobile-album-art>
+
+                            @if (topGenres.length > 0) {
+                                <div class="s-card">
+                                    <div class="s-card__h">
+                                        <h3>Top genres</h3>
+                                        <button class="s-card__all" (click)="openList('genres')">See all</button>
+                                    </div>
+                                    <div class="s-genres">
+                                        @for (g of topGenres; track g.genre) {
+                                            <button class="s-genre" (click)="openList('genres')">
+                                                <span class="s-genre__name">{{ g.genre }}</span>
+                                                <span class="s-track s-track--thick"
+                                                    ><span [style.width.%]="share(g.playtimeMs, topGenres[0].playtimeMs)"></span
+                                                ></span>
+                                                <span class="s-genre__pct">{{ percent(g.playtimeMs) }}</span>
+                                            </button>
+                                        }
+                                    </div>
+                                </div>
+                            }
+
+                            <div class="s-card">
+                                <div class="s-card__h">
+                                    <h3>Top songs</h3>
+                                    <button class="s-card__all" (click)="openList('songs')">See all</button>
+                                </div>
+                                @for (t of topSongs.slice(0, 3); track t.path; let i = $index) {
+                                    <button class="s-bar-row" (click)="playSongs(topSongs, i)">
+                                        <span class="s-bar-row__n">{{ i + 1 }}</span>
+                                        <span class="s-bar-row__thumb">
+                                            <app-mobile-album-art
+                                                [track]="trackFor(t.path)"
+                                                [label]="t.song"
+                                                [size]="120"
+                                            ></app-mobile-album-art>
                                         </span>
-                                        <span class="s-sum__text">
-                                            <span>{{ t.song }}</span>
-                                            <small>{{ t.artist }}</small>
+                                        <span class="s-bar-row__main">
+                                            <span class="s-bar-row__title">{{ t.song }}</span>
+                                            <span class="s-bar-row__sub">{{ t.artist }}</span>
                                         </span>
+                                        <span class="s-bar-row__num">{{ t.plays }} {{ t.plays === 1 ? 'play' : 'plays' }}</span>
                                     </button>
                                 }
                             </div>
@@ -349,139 +467,281 @@ const PALETTES: Array<[string, string, string]> = [
                 font-size: 13px;
             }
 
-            /* Summary */
+            /* Summary: six tiles, then grouped cards (week chart, top artists, genres, songs) */
             .s-sum {
                 display: flex;
                 flex-direction: column;
-                gap: 10px;
-                padding: 4px 16px 0;
+                gap: 12px;
+                padding: 4px 12px 0;
             }
             .s-sum button {
                 text-align: left;
                 color: inherit;
             }
-            .s-sum__time {
-                display: flex;
-                flex-direction: column;
-                gap: 4px;
-                padding: 18px;
-                border-radius: 16px;
-                background: color-mix(in srgb, var(--m-accent) 82%, #000);
-                color: #fff !important;
-            }
-            .s-sum__label {
-                font-size: 14px;
-                font-weight: 600;
-            }
-            .s-sum__big {
-                font-size: 40px;
-                font-weight: 800;
-                line-height: 1.1;
-                font-variant-numeric: tabular-nums;
-            }
-            .s-sum__meta {
-                font-size: 13px;
-                opacity: 0.8;
-            }
-            .s-sum__pair {
+            .s-kpis {
                 display: grid;
                 grid-template-columns: 1fr 1fr;
                 gap: 10px;
             }
-            .s-sum__tile {
+            .s-kpi {
                 display: flex;
                 flex-direction: column;
-                align-items: flex-start;
+                justify-content: space-between;
                 gap: 2px;
                 min-width: 0;
-                padding: 14px;
-                border-radius: 16px;
-                color: #fff !important;
+                height: 112px;
+                padding: 14px 16px;
+                border-radius: 20px;
+                background: var(--m-card);
             }
-            .s-sum__photo,
-            .s-sum__icon {
-                width: 64px;
-                height: 64px;
-                margin-bottom: 10px;
-                border-radius: 50%;
-                overflow: hidden;
+            .s-kpi:active,
+            .s-bar-row:active,
+            .s-genre:active {
+                background: var(--m-card-hi);
+            }
+            .s-kpi__top {
                 display: flex;
                 align-items: center;
-                justify-content: center;
-                background: rgba(255, 255, 255, 0.16);
+                justify-content: space-between;
+                gap: 8px;
+                min-height: 20px;
             }
-            .s-sum__icon {
-                border-radius: 12px;
-                font-size: 34px;
+            .s-kpi__label {
+                font-size: 13px;
+                color: var(--m-text2);
             }
-            .s-sum__photo img,
-            .s-sum__photo app-mobile-album-art,
-            .s-sum__thumb img,
-            .s-sum__thumb app-mobile-album-art {
-                width: 100%;
-                height: 100%;
-                object-fit: cover;
-                display: block;
+            .s-kpi__body {
+                display: flex;
+                flex-direction: column;
+                min-width: 0;
             }
-            .s-sum__name {
-                max-width: 100%;
+            .s-kpi__big,
+            .s-kpi__name {
+                font-weight: 800;
+                line-height: 1.15;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                font-variant-numeric: tabular-nums;
+            }
+            .s-kpi__big {
+                font-size: 26px;
+                letter-spacing: -0.3px;
+            }
+            .s-kpi__name {
                 font-size: 18px;
-                font-weight: 700;
-                line-height: 1.3;
+            }
+            .s-kpi__sub {
+                min-height: 16px;
+                font-size: 12px;
+                font-weight: 600;
+                color: var(--m-text2);
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
             }
-            .s-sum__list {
-                padding: 6px 0 8px;
-                border-radius: 16px;
+            .s-kpi__sub.is-up {
+                color: #8fd0a6;
+            }
+            .s-kpi__icon,
+            .s-kpi__art {
+                flex: none;
+                width: 36px;
+                height: 36px;
+                border-radius: 10px;
+                overflow: hidden;
+            }
+            .s-kpi__art {
+                border-radius: 8px;
+                background: var(--m-card-hi);
+            }
+            .s-kpi__art.is-round {
+                border-radius: 50%;
+            }
+            .s-kpi__art img,
+            .s-kpi__art app-mobile-album-art,
+            .s-bar-row__thumb img,
+            .s-bar-row__thumb app-mobile-album-art {
+                display: block;
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+            }
+            .s-card {
+                display: flex;
+                flex-direction: column;
+                padding: 14px 0 10px;
+                border-radius: 22px;
                 background: var(--m-card);
             }
-            .s-sum__h {
+            .s-card__h {
                 display: flex;
                 align-items: center;
-                gap: 4px;
-                padding: 10px 16px 6px;
+                justify-content: space-between;
+                min-height: 32px;
+                padding: 0 16px;
+            }
+            .s-card__h h3 {
+                margin: 0;
                 font-size: 17px;
                 font-weight: 700;
             }
-            .s-sum__row {
+            .s-card__all {
+                height: 32px;
+                font-size: 13px;
+                font-weight: 600;
+                color: var(--m-accent) !important;
+            }
+            .s-card__note {
+                padding: 0 16px;
+                font-size: 13px;
+                color: var(--m-text2);
+            }
+            .s-week {
+                display: flex;
+                align-items: stretch;
+                gap: 8px;
+                height: 150px;
+                padding: 10px 16px 4px;
+            }
+            .s-week__day {
+                flex: 1;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: flex-end;
+                gap: 6px;
+                min-width: 0;
+            }
+            .s-week__val {
+                min-height: 14px;
+                font-size: 11px;
+                font-weight: 700;
+                white-space: nowrap;
+            }
+            .s-week__bar {
+                width: 100%;
+                max-width: 30px;
+                min-height: 3px;
+                max-height: 100px;
+                border-radius: 6px 6px 2px 2px;
+                background: color-mix(in srgb, var(--m-accent) 45%, var(--m-card));
+            }
+            .s-week__day.is-top .s-week__bar {
+                background: var(--m-accent);
+            }
+            .s-week__name {
+                font-size: 12px;
+                font-weight: 600;
+                color: var(--m-text2);
+            }
+            .s-week__day.is-top .s-week__name {
+                color: var(--m-text);
+            }
+            .s-bar-row {
                 display: flex;
                 align-items: center;
                 gap: 12px;
                 width: 100%;
                 padding: 7px 16px;
             }
-            .s-sum__n {
-                width: 16px;
+            .s-bar-row__n {
+                flex: none;
+                width: 14px;
+                text-align: right;
+                font-size: 14px;
                 font-weight: 700;
                 color: var(--m-text2);
-                text-align: center;
             }
-            .s-sum__thumb {
-                width: 44px;
-                height: 44px;
-                flex-shrink: 0;
-                border-radius: 6px;
+            .s-bar-row__thumb {
+                flex: none;
+                width: 40px;
+                height: 40px;
+                border-radius: 8px;
                 overflow: hidden;
+                background: var(--m-card-hi);
             }
-            .s-sum__thumb.is-round {
+            .s-bar-row__thumb.is-round {
                 border-radius: 50%;
             }
-            .s-sum__text {
+            .s-bar-row__main {
+                flex: 1;
+                min-width: 0;
                 display: flex;
                 flex-direction: column;
-                min-width: 0;
+                gap: 4px;
             }
-            .s-sum__text span,
-            .s-sum__text small {
+            .s-bar-row__line {
+                display: flex;
+                justify-content: space-between;
+                gap: 8px;
+            }
+            .s-bar-row__title,
+            .s-bar-row__sub {
+                font-size: 14px;
+                font-weight: 600;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
             }
-            .s-sum__text small {
+            .s-bar-row__sub {
+                margin-top: -4px;
+                font-size: 12px;
+                font-weight: 400;
+                color: var(--m-text2);
+            }
+            .s-bar-row__num {
+                flex: none;
                 font-size: 13px;
                 color: var(--m-text2);
+                font-variant-numeric: tabular-nums;
+            }
+            .s-track {
+                display: block;
+                height: 4px;
+                border-radius: 2px;
+                background: var(--m-card-hi);
+                overflow: hidden;
+            }
+            .s-track span {
+                display: block;
+                height: 100%;
+                border-radius: inherit;
+                background: var(--m-accent);
+            }
+            .s-track--thick {
+                flex: 1;
+                height: 10px;
+                border-radius: 5px;
+            }
+            .s-genres {
+                display: flex;
+                flex-direction: column;
+                padding: 4px 0 2px;
+            }
+            .s-genre {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                width: 100%;
+                height: 30px;
+                padding: 0 16px;
+            }
+            .s-genre__name {
+                flex: none;
+                width: 96px;
+                font-size: 13px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .s-genre__pct {
+                flex: none;
+                width: 36px;
+                text-align: right;
+                font-size: 13px;
+                color: var(--m-text2);
+                font-variant-numeric: tabular-nums;
             }
             .s-tiles {
                 display: grid;
@@ -722,6 +982,12 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     public makingImage: boolean = false;
 
     public report: StatsReport = EMPTY;
+    public extras: StatsExtras = NO_EXTRAS;
+    public week: WeekChart = { days: [], max: 0, note: '', label: '' };
+    /** The Listened tile's second line: the change since the stretch before, or the plays. */
+    public change: { text: string; up: boolean } = { text: '', up: false };
+    public genreShare: string = '';
+    public topGenres: GenreStat[] = [];
     public topArtists: ArtistStat[] = [];
     public topSongs: SongStat[] = [];
     public topArtist?: ArtistStat;
@@ -913,12 +1179,14 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     private load(): void {
         try {
             this.report = this.history.getReport(this.period);
+            this.extras = this.history.getExtras(this.period, this.report);
             const start = this.history.getListenLogStart();
             this.logStartText = start
                 ? new Date(start).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
                 : '';
         } catch {
             this.report = EMPTY;
+            this.extras = NO_EXTRAS;
             this.logStartText = '';
         }
         // Keep an open artist or album page, with its new numbers.
@@ -941,6 +1209,10 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         this.topSongs = r.songs.slice(0, TOP);
         this.topArtist = r.artists[0];
         this.topGenre = r.genres[0]?.genre ?? '–';
+        this.topGenres = r.genres.slice(0, TOP);
+        this.genreShare = r.genres.length > 0 ? `${this.percent(r.genres[0].playtimeMs)} of listening` : '';
+        this.change = this.changeLine();
+        this.week = this.weekChart();
         this.genreTile = r.genres[0] ? tileBackgroundHex(genreIcon(r.genres[0].genre).color) : '';
         this.minutesListened = Math.round(r.playtimeMs / 60_000).toLocaleString();
         const totals = r.songs.reduce((t, s) => ({ skips: t.skips + s.skips, rated: t.rated + s.rated }), { skips: 0, rated: 0 });
@@ -948,6 +1220,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         const index = typeof this.period === 'number' ? 4 + (this.period % 2) : { week: 2, month: 1, year: 0, all: 3 }[this.period];
         this.palette = PALETTES[index % PALETTES.length];
 
+        for (const a of this.topArtists.slice(1)) void this.requestPhoto(a.key, a.artist);
         this.topArtistPhoto = this.topArtist ? (this.photos.get(this.topArtist.key) ?? '') : '';
         const wanted = this.topArtist;
         if (!wanted) {
@@ -965,6 +1238,53 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
                 this.tintArtistTile(url);
             });
         }
+    }
+
+    private changeLine(): { text: string; up: boolean } {
+        const before = this.extras.previousMs;
+        const now = this.report.playtimeMs;
+        if (before !== undefined && before > 0) {
+            const pct = Math.round(((now - before) / before) * 100);
+            const since = this.period === 'week' ? 'the week before' : 'the 30 days before';
+            if (pct === 0) return { text: `Same as ${since}`, up: false };
+            return { text: `${pct > 0 ? '+' : '−'}${Math.abs(pct)}% vs ${since}`, up: pct > 0 };
+        }
+        const plays = this.report.plays;
+        return { text: `${plays.toLocaleString()} ${plays === 1 ? 'play' : 'plays'}`, up: false };
+    }
+
+    private weekChart(): WeekChart {
+        const ms = this.extras.weekdayMs;
+        const max = Math.max(0, ...ms);
+        const topIndex = max > 0 ? ms.indexOf(max) : -1;
+        const days = ms.map((m, i) => ({
+            name: WEEKDAYS[i],
+            ms: m,
+            px: max > 0 ? Math.max(3, Math.round((m / max) * WEEK_BAR_PX)) : 3,
+            top: i === topIndex,
+        }));
+        return {
+            days,
+            max,
+            note: topIndex >= 0 ? `${WEEKDAY_NAMES[topIndex]} are your loudest day` : '',
+            label: 'Listening time by day of the week: ' + days.map((d) => `${d.name} ${formatPlaytime(d.ms)}`).join(', '),
+        };
+    }
+
+    /** "58 new", or nothing when it isn't known (all time, or no older plays). */
+    public newText(n: number | undefined): string {
+        return n == undefined ? '' : `${n.toLocaleString()} new`;
+    }
+
+    /** A bar's length in percent of the longest one. */
+    public share(value: number, max: number): number {
+        return max > 0 ? Math.max(2, Math.round((value / max) * 100)) : 0;
+    }
+
+    /** Share of the period's listening time, as "34%". */
+    public percent(ms: number): string {
+        const total = this.report.playtimeMs;
+        return total > 0 ? `${Math.round((ms / total) * 100)}%` : '–';
     }
 
     /** Colors the top artist tile from the artist's photo (or the period color without one). */

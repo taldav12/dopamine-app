@@ -44,6 +44,7 @@ describe('art colors', () => {
             expect(contrast(p.background, '#ffffff')).toBeGreaterThan(7);
             expect(contrast(p.tone, p.onTone)).toBeGreaterThan(4.5);
             expect(contrast(p.tone, '#121212')).toBeGreaterThan(4.5);
+            expect(contrast(p.tone, '#2a2a2c')).toBeGreaterThan(4.5);
         }
     });
 

@@ -233,6 +233,40 @@ export function buildStatsReport(rows: SongTotalsRow[]): StatsReport {
     };
 }
 
+/** More about a period, for the summary: when you listened, and what was new. */
+export interface StatsExtras {
+    /** Listening time per day of the week, Monday first (from the detailed listens only). */
+    weekdayMs: number[];
+    /** Listening time in the same stretch of time just before (past 7 and 30 days only). */
+    previousMs?: number;
+    /** Songs and artists heard for the first time in the period (not for all time, nor without older plays). */
+    newSongs?: number;
+    newArtists?: number;
+}
+
+export const NO_EXTRAS: StatsExtras = { weekdayMs: [0, 0, 0, 0, 0, 0, 0] };
+
+/** Adds up listening per hour (hours since 1970) into days of the week, Monday first, in the phone's time zone. */
+export function weekdayTotals(hours: Array<{ h: number; ms: number }>): number[] {
+    const days = [0, 0, 0, 0, 0, 0, 0];
+    for (const { h, ms } of hours) {
+        // The middle of the hour, so a time zone a half hour off still lands on the right day.
+        const day = new Date(h * 3_600_000 + 1_800_000).getDay();
+        days[(day + 6) % 7] += ms;
+    }
+    return days;
+}
+
+/** How many of the period's songs and artists weren't played before it. */
+export function countNew(report: StatsReport, before: StatsReport): { songs: number; artists: number } {
+    const songs = new Set(before.songs.map((s) => s.path));
+    const artists = new Set(before.artists.map((a) => a.key));
+    return {
+        songs: report.songs.filter((s) => !songs.has(s.path)).length,
+        artists: report.artists.filter((a) => !artists.has(a.key)).length,
+    };
+}
+
 /** "3h 12m", "45m", "<1m". */
 export function formatPlaytime(ms: number): string {
     const minutes = Math.round(ms / 60_000);
