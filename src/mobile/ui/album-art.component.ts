@@ -2,7 +2,7 @@ import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, Input, OnChang
 import { TrackModel } from '../../app/services/track/track-model';
 import { MetadataService } from '../../app/services/metadata/metadata.service';
 import { Constants } from '../../app/common/application/constants';
-import { toFileUrl } from '../../app/common/utils/file-url';
+import { coverUrlAsync } from './cover-cache';
 
 const PALETTE = ['#534AB7', '#0F6E56', '#993C1D', '#185FA5', '#72243E', '#3B6D11', '#854F0B', '#444441'];
 
@@ -13,7 +13,7 @@ const PALETTE = ['#534AB7', '#0F6E56', '#993C1D', '#185FA5', '#72243E', '#3B6D11
     template: `
         <div class="m-art" [style.background]="url ? 'transparent' : color">
             @if (url) {
-                <img [src]="url" alt="" loading="lazy" (error)="url = ''" />
+                <img [src]="url" alt="" (error)="url = ''" />
             } @else {
                 <i class="las la-music"></i>
             }
@@ -95,10 +95,9 @@ export class MobileAlbumArtComponent implements OnChanges, AfterViewInit, OnDest
         this.loadedFor = key;
         let url = '';
         if (this.track) {
-            // The cached cover is quickest; reading the cover embedded in the file is the fallback.
-            const cached = this.metadata.getAlbumArtworkPath(this.track.albumKey);
-            url = cached ? toFileUrl(cached) : '';
-            if (!url) url = await this.metadata.createAlbumImageUrlAsync(this.track, this.size);
+            // The stored cover is quickest; the cover inside the file is the fallback (remembered,
+            // and read ahead for the songs around the one playing: see cover-cache).
+            url = await coverUrlAsync(this.metadata, this.track, this.size);
         } else {
             url = this.path ?? '';
         }

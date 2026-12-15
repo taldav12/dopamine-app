@@ -12,6 +12,7 @@ import { App } from '@capacitor/app';
 import { DialogServiceBase } from '../../app/services/dialog/dialog.service.base';
 import { IndexingService } from '../../app/services/indexing/indexing.service';
 import { FavoritesKeeperService } from './favorites-keeper.service';
+import { coverUrlAsync, preloadCovers } from './cover-cache';
 import { CollectionServiceBase } from '../../app/services/collection/collection.service.base';
 import { PlaybackProgress } from '../../app/services/playback/playback-progress';
 import { MobileArtist, MobileFolder, MobileLibraryService } from './mobile-library.service';
@@ -40,8 +41,6 @@ import { genreIconStyle } from './genre-icons';
 import { MobilePlaylistArtComponent } from './playlist-art.component';
 import { mosaicTracks } from './playlist-mosaic';
 import { ArtPalette, isLightColor } from './art-colors';
-import { toFileUrl } from '../../app/common/utils/file-url';
-import { Constants } from '../../app/common/application/constants';
 import { PlaylistImportPreview, PlaylistTransferService } from '../../app/services/playlist/playlist-transfer.service';
 import { PLAYLIST_FILE_ACCEPT } from '../../app/services/playlist/playlist-transfer';
 import { TrendingService, TrendingView } from './trending.service';
@@ -108,9 +107,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         () => this.zone.run(() => this.cd.markForCheck()),
         async (t) => {
             // Same order as the covers on screen: the stored cover, else the one inside the file.
-            const cached = this.metadata.getAlbumArtworkPath(t.albumKey);
-            const url = cached ? toFileUrl(cached) : await this.metadata.createAlbumImageUrlAsync(t, 64);
-            return url === Constants.emptyImage ? '' : url;
+            return coverUrlAsync(this.metadata, t, 64);
         },
     );
     private lightTheme?: boolean;
@@ -204,6 +201,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             }),
         );
         this.subscriptions.add(this.lookup.applied$.subscribe(() => this.library.reload()));
+        // Next and previous show their cover and colors at once: get them ready while this song plays.
+        this.subscriptions.add(this.playback.playbackStarted$.subscribe(() => this.prepareNeighbours()));
         this.subscriptions.add(this.playlistService.playlistsChanged$.subscribe(() => void this.loadPlaylistsAsync()));
         this.subscriptions.add(this.playlistService.playlistTracksChanged$.subscribe(() => void this.refreshPlaylistViewAsync()));
         this.subscriptions.add(this.playback.progressChanged$.subscribe((p) => (this.progress = p)));
@@ -521,6 +520,14 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             this.lightTheme = isLightColor(getComputedStyle(el).backgroundColor);
         }
         return this.lightTheme;
+    }
+
+    /** Reads the covers (and their colors) of the songs before and after the one playing. */
+    private prepareNeighbours(): void {
+        const around = [this.playback.trackAfterCurrent, this.playback.trackBeforeCurrent];
+        // Mini player and Now Playing cover sizes.
+        preloadCovers(this.metadata, around, [400, 800]);
+        for (const t of around) this.paletteFor(t);
     }
 
     private paletteFor(track: TrackModel | undefined): ArtPalette | undefined {

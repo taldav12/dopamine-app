@@ -8,14 +8,13 @@ import { TrackModel } from '../../app/services/track/track-model';
 import { MobileLyricsService } from './mobile-lyrics.service';
 import { LyricLine, lineIndexAt } from './lrc';
 import { MobileAlbumArtComponent } from './album-art.component';
+import { coverUrlAsync } from './cover-cache';
 import { MobileBridgeService } from './mobile-bridge.service';
 import { MobileLibraryService } from './mobile-library.service';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { SongVolumeService } from './song-volume.service';
 import { SleepTimerService } from './sleep-timer.service';
 import { MetadataService } from '../../app/services/metadata/metadata.service';
-import { Constants } from '../../app/common/application/constants';
-import { toFileUrl } from '../../app/common/utils/file-url';
 import { ArtPalette, artPalette, isLightColor, mainColor } from './art-colors';
 
 /** Full-screen player: cover, progress, controls, lyrics and the queue. */
@@ -269,13 +268,24 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         if (this.artFor === key) this.art = palette ?? undefined;
     }
 
+    /** Reads the colors of the songs before and after this one, so next/previous change them at once. */
+    private prepareNeighbourColors(): void {
+        if (!this.mobileSettings.artColors) return;
+        for (const t of [this.playback.trackAfterCurrent, this.playback.trackBeforeCurrent]) {
+            if (!t) continue;
+            const key = t.albumKey || t.path;
+            if (this.artCache.has(key)) continue;
+            void this.readArtPaletteAsync(t).then((p) => {
+                if (!this.artCache.has(key)) this.artCache.set(key, p ?? null);
+            });
+        }
+    }
+
     /** The cover's colors: it's drawn small on a canvas and its main color picked. */
     private async readArtPaletteAsync(t: TrackModel): Promise<ArtPalette | undefined> {
         try {
-            const cached = this.metadata.getAlbumArtworkPath(t.albumKey);
-            let url = cached ? toFileUrl(cached) : '';
-            if (!url) url = await this.metadata.createAlbumImageUrlAsync(t, 64);
-            if (!url || url === Constants.emptyImage) return undefined;
+            const url = await coverUrlAsync(this.metadata, t, 64);
+            if (!url) return undefined;
             const img = new Image();
             img.src = url;
             await img.decode();
@@ -325,7 +335,7 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         );
         this.subscriptions.add(
             this.playback.playbackStarted$.subscribe(() => {
-                void this.updateArtColorsAsync();
+                void this.updateArtColorsAsync().then(() => this.prepareNeighbourColors());
                 if (this.panel === 'lyrics') void this.loadLyricsAsync();
                 if (this.panel === 'queue') this.scrollQueueToCurrent(true);
             }),
