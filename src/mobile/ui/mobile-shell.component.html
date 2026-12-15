@@ -152,6 +152,7 @@
                                 <h2>Trending now</h2>
                                 <div class="m-trend__switch" role="group" aria-label="Chart">
                                     <button [class.is-on]="trendingRegion === 'global'" [attr.aria-pressed]="trendingRegion === 'global'" (click)="setTrendingRegion('global')">Global</button>
+                                    <button [class.is-on]="trendingRegion === 'us'" [attr.aria-pressed]="trendingRegion === 'us'" (click)="setTrendingRegion('us')">US</button>
                                     <button [class.is-on]="trendingRegion === 'il'" [attr.aria-pressed]="trendingRegion === 'il'" (click)="setTrendingRegion('il')">Israel</button>
                                 </div>
                             </div>

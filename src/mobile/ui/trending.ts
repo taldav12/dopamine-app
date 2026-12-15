@@ -3,7 +3,7 @@
  * already in the library. Plain functions, so they can be tested without the app.
  */
 
-export type TrendingRegion = 'global' | 'il';
+export type TrendingRegion = 'global' | 'il' | 'us';
 export type TrendingPeriod = 'day' | 'week' | 'year';
 /** 'none' on charts that don't say how songs moved (the year's). */
 export type TrendingMove = 'up' | 'down' | 'same' | 'new' | 'none';
@@ -26,8 +26,9 @@ export const TRENDING_MAX = 100;
 
 export function kworbUrl(region: TrendingRegion, period: TrendingPeriod = 'day', year: number = new Date().getFullYear()): string {
     // There's no year list for Israel; its all-time totals stand in.
-    if (period === 'year') return region === 'il' ? 'https://kworb.net/spotify/country/il_weekly_totals.html' : `https://kworb.net/spotify/songs_${year}.html`;
-    return `https://kworb.net/spotify/country/${region === 'il' ? 'il' : 'global'}_${period === 'week' ? 'weekly' : 'daily'}.html`;
+    // There's no year list for a country; its all-time weekly chart totals stand in.
+    if (period === 'year') return region === 'global' ? `https://kworb.net/spotify/songs_${year}.html` : `https://kworb.net/spotify/country/${region}_weekly_totals.html`;
+    return `https://kworb.net/spotify/country/${region}_${period === 'week' ? 'weekly' : 'daily'}.html`;
 }
 
 /** The chart's date as kworb prints it ("… - 2026/12/10"), as "10 Dec"; empty when not found. */
