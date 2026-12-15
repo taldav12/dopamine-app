@@ -46,7 +46,7 @@ import { PlaylistImportPreview, PlaylistTransferService } from '../../app/servic
 import { PLAYLIST_FILE_ACCEPT } from '../../app/services/playlist/playlist-transfer';
 import { TrendingService, TrendingView } from './trending.service';
 import { TrendingPreviewService } from './trending-preview.service';
-import { ChartSong, previewKey, TRENDING_COUNT, TRENDING_MAX, TrendingRegion, tileGradient } from './trending';
+import { ChartSong, previewKey, TRENDING_COUNT, TrendingRegion, tileGradient } from './trending';
 
 type Tab = 'home' | 'library' | 'stats' | 'settings';
 type LibraryTab = 'playlists' | 'albums' | 'artists' | 'songs' | 'genres' | 'folders';
@@ -475,42 +475,57 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return this.trendingService.view;
     }
 
-    /** How many of the shelf's songs are open: 10, then 10 more per "Show next 10". */
-    private trendingCount = TRENDING_COUNT;
-    private trendingShownMemo?: { view: TrendingView; count: number; songs: ChartSong[] };
+    /** Which ten of the shelf's songs are on screen: 0 is 1–10, 9 is 91–100. */
+    private trendingPage = 0;
+    private trendingShownMemo?: { view: TrendingView; page: number; songs: ChartSong[] };
 
-    /** The songs on the shelf right now. */
+    private get trendingPages(): number {
+        return Math.max(1, Math.ceil(this.trendingService.view.songs.length / TRENDING_COUNT));
+    }
+
+    /** The ten songs on the shelf right now. */
     public get trendingShown(): ChartSong[] {
         const view = this.trendingService.view;
+        const page = Math.min(this.trendingPage, this.trendingPages - 1);
         const m = this.trendingShownMemo;
-        if (m?.view === view && m.count === this.trendingCount) return m.songs;
-        const songs = view.songs.slice(0, this.trendingCount);
-        this.trendingShownMemo = { view, count: this.trendingCount, songs };
+        if (m?.view === view && m.page === page) return m.songs;
+        const songs = view.songs.slice(page * TRENDING_COUNT, (page + 1) * TRENDING_COUNT);
+        this.trendingShownMemo = { view, page, songs };
         if (songs.length > 0) {
-            // Covers and previews for the songs on the shelf (saved, so only new songs are looked up).
+            // Covers and previews for the songs on screen (saved, so only new songs are looked up).
             void this.trendingPreviews.lookupAsync(songs, this.trendingService.region);
         }
         return songs;
     }
 
-    /** "21–30" on the "Show next 10" button; empty when there are no more. */
-    public get trendingNextRange(): string {
+    /** The place of the first song on screen, minus one (0, 10, 20…). */
+    public get trendingOffset(): number {
+        return Math.min(this.trendingPage, this.trendingPages - 1) * TRENDING_COUNT;
+    }
+
+    /** "11–20 of 100" between the arrows. */
+    public get trendingRangeLabel(): string {
         const total = this.trendingService.view.songs.length;
-        const shown = Math.min(this.trendingCount, total);
-        if (shown >= total) return '';
-        return `${shown + 1}–${Math.min(shown + TRENDING_COUNT, total)}`;
+        const from = this.trendingOffset + 1;
+        return `${from}–${Math.min(from + TRENDING_COUNT - 1, total)} of ${total}`;
     }
 
-    public get trendingCanFold(): boolean {
-        return this.trendingCount > TRENDING_COUNT && this.trendingService.view.songs.length > TRENDING_COUNT;
+    public get trendingHasPages(): boolean {
+        return this.trendingPages > 1;
     }
 
-    public showMoreTrending(): void {
-        this.trendingCount = Math.min(this.trendingCount + TRENDING_COUNT, TRENDING_MAX);
+    public get trendingCanPrev(): boolean {
+        return this.trendingOffset > 0;
     }
 
-    public showTopTrending(): void {
-        this.trendingCount = TRENDING_COUNT;
+    public get trendingCanNext(): boolean {
+        return Math.min(this.trendingPage, this.trendingPages - 1) < this.trendingPages - 1;
+    }
+
+    public trendingStep(by: number): void {
+        const page = Math.max(0, Math.min(this.trendingPages - 1, Math.min(this.trendingPage, this.trendingPages - 1) + by));
+        if (page === this.trendingPage) return;
+        this.trendingPage = page;
         this.trendingPreviews.stop();
     }
 
@@ -548,7 +563,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     public setTrendingRegion(r: TrendingRegion): void {
         this.trendingService.region = r;
-        this.trendingCount = TRENDING_COUNT;
+        this.trendingPage = 0;
     }
 
     public trendingTile(s: ChartSong): string {
