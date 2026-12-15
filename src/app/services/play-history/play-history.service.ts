@@ -4,13 +4,16 @@ import { DatabaseFactory } from '../../data/database-factory';
 import { TrackModel } from '../track/track-model';
 import {
     buildStatsReport,
+    countNew,
     periodEnd,
     periodStart,
     ratedListenSql,
     skippedListenSql,
     SongTotalsRow,
+    StatsExtras,
     StatsPeriod,
     StatsReport,
+    weekdayTotals,
 } from './play-stats';
 
 export interface ListenInfo {
@@ -27,6 +30,7 @@ export interface ListenInfo {
 /** Listens and plays older than this are rolled up into one row per song per calendar year. */
 export const DETAIL_KEPT_MS = 365 * 24 * 60 * 60 * 1000;
 const ROLL_UP_EVERY_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 type SongTags = { title: string; fileName: string; album: string; albumArtists: string; artists: string; genres: string };
 
@@ -227,6 +231,11 @@ export class PlayHistoryService {
         // "all time" and to the year they're for, never to the rolling windows.
         const yearFrom = period === 'all' ? -1 : typeof period === 'number' ? period : 1;
         const yearTo = period === 'all' ? 1_000_000 : typeof period === 'number' ? period : 0;
+        return this.totalsBetween(from, to, yearFrom, yearTo);
+    }
+
+    /** Per-song totals of the listens in [from, to) plus the yearly totals of years yearFrom..yearTo. */
+    private totalsBetween(from: number, to: number, yearFrom: number, yearTo: number): SongTotalsRow[] {
         return this.db()
             .prepare(
                 `WITH parts AS (
@@ -271,6 +280,53 @@ export class PlayHistoryService {
     public getReport(period: StatsPeriod, now: number = Date.now()): StatsReport {
         this.rollUp(now);
         return buildStatsReport(this.songTotals(period, now));
+    }
+
+    /**
+     * For the summary: listening per day of the week, the stretch just before (past 7 and 30
+     * days), and how many songs and artists are new in the period.
+     */
+    public getExtras(period: StatsPeriod, report: StatsReport, now: number = Date.now()): StatsExtras {
+        this.rollUp(now);
+        const database = this.db();
+        const from = periodStart(period, now);
+        const to = periodEnd(period, now);
+        const hours = database
+            .prepare(
+                `SELECT h, SUM(ms) AS ms FROM (
+                     SELECT StartedAt / 3600000 AS h, ListenedMs AS ms FROM Listen WHERE StartedAt >= @from AND StartedAt < @to
+                     UNION ALL
+                     SELECT PlayedAt / 3600000, EstimatedMs FROM OldPlay WHERE PlayedAt >= @from AND PlayedAt < @to
+                 ) GROUP BY h;`,
+            )
+            .all({ from, to }) as Array<{ h: number; ms: number }>;
+        const extras: StatsExtras = { weekdayMs: weekdayTotals(hours) };
+
+        if (period === 'week' || period === 'month') {
+            const length = to - from - DAY_MS;
+            const row = database
+                .prepare(
+                    `SELECT COALESCE(SUM(ms), 0) AS ms FROM (
+                         SELECT ListenedMs AS ms FROM Listen WHERE StartedAt >= @start AND StartedAt < @from
+                         UNION ALL
+                         SELECT EstimatedMs FROM OldPlay WHERE PlayedAt >= @start AND PlayedAt < @from
+                     );`,
+                )
+                .get({ start: from - length, from }) as { ms: number };
+            extras.previousMs = row.ms;
+        }
+
+        if (period !== 'all') {
+            // Everything played before the period: older listens, and the yearly totals before it.
+            const yearTo = typeof period === 'number' ? period - 1 : 1_000_000;
+            const before = this.totalsBetween(-1, from, -1, yearTo);
+            if (before.length > 0) {
+                const counts = countNew(report, buildStatsReport(before));
+                extras.newSongs = counts.songs;
+                extras.newArtists = counts.artists;
+            }
+        }
+        return extras;
     }
 
     /** Calendar years that have at least one play or listen, newest first (in the phone's time zone). */

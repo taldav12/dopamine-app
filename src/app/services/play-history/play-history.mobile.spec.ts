@@ -164,4 +164,31 @@ describe('PlayHistoryService', () => {
         expect(after.songs[0]).toMatchObject({ plays: 4, playtimeMs: 16 * MIN + 50_000, skips: 1, rated: 5 });
         expect(db.prepare('SELECT Plays AS plays FROM YearTotal WHERE Year = 2025;').get().plays).toBe(2);
     });
+
+    it('adds up listening per weekday, compares with the stretch before, and counts what is new', () => {
+        const s = service();
+        const now = at(2026, 12, 15); // a Tuesday
+        const a = song('/m/a.mp3', 'Alpha', 'Ara', ';Indie;', 4 * MIN);
+        const b = song('/m/b.mp3', 'Beta', 'Bo', ';Rock;', 4 * MIN);
+        const c = song('/m/c.mp3', 'Gamma', 'Ara', ';Indie;', 4 * MIN);
+        [a, b, c].forEach(addToLibrary);
+        s.recordListen(a, heard(at(2026, 12, 5), 4 * MIN)); // before the week, a Saturday
+        s.recordListen(a, heard(at(2026, 12, 12), 3 * MIN)); // Saturday
+        s.recordListen(b, heard(at(2026, 12, 14), 2 * MIN)); // Monday
+        s.recordListen(c, heard(at(2026, 12, 14), 1 * MIN)); // Monday
+
+        const report = s.getReport('week', now);
+        const extras = s.getExtras('week', report, now);
+        expect(extras.weekdayMs).toEqual([3 * MIN, 0, 0, 0, 0, 3 * MIN, 0]);
+        expect(extras.previousMs).toBe(4 * MIN);
+        // Beta and Gamma are new songs; Bo is a new artist, Ara isn't.
+        expect(extras.newSongs).toBe(2);
+        expect(extras.newArtists).toBe(1);
+
+        // All time has nothing before it, and no comparison.
+        const all = s.getExtras('all', s.getReport('all', now), now);
+        expect(all.newSongs).toBeUndefined();
+        expect(all.previousMs).toBeUndefined();
+        expect(all.weekdayMs[5]).toBe(7 * MIN);
+    });
 });

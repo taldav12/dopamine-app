@@ -36,7 +36,7 @@ import { Mix, MixSet } from './mixes';
 import { MixesService } from './mixes.service';
 import { MobilePlaylistExportComponent, MobilePlaylistImportComponent } from './playlist-transfer.component';
 import { CoverTints } from './cover-tint';
-import { genreIconStyle } from './genre-icons';
+import { genreIcon, genreIconStyle } from './genre-icons';
 import { MobilePlaylistArtComponent } from './playlist-art.component';
 import { mosaicTracks } from './playlist-mosaic';
 import { ArtPalette, isLightColor } from './art-colors';
@@ -527,7 +527,13 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return this.tints.forTrack(track, this.isLight);
     }
 
-    /** The color at the top of an album, artist, playlist or mix page. */
+    /** Album, artist, genre, playlist, mix and favorites pages: a cover at the top, songs below on the page itself. */
+    public get isCoverPage(): boolean {
+        const kind = this.view.kind;
+        return kind === 'album' || kind === 'artist' || kind === 'genre' || kind === 'playlist' || kind === 'mix' || kind === 'favorites';
+    }
+
+    /** The color at the top of an album, artist, genre, playlist or mix page. */
     public get pageTint(): string {
         const v = this.view;
         let p: ArtPalette | undefined;
@@ -540,6 +546,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 break;
             case 'playlist':
                 p = this.paletteFor(v.tracks[0]);
+                break;
+            case 'genre':
+                // The genre's icon color, as on its tile.
+                p = this.tints.forColor(genreIcon(v.genre.displayName).color, this.isLight);
                 break;
             case 'mix':
                 p = this.tints.forColor(v.mix.colors[0], this.isLight);
