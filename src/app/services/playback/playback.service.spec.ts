@@ -1550,7 +1550,7 @@ describe('PlaybackService', () => {
             expect(service.canResume).toBeTruthy();
         });
 
-        it('should stop playback if a previous track was not found and playback lasted for less then 3 seconds', async () => {
+        it('should play the current track again if a previous track was not found and playback lasted for less then 3 seconds', async () => {
             // Arrange
             const service: PlaybackService = createService();
 
@@ -1565,14 +1565,11 @@ describe('PlaybackService', () => {
             await service.playPreviousAsync();
 
             // Assert
-            audioPlayerMock.verify((x) => x.stop(), Times.exactly(1));
-            expect(service.isPlaying).toBeFalsy();
-            expect(service.canPause).toBeFalsy();
-            expect(service.canResume).toBeTruthy();
-            expect(service.currentTrack).toBeUndefined();
+            audioPlayerMock.verify((x) => x.playAsync(trackModel1), Times.exactly(1));
+            expect(service.currentTrack).toBe(trackModel1);
         });
 
-        it('should raise an event that playback is stopped if a previous track was not found and playback lasted for less then 3 seconds.', async () => {
+        it('should not raise an event that playback is stopped if a previous track was not found and playback lasted for less then 3 seconds.', async () => {
             // Arrange
             const service: PlaybackService = createService();
 
@@ -1594,7 +1591,7 @@ describe('PlaybackService', () => {
             await service.playPreviousAsync();
 
             // Assert
-            expect(playbackIsStopped).toBeTruthy();
+            expect(playbackIsStopped).toBeFalsy();
         });
 
         it('should set the current track to undefined before raising a stop event', async () => {

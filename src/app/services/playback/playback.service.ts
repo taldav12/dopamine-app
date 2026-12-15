@@ -415,6 +415,10 @@ export class PlaybackService {
             trackToPlay = this.queue.getPreviousTrack(this.currentTrack, allowWrapAround);
         }
 
+        // At the start of the queue there's no song before this one: play it again from the
+        // beginning, rather than stopping and leaving an empty Now playing screen.
+        trackToPlay ??= this.currentTrack;
+
         if (trackToPlay != undefined) {
             await this.stopAndPlayAsync(trackToPlay, true);
 
