@@ -94,6 +94,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
         );
         this.handles.push(
             await DopamineNative.addListener('playerTransitioned', (e) => {
+                console.info(`[skip] app heard the song changed t=${Date.now()}`);
                 // While the app was asleep the player may have moved through several songs; these
                 // events then arrive late but in order, and each one finds its song here.
                 // "previous" on the widget or lock screen goes back through the songs played before.
@@ -298,6 +299,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
         try {
             skipped = await this.run('skip', async () => {
                 if (load !== this.loadCounter) return false;
+                console.info(`[skip] sending skip to Android t=${Date.now()}`);
                 const r = await DopamineNative.playerSkip({ path: track.path, direction });
                 return r?.skipped === true;
             });

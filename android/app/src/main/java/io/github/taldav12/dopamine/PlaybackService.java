@@ -234,6 +234,7 @@ public class PlaybackService extends MediaLibraryService {
             @Override
             public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
                 if (item == null) return;
+                SkipTiming.log("player moved to new song (reason " + reason + ")");
                 applySongGain();
                 // "End of the queue": stop once the queue's last song has played.
                 if (SLEEP_QUEUE.equals(sleepMode)) armSongEnd();
@@ -255,6 +256,7 @@ public class PlaybackService extends MediaLibraryService {
 
             @Override
             public void onPlaybackStateChanged(int state) {
+                SkipTiming.log("player state " + state + " (2 buffering, 3 ready)");
                 if (state == Player.STATE_READY) {
                     // The song's length is known now.
                     WidgetState.setPlaying(PlaybackService.this, player.isPlaying(), player.getCurrentPosition(), getDurationMs());
@@ -288,6 +290,7 @@ public class PlaybackService extends MediaLibraryService {
 
             @Override
             public void onIsPlayingChanged(boolean isPlaying) {
+                SkipTiming.log("sound " + (isPlaying ? "playing" : "stopped"));
                 if (listener != null) listener.onStateChanged(isPlaying, player.getPlayWhenReady(), player.getCurrentPosition());
                 WidgetState.setPlaying(PlaybackService.this, isPlaying, player.getCurrentPosition(), getDurationMs());
                 WidgetUpdater.updateAll(PlaybackService.this);
@@ -821,6 +824,7 @@ public class PlaybackService extends MediaLibraryService {
         int target = player.getCurrentMediaItemIndex() + (previous ? -1 : 1);
         if (target < 0 || target >= player.getMediaItemCount()) return false;
         if (!player.getMediaItemAt(target).mediaId.equals(path)) return false;
+        SkipTiming.log("app skip: seeking");
         pendingSkipReason = previous ? "previous" : "next";
         player.seekTo(target, 0);
         // Like picking a song in the app: it plays, also when the music was paused.

@@ -408,6 +408,7 @@ export class PlaybackService {
     }
 
     public async playPreviousAsync(): Promise<void> {
+        console.info(`[skip] previous pressed t=${Date.now()}`);
         if (this.audioPlayer.progressSeconds <= 3 && (await this.skipToNeighbourOnMobileAsync('previous'))) {
             return;
         }
@@ -574,6 +575,7 @@ export class PlaybackService {
     }
 
     public async playNextAsync(): Promise<void> {
+        console.info(`[skip] next pressed t=${Date.now()}`);
         // Phone: the player moves on first, so the music changes at once; the song that was
         // playing is counted right after (see playingPreloadedTrackHandler).
         if (await this.skipToNeighbourOnMobileAsync('next')) {
@@ -859,6 +861,7 @@ export class PlaybackService {
         }
 
         this.postPlay(preloadedTrack, reason === 'previous', at);
+        console.info(`[skip] app caught up with the new song t=${Date.now()}`);
     }
 
     private increaseCountersForCurrentTrackBasedOnProgress(): void {

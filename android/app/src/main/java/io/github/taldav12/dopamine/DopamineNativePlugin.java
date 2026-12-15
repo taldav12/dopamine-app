@@ -241,6 +241,7 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
 
     @PluginMethod
     public void playerLoad(PluginCall call) {
+        SkipTiming.log("app load: call reached Android");
         Log.i("DopaminePlayer", "load " + call.getObject("track", new JSObject()).optString("path"));
         JSObject track = call.getObject("track");
         long position = msOf(call, "positionMs");
@@ -318,7 +319,9 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
     public void playerSkip(PluginCall call) {
         String path = call.getString("path", "");
         boolean previous = "previous".equals(call.getString("direction"));
+        SkipTiming.log("app skip: call reached Android");
         main.post(() -> {
+            SkipTiming.log("app skip: main thread free");
             PlaybackService s = PlaybackService.getInstance();
             boolean skipped = s != null && path != null && !path.isEmpty() && s.skipToNeighbour(path, previous);
             Log.i("DopaminePlayer", "skip " + (previous ? "previous " : "next ") + path + (skipped ? "" : " (not held, loading)"));

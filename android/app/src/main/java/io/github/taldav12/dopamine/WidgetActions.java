@@ -80,6 +80,7 @@ public class WidgetActions extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         String action = intent.getStringExtra(EXTRA_ACTION);
         if (action == null) return;
+        SkipTiming.log("widget tap " + action);
         PlaybackService service = PlaybackService.getInstance();
         if (service != null) {
             service.handleWidgetAction(action);
