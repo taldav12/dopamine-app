@@ -46,7 +46,7 @@ import { PlaylistImportPreview, PlaylistTransferService } from '../../app/servic
 import { PLAYLIST_FILE_ACCEPT } from '../../app/services/playlist/playlist-transfer';
 import { TrendingService, TrendingView } from './trending.service';
 import { TrendingPreviewService } from './trending-preview.service';
-import { ChartSong, previewKey, TrendingRegion, tileGradient } from './trending';
+import { ChartSong, previewKey, TRENDING_COUNT, TrendingPeriod, TrendingRegion, tileGradient } from './trending';
 
 type Tab = 'home' | 'library' | 'stats' | 'settings';
 type LibraryTab = 'playlists' | 'albums' | 'artists' | 'songs' | 'genres' | 'folders';
@@ -472,16 +472,62 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     /** "Trending now": the day's chart without the songs you have. */
     public get trending(): TrendingView {
-        const view = this.trendingService.view;
-        if (view !== this.trendingLookedUp && view.songs.length > 0) {
-            // Covers and previews for the songs on the shelf (saved, so only new songs are looked up).
-            this.trendingLookedUp = view;
-            void this.trendingPreviews.lookupAsync(view.songs, this.trendingService.region);
-        }
-        return view;
+        return this.trendingService.view;
     }
 
-    private trendingLookedUp?: TrendingView;
+    /** Which ten of the shelf's songs are on screen: 0 is 1–10, 9 is 91–100. */
+    private trendingPage = 0;
+    private trendingShownMemo?: { view: TrendingView; page: number; songs: ChartSong[] };
+
+    private get trendingPages(): number {
+        return Math.max(1, Math.ceil(this.trendingService.view.songs.length / TRENDING_COUNT));
+    }
+
+    /** The ten songs on the shelf right now. */
+    public get trendingShown(): ChartSong[] {
+        const view = this.trendingService.view;
+        const page = Math.min(this.trendingPage, this.trendingPages - 1);
+        const m = this.trendingShownMemo;
+        if (m?.view === view && m.page === page) return m.songs;
+        const songs = view.songs.slice(page * TRENDING_COUNT, (page + 1) * TRENDING_COUNT);
+        this.trendingShownMemo = { view, page, songs };
+        if (songs.length > 0) {
+            // Covers and previews for the songs on screen (saved, so only new songs are looked up).
+            void this.trendingPreviews.lookupAsync(songs, this.trendingService.region);
+        }
+        return songs;
+    }
+
+    /** The place of the first song on screen, minus one (0, 10, 20…). */
+    public get trendingOffset(): number {
+        return Math.min(this.trendingPage, this.trendingPages - 1) * TRENDING_COUNT;
+    }
+
+    /** "11–20 of 100" between the arrows. */
+    public get trendingRangeLabel(): string {
+        const total = this.trendingService.view.songs.length;
+        const from = this.trendingOffset + 1;
+        return `${from}–${Math.min(from + TRENDING_COUNT - 1, total)} of ${total}`;
+    }
+
+    public get trendingHasPages(): boolean {
+        return this.trendingPages > 1;
+    }
+
+    public get trendingCanPrev(): boolean {
+        return this.trendingOffset > 0;
+    }
+
+    public get trendingCanNext(): boolean {
+        return Math.min(this.trendingPage, this.trendingPages - 1) < this.trendingPages - 1;
+    }
+
+    public trendingStep(by: number): void {
+        const page = Math.max(0, Math.min(this.trendingPages - 1, Math.min(this.trendingPage, this.trendingPages - 1) + by));
+        if (page === this.trendingPage) return;
+        this.trendingPage = page;
+        this.trendingPreviews.stop();
+    }
 
     public trendingArt(s: ChartSong): string | undefined {
         return this.trendingPreviews.artOf(s);
@@ -515,8 +561,26 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return this.trendingService.isLoading;
     }
 
+    public readonly trendingPeriods: { id: TrendingPeriod; label: string }[] = [
+        { id: 'day', label: 'Today' },
+        { id: 'week', label: 'Week' },
+        { id: 'year', label: 'Year' },
+    ];
+
+    public get trendingPeriod(): TrendingPeriod {
+        return this.trendingService.period;
+    }
+
+    public setTrendingPeriod(p: TrendingPeriod): void {
+        if (p === this.trendingService.period) return;
+        this.trendingService.period = p;
+        this.trendingPage = 0;
+        this.trendingPreviews.stop();
+    }
+
     public setTrendingRegion(r: TrendingRegion): void {
         this.trendingService.region = r;
+        this.trendingPage = 0;
     }
 
     public trendingTile(s: ChartSong): string {

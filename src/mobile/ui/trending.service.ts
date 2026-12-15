@@ -5,7 +5,19 @@ import { OnlinePolicy } from '../../app/common/io/online-policy';
 import { dayKey } from './mixes';
 import { MobileLibraryService } from './mobile-library.service';
 import { MobileSettingsStore } from './mobile-settings.store';
-import { ChartSong, kworbUrl, libraryIndex, parseKworbChart, parseLastFmChart, pickTrending, TrendingRegion } from './trending';
+import {
+    ChartSong,
+    kworbChartDate,
+    kworbUrl,
+    libraryIndex,
+    parseKworbChart,
+    parseKworbYear,
+    parseLastFmChart,
+    pickTrending,
+    TRENDING_MAX,
+    TrendingPeriod,
+    TrendingRegion,
+} from './trending';
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
 const vfs = require('../shims/vfs');
 
@@ -25,7 +37,14 @@ interface SavedChart {
     fetchedAt: number;
     source: 'spotify' | 'lastfm';
     songs: ChartSong[];
+    /** The chart's own date ("10 Dec"), for the weekly chart. */
+    date?: string;
+    /** The year of the year's list. */
+    year?: number;
 }
+
+/** Charts are saved per region and period: "global|day", "il|week", "global|year". */
+type ChartKey = string;
 
 export interface TrendingView {
     songs: ChartSong[];
@@ -37,9 +56,9 @@ export interface TrendingView {
 /** The "Trending now" shelf on Home: the day's chart, saved on the phone for offline use. */
 @Injectable({ providedIn: 'root' })
 export class TrendingService {
-    private saved: Partial<Record<TrendingRegion, SavedChart>> = {};
-    private lastTry: Partial<Record<TrendingRegion, number>> = {};
-    private loading = new Set<TrendingRegion>();
+    private saved: Record<ChartKey, SavedChart> = {};
+    private lastTry: Record<ChartKey, number> = {};
+    private loading = new Set<ChartKey>();
     private memo?: { key: string; view: TrendingView };
     private changedSubject: Subject<void> = new Subject();
     public changed$: Observable<void> = this.changedSubject.asObservable();
@@ -49,7 +68,11 @@ export class TrendingService {
         private settings: MobileSettingsStore,
     ) {
         try {
-            if (vfs.exists(FILE)) this.saved = JSON.parse(vfs.readFile(FILE, 'utf-8')) ?? {};
+            if (vfs.exists(FILE)) {
+                const read = (JSON.parse(vfs.readFile(FILE, 'utf-8')) ?? {}) as Record<string, SavedChart>;
+                // Saved before there were periods: "global" and "il" were the daily charts.
+                for (const [k, v] of Object.entries(read)) this.saved[k.includes('|') ? k : `${k}|day`] = v;
+            }
         } catch {
             this.saved = {};
         }
@@ -66,25 +89,50 @@ export class TrendingService {
         void this.refreshIfStaleAsync();
     }
 
+    public get period(): TrendingPeriod {
+        return this.settings.trendingPeriod;
+    }
+
+    public set period(p: TrendingPeriod) {
+        if (p === this.settings.trendingPeriod) return;
+        this.settings.trendingPeriod = p;
+        this.changedSubject.next();
+        void this.refreshIfStaleAsync();
+    }
+
+    private get key(): ChartKey {
+        return `${this.region}|${this.period}`;
+    }
+
     public get isLoading(): boolean {
-        return this.loading.has(this.region);
+        return this.loading.has(this.key);
     }
 
     /** The shelf's songs for the chosen chart. Cheap to call on every screen update. */
     public get view(): TrendingView {
         const region = this.region;
-        const chart = this.saved[region];
-        const key = `${region}|${chart?.fetchedAt ?? 0}|${this.library.version}|${dayKey(Date.now())}`;
+        const period = this.period;
+        const chart = this.saved[this.key];
+        const key = `${this.key}|${region}|${chart?.fetchedAt ?? 0}|${this.library.version}|${dayKey(Date.now())}`;
         if (this.memo?.key === key) return this.memo.view;
         let view: TrendingView = { songs: [], note: '', stale: false };
         if (chart) {
             const index = libraryIndex(this.library.tracks.map((t) => ({ title: t.rawTitle || t.title, artists: t.rawArtists })));
             const stale = chart.day !== dayKey(Date.now());
             const where = region === 'il' ? 'Israel' : 'worldwide';
-            const chartName = chart.source === 'lastfm' ? `Last.fm chart, ${where}` : `Spotify daily chart, ${where}`;
+            let label: string;
+            if (period === 'year' && region === 'il') {
+                label = 'All-time, Israel · most streamed on the weekly chart';
+            } else if (period === 'year') {
+                label = `Biggest songs released in ${chart.year ?? new Date(chart.fetchedAt).getFullYear()} · worldwide`;
+            } else if (period === 'week') {
+                label = `Spotify weekly chart, ${where}${chart.date ? ` · week of ${chart.date}` : ''}`;
+            } else {
+                label = `${chart.source === 'lastfm' ? 'Last.fm chart' : 'Spotify daily chart'}, ${where} · today`;
+            }
             view = {
-                songs: pickTrending(chart.songs, index),
-                note: stale ? `Offline · from ${this.dayLabel(chart.fetchedAt)}` : `${chartName} · today`,
+                songs: pickTrending(chart.songs, index, TRENDING_MAX),
+                note: stale ? `Offline · from ${this.dayLabel(chart.fetchedAt)}` : label,
                 stale,
             };
         }
@@ -102,17 +150,22 @@ export class TrendingService {
     /** Loads today's chart once a day, when online lookups are allowed. */
     public async refreshIfStaleAsync(): Promise<void> {
         const region = this.region;
+        const period = this.period;
+        const key = this.key;
         const now = Date.now();
-        if (this.saved[region]?.day === dayKey(now) || this.loading.has(region)) return;
-        if (now - (this.lastTry[region] ?? 0) < RETRY_AFTER_MS) return;
-        this.lastTry[region] = now;
-        this.loading.add(region);
+        if (this.saved[key]?.day === dayKey(now) || this.loading.has(key)) return;
+        if (now - (this.lastTry[key] ?? 0) < RETRY_AFTER_MS) return;
+        this.lastTry[key] = now;
+        this.loading.add(key);
         this.changedSubject.next();
         try {
             if (!(await OnlinePolicy.isAllowedAsync())) return;
-            const chart = (await this.fromKworbAsync(region)) ?? (await this.fromLastFmAsync(region));
+            const chart =
+                period === 'year'
+                    ? await this.yearFromKworbAsync(region)
+                    : ((await this.fromKworbAsync(region, period)) ?? (period === 'day' ? await this.fromLastFmAsync(region) : undefined));
             if (chart) {
-                this.saved[region] = chart;
+                this.saved[key] = chart;
                 try {
                     vfs.writeFile(FILE, JSON.stringify(this.saved));
                 } catch {
@@ -120,7 +173,7 @@ export class TrendingService {
                 }
             }
         } finally {
-            this.loading.delete(region);
+            this.loading.delete(key);
             this.changedSubject.next();
         }
     }
@@ -136,11 +189,26 @@ export class TrendingService {
         }
     }
 
-    private async fromKworbAsync(region: TrendingRegion): Promise<SavedChart | undefined> {
-        const html = await this.getTextAsync(kworbUrl(region));
+    private async fromKworbAsync(region: TrendingRegion, period: TrendingPeriod): Promise<SavedChart | undefined> {
+        const html = await this.getTextAsync(kworbUrl(region, period));
         const songs = html ? parseKworbChart(html) : [];
         if (songs.length < 20) return undefined;
-        return { day: dayKey(Date.now()), fetchedAt: Date.now(), source: 'spotify', songs: songs.slice(0, KEEP) };
+        const date = period === 'week' && html ? kworbChartDate(html) : undefined;
+        return { day: dayKey(Date.now()), fetchedAt: Date.now(), source: 'spotify', songs: songs.slice(0, KEEP), date };
+    }
+
+    /**
+     * This year's biggest songs; early in January, when there are hardly any yet, last year's.
+     * For Israel, which has no year list, the all-time totals.
+     */
+    private async yearFromKworbAsync(region: TrendingRegion): Promise<SavedChart | undefined> {
+        const thisYear = new Date().getFullYear();
+        for (const year of region === 'il' ? [thisYear] : [thisYear, thisYear - 1]) {
+            const html = await this.getTextAsync(kworbUrl(region, 'year', year));
+            const songs = html ? parseKworbYear(html) : [];
+            if (songs.length >= 50) return { day: dayKey(Date.now()), fetchedAt: Date.now(), source: 'spotify', songs: songs.slice(0, KEEP), year };
+        }
+        return undefined;
     }
 
     private async fromLastFmAsync(region: TrendingRegion): Promise<SavedChart | undefined> {

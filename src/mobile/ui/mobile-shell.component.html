@@ -171,10 +171,15 @@
                             @if (trending.note) {
                                 <span class="m-trend__note" [class.is-stale]="trending.stale">{{ trending.note }}</span>
                             }
+                            <div class="m-trend__periods" role="group" aria-label="Chart period">
+                                @for (p of trendingPeriods; track p.id) {
+                                    <button [class.is-on]="trendingPeriod === p.id" [attr.aria-pressed]="trendingPeriod === p.id" (click)="setTrendingPeriod(p.id)">{{ p.label }}</button>
+                                }
+                            </div>
                         </div>
                         @if (trending.songs.length > 0) {
                             <div class="m-trend">
-                                @for (s of trending.songs; track s.rank; let i = $index) {
+                                @for (s of trendingShown; track s.rank; let i = $index) {
                                     <div
                                         class="m-trend__row"
                                         [class.can-play]="trendingHasPreview(s)"
@@ -183,7 +188,7 @@
                                         [attr.aria-label]="trendingHasPreview(s) ? (trendingIsPlaying(s) ? 'Stop preview' : 'Play a 30-second preview') : null"
                                         (click)="trendingHasPreview(s) && toggleTrendingPreview(s)"
                                     >
-                                        <span class="m-trend__rank" [class.is-top]="i < 3">{{ i + 1 }}</span>
+                                        <span class="m-trend__rank" [class.is-top]="trendingOffset + i < 3">{{ trendingOffset + i + 1 }}</span>
                                         <span class="m-trend__tile" [style.background]="trendingTile(s)">
                                             @if (trendingArt(s); as art) {
                                                 <img [src]="art" alt="" loading="lazy" decoding="async" />
@@ -212,9 +217,21 @@
                                                 @case ('new') { <span class="m-trend__new">NEW</span> }
                                                 @case ('up') { <i class="las la-angle-up m-trend__up" aria-label="Rising"></i> }
                                                 @case ('down') { <i class="las la-angle-down m-trend__down" aria-label="Falling"></i> }
+                                                @case ('none') { }
                                                 @default { <span class="m-trend__same" aria-label="Same place"></span> }
                                             }
                                         </span>
+                                    </div>
+                                }
+                                @if (trendingHasPages) {
+                                    <div class="m-trend__pager">
+                                        <button class="m-trend__arrow" [disabled]="!trendingCanPrev" (click)="trendingStep(-1)" aria-label="Previous 10">
+                                            <i class="las la-angle-left"></i>
+                                        </button>
+                                        <span class="m-trend__range">{{ trendingRangeLabel }}</span>
+                                        <button class="m-trend__arrow" [disabled]="!trendingCanNext" (click)="trendingStep(1)" aria-label="Next 10">
+                                            <i class="las la-angle-right"></i>
+                                        </button>
                                     </div>
                                 }
                             </div>

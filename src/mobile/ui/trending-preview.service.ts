@@ -41,6 +41,7 @@ interface SavedPreview extends SongPreview {
 export class TrendingPreviewService {
     private saved: Record<string, SavedPreview> = {};
     private busy = false;
+    private queued?: { songs: ChartSong[]; region: TrendingRegion };
     private audio?: HTMLAudioElement;
     private resumeMusic = false;
     private changedSubject: Subject<void> = new Subject();
@@ -77,7 +78,11 @@ export class TrendingPreviewService {
 
     /** Looks up the shelf's songs that haven't been looked up yet, one at a time. */
     public async lookupAsync(songs: ChartSong[], region: TrendingRegion): Promise<void> {
-        if (this.busy) return;
+        if (this.busy) {
+            // Looked up once the current batch is done ("Show next 10" while covers are still loading).
+            this.queued = { songs, region };
+            return;
+        }
         const now = Date.now();
         let touched = false;
         for (const s of songs) {
@@ -106,6 +111,9 @@ export class TrendingPreviewService {
             this.save();
         } finally {
             this.busy = false;
+            const next = this.queued;
+            this.queued = undefined;
+            if (next) void this.lookupAsync(next.songs, next.region);
         }
     }
 

@@ -2052,6 +2052,25 @@
             }
         }
     }
+    .m-trend__periods {
+        display: flex;
+        gap: 6px;
+        margin-top: 10px;
+        button {
+            flex: 1;
+            height: 34px;
+            border-radius: 17px;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--m-text);
+            &.is-on {
+                background: var(--m-accent, #3b9bea);
+                border-color: var(--m-accent, #3b9bea);
+                color: #0b1a2a;
+            }
+        }
+    }
     .m-trend__note {
         font-size: 12px;
         color: var(--m-text2);
@@ -2085,7 +2104,7 @@
         padding: 0 14px;
     }
     .m-trend__rank {
-        width: 18px;
+        width: 26px;
         flex-shrink: 0;
         text-align: right;
         font-size: 15px;
@@ -2214,6 +2233,34 @@
         border-radius: 1px;
         background: var(--m-text2);
         opacity: 0.6;
+    }
+    .m-trend__pager {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 6px 8px 2px;
+    }
+    .m-trend__arrow {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--m-card-hi);
+        color: var(--m-text);
+        font-size: 20px;
+        flex-shrink: 0;
+        &:disabled {
+            opacity: 0.3;
+            cursor: default;
+        }
+    }
+    .m-trend__range {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--m-text2);
     }
     .m-trend__foot {
         padding: 10px 16px 0;

@@ -4,7 +4,9 @@
  */
 
 export type TrendingRegion = 'global' | 'il';
-export type TrendingMove = 'up' | 'down' | 'same' | 'new';
+export type TrendingPeriod = 'day' | 'week' | 'year';
+/** 'none' on charts that don't say how songs moved (the year's). */
+export type TrendingMove = 'up' | 'down' | 'same' | 'new' | 'none';
 
 export interface ChartSong {
     rank: number;
@@ -19,9 +21,21 @@ export interface LibrarySong {
 }
 
 export const TRENDING_COUNT = 10;
+/** "Show next 10" goes this far down the list. */
+export const TRENDING_MAX = 100;
 
-export function kworbUrl(region: TrendingRegion): string {
-    return `https://kworb.net/spotify/country/${region === 'il' ? 'il' : 'global'}_daily.html`;
+export function kworbUrl(region: TrendingRegion, period: TrendingPeriod = 'day', year: number = new Date().getFullYear()): string {
+    // There's no year list for Israel; its all-time totals stand in.
+    if (period === 'year') return region === 'il' ? 'https://kworb.net/spotify/country/il_weekly_totals.html' : `https://kworb.net/spotify/songs_${year}.html`;
+    return `https://kworb.net/spotify/country/${region === 'il' ? 'il' : 'global'}_${period === 'week' ? 'weekly' : 'daily'}.html`;
+}
+
+/** The chart's date as kworb prints it ("… - 2026/12/10"), as "10 Dec"; empty when not found. */
+export function kworbChartDate(html: string): string {
+    const m = /(20\d\d)\/(\d\d)\/(\d\d)/.exec(html);
+    if (!m) return '';
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
@@ -49,7 +63,7 @@ function moveOf(text: string): TrendingMove {
  * change ("=", "+3", "-2", "NEW", "RE") and "Artist - Title (w/ Other)".
  */
 export function parseKworbChart(html: string): ChartSong[] {
-    const start = html.search(/<table[^>]*id=["']?spotifydaily/i);
+    const start = html.search(/<table[^>]*id=["']?spotify(daily|weekly)/i);
     const end = start >= 0 ? html.indexOf('</table>', start) : -1;
     const body = start >= 0 ? html.slice(start, end > start ? end : undefined) : html;
     const out: ChartSong[] = [];
@@ -72,6 +86,36 @@ export function parseKworbChart(html: string): ChartSong[] {
         out.push({ rank, title, artist, move: moveOf(htmlText(cells[1])) });
     }
     return out.sort((a, b) => a.rank - b.rank);
+}
+
+function splitArtistTitle(both: string): { artist: string; title: string } | undefined {
+    const dash = both.indexOf(' - ');
+    if (dash <= 0) return undefined;
+    const artist = both.slice(0, dash).trim();
+    const title = both
+        .slice(dash + 3)
+        .replace(/\s*\((w\/|with|feat\.?|ft\.?)\s[^)]*\)\s*$/i, '')
+        .trim();
+    return artist && title ? { artist, title } : undefined;
+}
+
+/**
+ * kworb's "Most streamed songs released in <year>" page, or a country's all-time weekly chart
+ * totals: one row per song, first cell "Artist - Title", then numbers. Rows are already in
+ * order; there are no moves.
+ */
+export function parseKworbYear(html: string): ChartSong[] {
+    const start = html.search(/<table/i);
+    const body = start >= 0 ? html.slice(start) : html;
+    const out: ChartSong[] = [];
+    for (const row of body.match(/<tr[\s\S]*?<\/tr>/gi) ?? []) {
+        const cells = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1]);
+        if (cells.length < 2) continue;
+        const song = splitArtistTitle(htmlText(cells[0]));
+        if (!song) continue;
+        out.push({ rank: out.length + 1, ...song, move: 'none' });
+    }
+    return out;
 }
 
 /** Last.fm's chart.getTopTracks / geo.getTopTracks answer, as a chart (no moves known). */
