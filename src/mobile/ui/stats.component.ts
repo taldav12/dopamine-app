@@ -247,7 +247,9 @@ const PALETTES: Array<[string, string, string]> = [
 
                             @if (week.max > 0) {
                                 <div class="s-card">
-                                    <div class="s-card__h"><h3>{{ weekTitle }}</h3></div>
+                                    <div class="s-card__h">
+                                        <h3>{{ weekTitle }}</h3>
+                                    </div>
                                     <div class="s-card__note">{{ week.note }}</div>
                                     <div class="s-week" role="img" [attr.aria-label]="week.label">
                                         @for (d of week.days; track d.name) {
