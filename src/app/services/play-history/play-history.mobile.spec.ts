@@ -190,5 +190,7 @@ describe('PlayHistoryService', () => {
         expect(all.newSongs).toBeUndefined();
         expect(all.previousMs).toBeUndefined();
         expect(all.weekdayMs[5]).toBe(7 * MIN);
+        // From the first listen (Sat 5 Dec) to today (Tue 15 Dec): two of each weekend day, Monday and Tuesday.
+        expect(all.weekdayCount).toEqual([2, 2, 1, 1, 1, 2, 2]);
     });
 });

@@ -9,6 +9,7 @@ import {
     SongTotalsRow,
     songsCsv,
     sortStats,
+    weekdayCounts,
 } from './play-stats';
 
 function row(p: Partial<SongTotalsRow>): SongTotalsRow {
@@ -128,5 +129,14 @@ describe('play stats', () => {
     it('covers a whole calendar year', () => {
         expect(periodStart(2026, 0)).toBe(new Date(2026, 0, 1).getTime());
         expect(periodEnd(2026, 0)).toBe(new Date(2027, 0, 1).getTime());
+    });
+});
+
+describe('weekdayCounts', () => {
+    it('counts each weekday between two days, both included, Monday first', () => {
+        const mon = new Date(2026, 11, 7, 9).getTime();
+        expect(weekdayCounts(mon, new Date(2026, 11, 7, 23).getTime())).toEqual([1, 0, 0, 0, 0, 0, 0]);
+        expect(weekdayCounts(mon, new Date(2026, 11, 20, 1).getTime())).toEqual([2, 2, 2, 2, 2, 2, 2]);
+        expect(weekdayCounts(mon, mon - 1)).toEqual([0, 0, 0, 0, 0, 0, 0]);
     });
 });

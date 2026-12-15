@@ -13,6 +13,7 @@ import {
     StatsExtras,
     StatsPeriod,
     StatsReport,
+    weekdayCounts,
     weekdayTotals,
 } from './play-stats';
 
@@ -300,7 +301,14 @@ export class PlayHistoryService {
                  ) GROUP BY h;`,
             )
             .all({ from, to }) as Array<{ h: number; ms: number }>;
-        const extras: StatsExtras = { weekdayMs: weekdayTotals(hours) };
+        // The days the listening covers: from the period's start (or the first listen kept, if
+        // later: older listening has no dates) to today.
+        const first = database
+            .prepare('SELECT MIN(t) AS t FROM (SELECT MIN(StartedAt) AS t FROM Listen UNION ALL SELECT MIN(PlayedAt) FROM OldPlay);')
+            .get() as { t: number | null };
+        const coveredFrom = Math.max(from, first?.t ?? now);
+        const coveredTo = Math.min(to - 1, now);
+        const extras: StatsExtras = { weekdayMs: weekdayTotals(hours), weekdayCount: weekdayCounts(coveredFrom, coveredTo) };
 
         if (period === 'week' || period === 'month') {
             const length = to - from - DAY_MS;
