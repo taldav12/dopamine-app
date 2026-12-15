@@ -406,6 +406,13 @@ export class PlaybackService {
     }
 
     public async playPreviousAsync(): Promise<void> {
+        if (this.audioPlayer.progressSeconds <= 3) {
+            this.increaseCountersForCurrentTrackBasedOnProgress();
+            if (await this.skipToNeighbourOnMobileAsync('previous')) {
+                return;
+            }
+        }
+
         let trackToPlay: TrackModel | undefined;
 
         if (this.currentTrack != undefined && this.audioPlayer.progressSeconds > 3) {
@@ -422,6 +429,33 @@ export class PlaybackService {
         }
 
         this.stop();
+    }
+
+    /**
+     * Phone app: next/previous handled the way the widget does it. The native player already
+     * holds the neighbouring song, so it just moves there and the app follows (see
+     * playingPreloadedTrackHandler), instead of stopping and loading the song from scratch.
+     * Only within the queue (not past its end or start), and not when repeating one song;
+     * returns false when it can't, and the caller loads the song as before.
+     */
+    private async skipToNeighbourOnMobileAsync(direction: 'next' | 'previous'): Promise<boolean> {
+        if (!AppConfig.mobile || this._audioPlayer.skipToNeighbourAsync == undefined || this.currentTrack == undefined) {
+            return false;
+        }
+        if (this.loopMode === LoopMode.One || this.queue.getPlaybackOrderIndex(this.currentTrack) < 0) {
+            return false;
+        }
+        const target: TrackModel | undefined =
+            direction === 'next' ? this.queue.getNextTrack(this.currentTrack, false) : this.queue.getPreviousTrack(this.currentTrack, false);
+        if (target == undefined) {
+            return false;
+        }
+        try {
+            return await this._audioPlayer.skipToNeighbourAsync(target, direction);
+        } catch (e: unknown) {
+            this.logger.error(e, 'Quick skip failed; loading the song instead', 'PlaybackService', 'skipToNeighbourOnMobile');
+            return false;
+        }
     }
 
     /** The song before the current one, without restarting the current song first (the mini player's swipe). */
@@ -535,6 +569,10 @@ export class PlaybackService {
 
     public async playNextAsync(): Promise<void> {
         this.increaseCountersForCurrentTrackBasedOnProgress();
+
+        if (await this.skipToNeighbourOnMobileAsync('next')) {
+            return;
+        }
 
         const trackToPlay: TrackModel | undefined = this.getTrackAfterCurrent();
 

@@ -310,6 +310,24 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
     }
 
     /** Song volume: { volumes: { path: percent } } for every song that isn't at 100%. */
+    /**
+     * The app's next/previous buttons: jump to the neighbouring song the player already holds,
+     * as the widget does. Resolves { skipped: false } when that song isn't the one the app expects.
+     */
+    @PluginMethod
+    public void playerSkip(PluginCall call) {
+        String path = call.getString("path", "");
+        boolean previous = "previous".equals(call.getString("direction"));
+        main.post(() -> {
+            PlaybackService s = PlaybackService.getInstance();
+            boolean skipped = s != null && path != null && !path.isEmpty() && s.skipToNeighbour(path, previous);
+            Log.i("DopaminePlayer", "skip " + (previous ? "previous " : "next ") + path + (skipped ? "" : " (not held, loading)"));
+            JSObject r = new JSObject();
+            r.put("skipped", skipped);
+            call.resolve(r);
+        });
+    }
+
     @PluginMethod
     public void playerSetSongVolumes(PluginCall call) {
         JSObject volumes = call.getObject("volumes", new JSObject());

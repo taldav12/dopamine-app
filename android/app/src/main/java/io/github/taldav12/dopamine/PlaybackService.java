@@ -810,6 +810,24 @@ public class PlaybackService extends MediaLibraryService {
         return session;
     }
 
+    /**
+     * The app's own next and previous buttons: move to the neighbouring song the player already
+     * holds, the same quick way the widget does, instead of loading the song from scratch.
+     * Only when that neighbour is `path` (the song the app expects); otherwise returns false and
+     * the app loads the song itself. Main thread.
+     */
+    boolean skipToNeighbour(String path, boolean previous) {
+        if (player == null) return false;
+        int target = player.getCurrentMediaItemIndex() + (previous ? -1 : 1);
+        if (target < 0 || target >= player.getMediaItemCount()) return false;
+        if (!player.getMediaItemAt(target).mediaId.equals(path)) return false;
+        pendingSkipReason = previous ? "previous" : "next";
+        player.seekTo(target, 0);
+        // Like picking a song in the app: it plays, also when the music was paused.
+        player.play();
+        return true;
+    }
+
     /** Called by the home screen widgets. */
     void handleWidgetAction(String action) {
         switch (action) {

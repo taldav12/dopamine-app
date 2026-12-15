@@ -90,6 +90,11 @@ export interface DopamineNativePlugin {
     playerPause(): Promise<void>;
     playerStop(): Promise<void>;
     playerSeek(options: { positionMs: number }): Promise<void>;
+    /**
+     * Next/previous from the app: moves to the neighbouring song the player already holds (as the
+     * widget does). `skipped` is false when that song isn't `path`; the app then loads it itself.
+     */
+    playerSkip(options: { path: string; direction: 'next' | 'previous' }): Promise<{ skipped: boolean }>;
     playerSetVolume(options: { volume: number }): Promise<void>;
     playerSetRate(options: { rate: number }): Promise<void>;
     playerGetState(): Promise<{ positionMs: number; durationMs: number; isPlaying: boolean; path: string }>;

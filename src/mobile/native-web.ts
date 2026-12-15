@@ -239,6 +239,11 @@ export class DopamineNativeWeb extends WebPlugin {
         this.positionMs = 0;
     }
 
+    public async playerSkip(): Promise<{ skipped: boolean }> {
+        // The browser stand-in loads songs one by one: the app always loads the song itself.
+        return { skipped: false };
+    }
+
     public async playerSeek(o: { positionMs: number }): Promise<void> {
         this.tick();
         this.positionMs = o.positionMs;

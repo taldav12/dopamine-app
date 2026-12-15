@@ -276,6 +276,43 @@ export class NativeAudioPlayer implements IAudioPlayer {
         this.startPolling();
     }
 
+    /**
+     * Next/previous from the app's own buttons. The player usually holds the song already (the
+     * next songs of the queue, and the ones played before), so it simply moves to it, as it does
+     * for the widget: no stopping, clearing and loading the file again, which is what made the
+     * app's buttons slower than the widget's. The app follows along through playerTransitioned.
+     */
+    public async skipToNeighbourAsync(track: TrackModel, direction: 'next' | 'previous'): Promise<boolean> {
+        const expected: TrackModel | undefined =
+            direction === 'next' ? (this.upcomingKnown ? this.upcoming[0] : undefined) : this.history[this.history.length - 1];
+        if (expected == undefined || expected.path !== track.path) return false;
+
+        // Resolves once the transition has reached the app (it updates the current song).
+        let followed!: () => void;
+        const arrived = new Promise<void>((resolve) => (followed = resolve));
+        const watch = this.playingPreloadedTrack.subscribe((t: TrackModel) => {
+            if (t.path === track.path) followed();
+        });
+        const load = this.loadCounter;
+        let skipped: boolean | undefined;
+        try {
+            skipped = await this.run('skip', async () => {
+                if (load !== this.loadCounter) return false;
+                const r = await DopamineNative.playerSkip({ path: track.path, direction });
+                return r?.skipped === true;
+            });
+            if (skipped !== true) return false;
+            this._isPaused = false;
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            await Promise.race([arrived, new Promise<void>((resolve) => (timer = setTimeout(resolve, 3000)))]);
+            clearTimeout(timer);
+        } finally {
+            watch.unsubscribe();
+        }
+        this.startPolling();
+        return true;
+    }
+
     public async startPausedAsync(track: TrackModel, skipSeconds: number): Promise<void> {
         this.setCurrent(track);
         this.upcoming = [];
