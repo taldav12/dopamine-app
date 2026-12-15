@@ -237,6 +237,8 @@ export function buildStatsReport(rows: SongTotalsRow[]): StatsReport {
 export interface StatsExtras {
     /** Listening time per day of the week, Monday first (from the detailed listens only). */
     weekdayMs: number[];
+    /** How many of each weekday (Monday first) the listening covers: from the period's start, or the first listen kept if later, to today. */
+    weekdayCount: number[];
     /** Listening time in the same stretch of time just before (past 7 and 30 days only). */
     previousMs?: number;
     /** Songs and artists heard for the first time in the period (not for all time, nor without older plays). */
@@ -244,7 +246,7 @@ export interface StatsExtras {
     newArtists?: number;
 }
 
-export const NO_EXTRAS: StatsExtras = { weekdayMs: [0, 0, 0, 0, 0, 0, 0] };
+export const NO_EXTRAS: StatsExtras = { weekdayMs: [0, 0, 0, 0, 0, 0, 0], weekdayCount: [0, 0, 0, 0, 0, 0, 0] };
 
 /** Adds up listening per hour (hours since 1970) into days of the week, Monday first, in the phone's time zone. */
 export function weekdayTotals(hours: Array<{ h: number; ms: number }>): number[] {
@@ -255,6 +257,21 @@ export function weekdayTotals(hours: Array<{ h: number; ms: number }>): number[]
         days[(day + 6) % 7] += ms;
     }
     return days;
+}
+
+/** How many Mondays, Tuesdays, ... (Monday first) there are from one day to another, both days included, in the phone's time zone. */
+export function weekdayCounts(from: number, to: number): number[] {
+    const counts = [0, 0, 0, 0, 0, 0, 0];
+    if (!(to >= from)) return counts;
+    const day = new Date(from);
+    day.setHours(12, 0, 0, 0);
+    const last = new Date(to);
+    last.setHours(12, 0, 0, 0);
+    for (let i = 0; i < 4000 && day.getTime() <= last.getTime(); i++) {
+        counts[(day.getDay() + 6) % 7] += 1;
+        day.setDate(day.getDate() + 1);
+    }
+    return counts;
 }
 
 /** How many of the period's songs and artists weren't played before it. */

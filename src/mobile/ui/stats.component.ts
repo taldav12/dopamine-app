@@ -58,11 +58,12 @@ interface Row {
 const TOP = 5;
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const WEEKDAY_NAMES = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
+const WEEKDAY_DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 /** Tallest bar of the weekday chart, in px. */
 const WEEK_BAR_PX = 100;
 
 interface WeekChart {
-    days: Array<{ name: string; ms: number; px: number; top: boolean }>;
+    days: Array<{ name: string; ms: number; value: string; px: number; top: boolean }>;
     max: number;
     note: string;
     label: string;
@@ -245,7 +246,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                                     <div class="s-week" role="img" [attr.aria-label]="week.label">
                                         @for (d of week.days; track d.name) {
                                             <div class="s-week__day" [class.is-top]="d.top">
-                                                <span class="s-week__val">{{ d.top ? fmtTime(d.ms) : '' }}</span>
+                                                <span class="s-week__val">{{ d.top ? d.value : '' }}</span>
                                                 <span class="s-week__bar" [style.height.px]="d.px"></span>
                                                 <span class="s-week__name">{{ d.name }}</span>
                                             </div>
@@ -1248,21 +1249,25 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     }
 
     private weekChart(): WeekChart {
-        const ms = this.extras.weekdayMs;
+        // A week has one of each day, so its bars are that day's listening. Longer periods show
+        // the average per day: each weekday's total over how many of that weekday the period has.
+        const perDay = this.period !== 'week';
+        const ms = this.extras.weekdayMs.map((m, i) => (perDay ? m / Math.max(1, this.extras.weekdayCount[i] ?? 0) : m));
         const max = Math.max(0, ...ms);
         const topIndex = max > 0 ? ms.indexOf(max) : -1;
         const days = ms.map((m, i) => ({
             name: WEEKDAYS[i],
             ms: m,
+            value: formatPlaytime(m) + (perDay ? '/day' : ''),
             px: max > 0 ? Math.max(3, Math.round((m / max) * WEEK_BAR_PX)) : 3,
             top: i === topIndex,
         }));
-        return {
-            days,
-            max,
-            note: topIndex >= 0 ? `${WEEKDAY_NAMES[topIndex]} are your loudest day` : '',
-            label: 'Listening time by day of the week: ' + days.map((d) => `${d.name} ${formatPlaytime(d.ms)}`).join(', '),
-        };
+        let note = '';
+        if (topIndex >= 0) {
+            note = perDay ? `You listen most on ${WEEKDAY_NAMES[topIndex]}` : `Your top day was ${WEEKDAY_DAY[topIndex]}`;
+        }
+        const what = perDay ? 'Average listening time per day of the week: ' : 'Listening time by day of the week: ';
+        return { days, max, note, label: what + days.map((d) => `${d.name} ${d.value}`).join(', ') };
     }
 
     /** "58 new", or nothing when it isn't known (all time, or no older plays). */
