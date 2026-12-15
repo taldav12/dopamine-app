@@ -105,12 +105,14 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                         [disabled]="makingImage"
                         (click)="exportMenuOpen = !exportMenuOpen"
                     >
-                        <i
-                            class="las"
-                            [class.la-share-alt]="!makingImage"
-                            [class.la-spinner]="makingImage"
-                            [class.m-spin]="makingImage"
-                        ></i>
+                        @if (makingImage) {
+                            <i class="las la-spinner m-spin"></i>
+                        } @else {
+                            <svg class="s-share-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M12 15V4M8 8l4-4 4 4" />
+                                <path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7" />
+                            </svg>
+                        }
                     </button>
                 } @else {
                     <button class="m-iconbtn" aria-label="Export to CSV" (click)="exportAsync()"><i class="las la-file-export"></i></button>
@@ -120,7 +122,11 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 <div class="m-menu-backdrop" (click)="exportMenuOpen = false"></div>
                 <div class="m-menu s-export-menu">
                     <button class="m-menu__item" [disabled]="!hasSummary" (click)="shareImageAsync()">
-                        Share image <i class="las la-share-alt"></i>
+                        Share image
+                        <svg class="s-share-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M12 15V4M8 8l4-4 4 4" />
+                            <path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7" />
+                        </svg>
                     </button>
                     <button class="m-menu__item" [disabled]="!hasSummary" (click)="saveImageAsync()">
                         Save image to Pictures <i class="las la-image"></i>
@@ -452,6 +458,19 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 left: auto;
                 right: 12px;
                 min-width: 230px;
+            }
+            .s-share-icon {
+                width: 22px;
+                height: 22px;
+                fill: none;
+                stroke: currentColor;
+                stroke-width: 2;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+            }
+            .m-menu__item .s-share-icon {
+                width: 17px;
+                height: 17px;
             }
             .m-menu__item:disabled {
                 opacity: 0.45;
