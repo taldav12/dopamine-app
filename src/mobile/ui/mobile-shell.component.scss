@@ -39,6 +39,12 @@
         font-size: inherit;
         color: inherit;
     }
+    // The desktop scrollbar (css/scrollbar.scss) takes 11px of width from every scrolling page,
+    // which pushed cards and tiles in from the right edge. Phones scroll by swiping, so it's hidden.
+    .m-app *::-webkit-scrollbar {
+        width: 0;
+        height: 0;
+    }
 
     button {
         font: inherit;
