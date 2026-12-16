@@ -1,6 +1,8 @@
 package io.github.taldav12.dopamine;
 
 import android.Manifest;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentValues;
@@ -581,6 +583,30 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
         JSObject r = new JSObject();
         String action = WidgetActions.takePendingLaunchAction();
         if (action != null) r.put("action", action);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void getSharedText(PluginCall call) {
+        JSObject r = new JSObject();
+        String text = MainActivity.takeSharedText();
+        if (text != null) r.put("text", text);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void getClipboardText(PluginCall call) {
+        JSObject r = new JSObject();
+        try {
+            ClipboardManager cm = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+            ClipData clip = cm != null ? cm.getPrimaryClip() : null;
+            if (clip != null && clip.getItemCount() > 0) {
+                CharSequence text = clip.getItemAt(0).coerceToText(getContext());
+                if (text != null) r.put("text", text.toString());
+            }
+        } catch (Exception e) {
+            Log.w("DopamineNative", "clipboard", e);
+        }
         call.resolve(r);
     }
 
