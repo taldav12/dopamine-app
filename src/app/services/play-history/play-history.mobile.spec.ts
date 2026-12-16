@@ -181,10 +181,9 @@ describe('PlayHistoryService', () => {
         const extras = s.getExtras('week', report, now);
         expect(extras.weekdayMs).toEqual([3 * MIN, 0, 0, 0, 0, 3 * MIN, 0]);
         expect(extras.previousMs).toBe(4 * MIN);
-        // Beta and Gamma are new songs; Bo is a new artist, Ara isn't; Bo's album is the new album.
+        // Beta and Gamma are new songs; Bo is a new artist, Ara isn't.
         expect(extras.newSongs).toBe(2);
         expect(extras.newArtists).toBe(1);
-        expect(extras.newAlbums).toBe(1);
 
         // All time has nothing before it, and no comparison.
         const all = s.getExtras('all', s.getReport('all', now), now);

@@ -164,30 +164,23 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                         <!-- The shareable card is drawn separately (summary-image.ts); this is the on-screen summary. -->
                         <div class="s-sum">
                             <div class="s-kpis">
-                                <button class="s-kpi s-kpi--sum" (click)="openList('songs')">
-                                    <span class="s-kpi__label">Listened</span>
-                                    <span class="s-kpi__body">
+                                <div class="s-kpi s-kpi--sum">
+                                    <button class="s-kpi__part" (click)="openList('songs')">
+                                        <span class="s-kpi__label">Listened</span>
                                         <span class="s-kpi__big">{{ fmtTime(report.playtimeMs) }}</span>
                                         <span class="s-kpi__sub" [class.is-up]="change.up">{{ change.text }}</span>
-                                    </span>
-                                    <span class="s-kpi__rows">
-                                        <span class="s-kpi__row" (click)="openList('artists'); $event.stopPropagation()">
-                                            <b>{{ report.artists.length.toLocaleString() }}</b>
-                                            <span>{{ report.artists.length === 1 ? 'artist' : 'artists' }}</span>
-                                            <em>{{ newText(extras.newArtists) }}</em>
-                                        </span>
-                                        <span class="s-kpi__row" (click)="openList('albums'); $event.stopPropagation()">
-                                            <b>{{ report.albums.length.toLocaleString() }}</b>
-                                            <span>{{ report.albums.length === 1 ? 'album' : 'albums' }}</span>
-                                            <em>{{ newText(extras.newAlbums) }}</em>
-                                        </span>
-                                        <span class="s-kpi__row" (click)="openList('songs'); $event.stopPropagation()">
-                                            <b>{{ report.songs.length.toLocaleString() }}</b>
-                                            <span>{{ report.songs.length === 1 ? 'song' : 'songs' }}</span>
-                                            <em>{{ newText(extras.newSongs) }}</em>
-                                        </span>
-                                    </span>
-                                </button>
+                                    </button>
+                                    <button class="s-kpi__part" (click)="openList('artists')">
+                                        <span class="s-kpi__label">Artists</span>
+                                        <span class="s-kpi__big">{{ report.artists.length.toLocaleString() }}</span>
+                                        <span class="s-kpi__sub is-up">{{ newText(extras.newArtists) }}</span>
+                                    </button>
+                                    <button class="s-kpi__part" (click)="openList('songs')">
+                                        <span class="s-kpi__label">Songs</span>
+                                        <span class="s-kpi__big">{{ report.songs.length.toLocaleString() }}</span>
+                                        <span class="s-kpi__sub is-up">{{ newText(extras.newSongs) }}</span>
+                                    </button>
+                                </div>
                                 <button class="s-kpi s-kpi--pic" (click)="openList('genres')">
                                     <span class="s-kpi__top">
                                         <span class="s-kpi__label">Top genre</span>
@@ -568,44 +561,28 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             .s-kpi__sub.is-up {
                 color: #8fd0a6;
             }
+            /* The summary tile: Listened, Artists and Songs in three equal parts. */
             .s-kpi--sum {
-                gap: 7px;
-                padding: 14px 14px 12px;
+                display: grid;
+                grid-template-rows: 1fr 1fr 1fr;
+                gap: 0;
+                padding: 4px 14px;
             }
-            .s-kpi--sum .s-kpi__big {
-                font-size: 28px;
-                letter-spacing: -0.5px;
-            }
-            .s-kpi__rows {
+            .s-kpi__part {
                 display: flex;
                 flex-direction: column;
-            }
-            .s-kpi__row {
-                display: flex;
-                align-items: baseline;
-                gap: 6px;
+                justify-content: center;
                 min-width: 0;
-                padding: 7px 0 2px;
+                min-height: 0;
+            }
+            .s-kpi--sum:active {
+                background: var(--m-card);
+            }
+            .s-kpi__part + .s-kpi__part {
                 border-top: 1px solid var(--m-card-hi);
             }
-            .s-kpi__row b {
-                font-size: 19px;
-                font-weight: 800;
-                font-variant-numeric: tabular-nums;
-            }
-            .s-kpi__row span {
-                flex: 1;
-                min-width: 0;
-                font-size: 13px;
-                font-weight: 600;
-                color: var(--m-text2);
-            }
-            .s-kpi__row em {
-                font-style: normal;
-                font-size: 12px;
-                font-weight: 600;
-                color: #8fd0a6;
-                white-space: nowrap;
+            .s-kpi--sum .s-kpi__big {
+                font-size: 22px;
             }
             .s-kpi__chev {
                 font-size: 18px;
@@ -1321,7 +1298,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         const now = this.report.playtimeMs;
         if (before !== undefined && before > 0) {
             const pct = Math.round(((now - before) / before) * 100);
-            const since = this.period === 'week' ? 'the week before' : 'the 30 days before';
+            const since = this.period === 'week' ? 'last week' : 'prior 30 days';
             if (pct === 0) return { text: `Same as ${since}`, up: false };
             return { text: `${pct > 0 ? '+' : '−'}${Math.abs(pct)}% vs ${since}`, up: pct > 0 };
         }
