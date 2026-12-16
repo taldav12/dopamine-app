@@ -501,10 +501,10 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         // thread with sub-pixel steps, so the start is smooth even while the app is busy redrawing
         // the highlight (scrolling frame by frame moved in whole pixels and stuttered at the start).
         // A new line mid-glide starts from wherever the lyrics are on screen at that moment.
-        const duration = Math.round(Math.min(900, 500 + Math.abs(distance) * 1.2));
+        const duration = Math.round(Math.min(1100, 650 + Math.abs(distance) * 1.5));
         content.style.transition = 'none';
         list.scrollTop = to;
-        content.style.transform = `translate3d(0, ${-distance}px, 0)`;
+        content.style.transform = `translate3d(0, ${distance}px, 0)`;
         void content.offsetHeight; // apply the starting point before the transition is turned on
         content.style.transition = `transform ${duration}ms cubic-bezier(0.4, 0, 0.2, 1)`;
         content.style.transform = 'translate3d(0, 0, 0)';
