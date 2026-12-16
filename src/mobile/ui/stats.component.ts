@@ -86,9 +86,9 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
     imports: [MobileAlbumArtComponent, NgTemplateOutlet],
     template: `
         <div class="m-stats">
-            <div class="m-tabs s-views">
-                <button class="m-tabs__tab" [class.is-on]="screen === 'summary'" (click)="setScreen('summary')">Summary</button>
-                <button class="m-tabs__tab" [class.is-on]="screen === 'details'" (click)="setScreen('details')">Top lists</button>
+            <div class="m-seg s-views" role="group" aria-label="View">
+                <button [class.is-on]="screen === 'summary'" [attr.aria-pressed]="screen === 'summary'" (click)="setScreen('summary')">Summary</button>
+                <button [class.is-on]="screen === 'details'" [attr.aria-pressed]="screen === 'details'" (click)="setScreen('details')">Top lists</button>
             </div>
             <div class="m-chips">
                 <button class="m-chip" [class.is-on]="period === 'week'" (click)="setPeriod('week')">Week</button>
@@ -140,7 +140,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 <div class="m-menu-backdrop" (click)="yearMenuOpen = false"></div>
                 <div class="m-menu">
                     <button class="m-menu__item" [class.is-on]="period === 'year'" (click)="setPeriod('year')">
-                        past 12 months
+                        Past 12 months
                         @if (period === 'year') {
                             <i class="las la-check"></i>
                         }
@@ -375,10 +375,10 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                     <ng-container *ngTemplateOutlet="list; context: { rows: drillSongRows }"></ng-container>
                 } @else {
                     <div class="s-kinds">
-                        <button [class.is-on]="tab === 'artists'" (click)="setTab('artists')">Artists</button>
-                        <button [class.is-on]="tab === 'albums'" (click)="setTab('albums')">Albums</button>
-                        <button [class.is-on]="tab === 'songs'" (click)="setTab('songs')">Songs</button>
-                        <button [class.is-on]="tab === 'genres'" (click)="setTab('genres')">Genres</button>
+                        <button class="m-chip" [class.is-on]="tab === 'artists'" (click)="setTab('artists')">Artists</button>
+                        <button class="m-chip" [class.is-on]="tab === 'albums'" (click)="setTab('albums')">Albums</button>
+                        <button class="m-chip" [class.is-on]="tab === 'songs'" (click)="setTab('songs')">Songs</button>
+                        <button class="m-chip" [class.is-on]="tab === 'genres'" (click)="setTab('genres')">Genres</button>
                     </div>
                     @if (tab !== 'genres') {
                         <div class="s-sort">
@@ -393,7 +393,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                         <ng-container *ngTemplateOutlet="list; context: { rows: shownRows }"></ng-container>
                         @if (rows.length > top) {
                             <button class="s-more" (click)="toggleShowAll()">
-                                {{ showAll ? 'show top ' + top : 'show all ' + rows.length }}
+                                {{ showAll ? 'Show top ' + top : 'Show all ' + rows.length }}
                                 <i class="las" [class.la-angle-down]="!showAll" [class.la-angle-up]="showAll"></i>
                             </button>
                         }
@@ -482,7 +482,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 display: flex;
                 flex-direction: column;
                 gap: 12px;
-                padding: 4px 12px 0;
+                padding: 4px 16px 0;
             }
             .s-sum button {
                 text-align: left;
@@ -599,12 +599,12 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 display: block;
                 width: 100%;
                 aspect-ratio: 1;
-                border-radius: 10px;
+                border-radius: 12px;
                 overflow: hidden;
                 background: var(--m-card-hi);
             }
             .s-kpi__pic.is-cover {
-                border-radius: 6px;
+                border-radius: 8px;
                 box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
             }
             .s-kpi__pic.is-round {
@@ -623,7 +623,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 display: flex;
                 flex-direction: column;
                 padding: 14px 0 10px;
-                border-radius: 22px;
+                border-radius: 20px;
                 background: var(--m-card);
             }
             .s-card__h {
@@ -639,7 +639,9 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 font-weight: 700;
             }
             .s-card__all {
-                height: 32px;
+                height: 44px;
+                margin: -6px -6px -6px 0;
+                padding: 0 6px;
                 font-size: 13px;
                 font-weight: 600;
                 color: var(--m-accent) !important;
@@ -695,7 +697,8 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 align-items: center;
                 gap: 12px;
                 width: 100%;
-                padding: 7px 16px;
+                padding: 0 16px;
+                min-height: 60px;
             }
             .s-bar-row__n {
                 flex: none;
@@ -707,8 +710,8 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             }
             .s-bar-row__thumb {
                 flex: none;
-                width: 40px;
-                height: 40px;
+                width: 44px;
+                height: 44px;
                 border-radius: 8px;
                 overflow: hidden;
                 background: var(--m-card-hi);
@@ -809,7 +812,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 flex-direction: column;
                 align-items: center;
                 padding: 12px 4px;
-                border-radius: 18px;
+                border-radius: 20px;
                 background: var(--m-card);
                 min-width: 0;
             }
@@ -825,29 +828,12 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             }
 
             /* Summary / Top lists, and the kind of list: pills like the library's */
-            .s-views {
-                padding-bottom: 10px;
-            }
             .s-kinds {
                 display: flex;
                 gap: 6px;
-                padding: 4px 16px 10px;
+                padding: 0 16px 4px;
                 overflow-x: auto;
                 scrollbar-width: none;
-            }
-            .s-kinds button {
-                flex-shrink: 0;
-                height: 30px;
-                padding: 0 12px;
-                border-radius: 15px;
-                font-size: 13px;
-                color: var(--m-text2);
-                border: 1px solid rgba(127, 127, 127, 0.4);
-            }
-            .s-kinds button.is-on {
-                color: var(--m-text);
-                border-color: var(--m-text);
-                font-weight: 600;
             }
             .s-how {
                 display: flex;
@@ -870,7 +856,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             }
             .s-list {
                 padding: 4px 0;
-                margin: 4px 12px 0;
+                margin: 4px 16px 0;
                 border-radius: 20px;
                 overflow: hidden;
                 background: var(--m-card);
@@ -878,9 +864,10 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             .s-row {
                 display: flex;
                 align-items: center;
-                gap: 10px;
+                gap: 12px;
                 width: 100%;
-                padding: 8px 16px 8px 10px;
+                min-height: 60px;
+                padding: 0 16px 0 10px;
                 text-align: left;
             }
             .s-row:active {
@@ -896,9 +883,9 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             }
             .s-thumb {
                 flex: none;
-                width: 48px;
-                height: 48px;
-                border-radius: 10px;
+                width: 44px;
+                height: 44px;
+                border-radius: 8px;
                 overflow: hidden;
                 background: var(--m-card-hi);
             }
@@ -952,8 +939,8 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 gap: 4px;
                 width: calc(100% - 32px);
                 margin: 6px 16px 0;
-                height: 38px;
-                border-radius: 19px;
+                height: 44px;
+                border-radius: 999px;
                 background: var(--m-card);
                 color: var(--m-text2);
                 font-size: 14px;
@@ -977,7 +964,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 flex: none;
                 width: 112px;
                 height: 112px;
-                border-radius: 18px;
+                border-radius: 12px;
                 overflow: hidden;
                 background: var(--m-card);
                 box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);

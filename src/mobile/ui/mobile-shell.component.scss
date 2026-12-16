@@ -11,12 +11,18 @@
     --m-surface: var(--theme-side-pane-background, #1b1b1b);
     --m-raised: var(--theme-header-background, #1d1d1d);
     --m-text: var(--theme-primary-text, #eeeeee);
-    --m-text2: var(--theme-secondary-text, #8f8f8f);
+    // Secondary text, nudged a fifth toward the main text so small grey text stays readable
+    // on the lighter cards too (about 5 : 1 instead of 4.1 : 1 on the default theme).
+    --m-text2: color-mix(in srgb, var(--theme-secondary-text, #8f8f8f) 80%, var(--theme-primary-text, #eeeeee));
     --m-line: var(--theme-pane-separators, rgba(127, 127, 127, 0.18));
     --m-hover: var(--theme-hovered-item-background, rgba(127, 127, 127, 0.12));
     // Rounded cards and boxes: clearly lighter than the background in any theme.
     --m-card: color-mix(in srgb, var(--m-text) 7%, var(--m-bg));
     --m-card-hi: color-mix(in srgb, var(--m-text) 13%, var(--m-bg));
+    // Accent text on accent-tinted backgrounds (the selected tab in the bottom bar, settings icons).
+    --m-accent-text: color-mix(in srgb, var(--m-accent) 75%, #ffffff);
+    // Text on solid accent buttons: dark, because white on the blue is only 3 : 1.
+    --m-on-accent: #0b1420;
     --m-safe-top: env(safe-area-inset-top, 0px);
     --m-safe-bottom: env(safe-area-inset-bottom, 0px);
     font-size: 15px;
@@ -110,9 +116,12 @@
         }
     }
     .m-textbtn {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
         color: var(--m-accent);
         font-size: 15px;
-        padding: 6px 4px;
+        padding: 0 6px;
     }
 
     // Search
@@ -146,7 +155,7 @@
         margin: 0 16px 8px;
         padding: 0 12px;
         height: 44px;
-        border-radius: 22px;
+        border-radius: 999px;
         background: var(--m-card);
         color: var(--m-text2);
         font-size: 18px;
@@ -185,7 +194,7 @@
     .m-tabs {
         display: flex;
         gap: 8px;
-        padding: 0 16px 12px;
+        padding: 0 16px 7px;
         overflow-x: auto;
         scrollbar-width: none;
         &::-webkit-scrollbar {
@@ -197,19 +206,39 @@
             flex: 0 0 8px;
         }
     }
-    .m-tabs__tab {
+    // Chips: every filter and tab row uses this one look. The coloured pill is 34px tall, but the
+    // button is 44px so taps that land just above or below still count.
+    .m-tabs__tab,
+    .m-chip,
+    .m-xfer__chip {
+        position: relative;
+        isolation: isolate;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 44px;
+        padding: 0 14px;
         font-size: 14px;
-        color: var(--m-text2);
-        height: 32px;
-        padding: 0 13px;
-        border-radius: 18px;
-        background: var(--m-card);
+        font-weight: 500;
+        color: var(--m-text);
+        background: none !important;
+        border: 0 !important;
         white-space: nowrap;
         flex-shrink: 0;
+        &::before {
+            content: '';
+            position: absolute;
+            inset: 5px 0;
+            z-index: -1;
+            border-radius: 999px;
+            background: var(--m-card-hi);
+        }
         &.is-on {
-            color: #0b1420;
-            background: var(--m-accent);
-            font-weight: 600;
+            color: var(--m-on-accent);
+            font-weight: 700;
+            &::before {
+                background: var(--m-accent);
+            }
         }
     }
 
@@ -292,7 +321,7 @@
         text-align: left;
         min-width: 0;
         app-mobile-album-art {
-            border-radius: 14px;
+            border-radius: 12px;
             overflow: hidden;
         }
     }
@@ -319,7 +348,7 @@
         width: 100%;
         padding: 8px 16px;
         text-align: left;
-        min-height: 60px;
+        min-height: 72px;
         &:active {
             background: var(--m-hover);
         }
@@ -341,6 +370,12 @@
         text-overflow: ellipsis;
         margin-top: 2px;
     }
+    // Collection rows (albums, playlists, artists, folders, genres): 72px rows with 56px pictures.
+    .m-row > .m-avatar {
+        width: 56px;
+        height: 56px;
+        font-size: 22px;
+    }
     .m-row__art {
         width: 56px;
         flex-shrink: 0;
@@ -356,7 +391,7 @@
         align-items: center;
         justify-content: center;
         background: var(--m-accent);
-        color: #fff;
+        color: var(--m-on-accent);
         font-size: 18px;
         &--square {
             border-radius: 12px;
@@ -403,7 +438,7 @@
         -webkit-overflow-scrolling: touch;
     }
     .m-tracklist {
-        margin: 0 12px;
+        margin: 0 16px;
         border-radius: 20px;
         overflow: hidden;
         background: var(--m-card);
@@ -427,8 +462,8 @@
     .m-track {
         display: flex;
         align-items: center;
-        gap: 10px;
-        height: 58px;
+        gap: 12px;
+        height: 60px;
         padding: 0 4px 0 16px;
         &:active {
             background: var(--m-hover);
@@ -441,12 +476,13 @@
             }
         }
     }
+    // Song rows: 60px rows with 44px pictures, everywhere songs are listed.
     .m-track__thumb {
         position: relative;
-        width: 42px;
-        height: 42px;
+        width: 44px;
+        height: 44px;
         flex-shrink: 0;
-        border-radius: 10px;
+        border-radius: 8px;
         overflow: hidden;
         background: var(--m-card-hi);
         display: flex;
@@ -559,7 +595,7 @@
         position: relative;
         width: 140px;
         height: 140px;
-        border-radius: 20px;
+        border-radius: 12px;
         overflow: hidden;
         color: #fff;
     }
@@ -648,7 +684,7 @@
         align-items: center;
         gap: 10px;
         height: 60px;
-        border-radius: 18px;
+        border-radius: 12px;
         overflow: hidden;
         background: var(--m-card);
         text-align: left;
@@ -733,7 +769,7 @@
         gap: 6px;
         height: 40px;
         padding: 0 16px;
-        border-radius: 20px;
+        border-radius: 999px;
         border: 0 !important;
         background: rgba(127, 127, 127, 0.16) !important;
         font-size: 14px;
@@ -744,7 +780,7 @@
         &--accent {
             background: var(--m-accent) !important;
             border-color: var(--m-accent) !important;
-            color: #fff;
+            color: var(--m-on-accent);
         }
         &:disabled {
             opacity: 0.6;
@@ -760,7 +796,7 @@
     .m-detail__art {
         width: 128px;
         flex-shrink: 0;
-        border-radius: 18px;
+        border-radius: 12px;
         overflow: hidden;
     }
     .m-detail__info {
@@ -802,9 +838,9 @@
         display: flex;
         align-items: center;
         gap: 10px;
-        margin: 0 8px 8px;
+        margin: 0 16px 8px;
         padding: 8px 4px 10px 8px;
-        border-radius: 18px;
+        border-radius: 20px;
         overflow: hidden;
         background: var(--m-card);
         border: 1px solid var(--m-line);
@@ -866,7 +902,7 @@
     }
     .m-mini__art {
         width: 42px;
-        border-radius: 10px;
+        border-radius: 8px;
         overflow: hidden;
         flex-shrink: 0;
     }
@@ -894,7 +930,7 @@
         padding: 8px 0 calc(6px + var(--m-safe-bottom));
         background: var(--m-raised);
         border-top: 1px solid var(--m-line);
-        border-radius: 22px 22px 0 0;
+        border-radius: 20px 20px 0 0;
         button {
             flex: 1;
             display: flex;
@@ -913,7 +949,7 @@
                 height: 30px;
                 line-height: 30px;
                 text-align: center;
-                border-radius: 15px;
+                border-radius: 999px;
                 transition: background 0.15s;
             }
             span {
@@ -922,7 +958,7 @@
             &.is-on {
                 i,
                 span {
-                    color: var(--m-accent);
+                    color: var(--m-accent-text);
                 }
                 i {
                     background: rgba(var(--theme-rgb-accent, 59, 155, 234), 0.18);
@@ -953,7 +989,7 @@
         display: flex;
         flex-direction: column;
         background: var(--m-raised);
-        border-radius: 28px 28px 0 0;
+        border-radius: 20px 20px 0 0;
         padding-bottom: calc(10px + var(--m-safe-bottom));
         animation: m-up 0.18s ease-out;
         &--tall {
@@ -978,7 +1014,7 @@
     }
     .m-sheet__art {
         width: 44px;
-        border-radius: 10px;
+        border-radius: 8px;
         overflow: hidden;
         flex-shrink: 0;
     }
@@ -1021,7 +1057,7 @@
         }
     }
     .m-sheet__group {
-        margin: 0 12px 10px;
+        margin: 0 16px 10px;
         border-radius: 20px;
         overflow: hidden;
         background: var(--m-card);
@@ -1058,7 +1094,7 @@
         input {
             flex: 1;
             height: 38px;
-            border-radius: 8px;
+            border-radius: 12px;
             border: 1px solid var(--m-line);
             background: var(--m-bg);
             color: var(--m-text);
@@ -1107,7 +1143,7 @@
     // Playlist export and import sheets
     // Favorites and the playlists sit together in one rounded card.
     .m-group {
-        margin: 0 12px;
+        margin: 0 16px;
         border-radius: 20px;
         overflow: hidden;
         background: var(--m-card);
@@ -1167,7 +1203,7 @@
         .m-pill {
             justify-content: center;
             height: 44px;
-            border-radius: 22px;
+            border-radius: 999px;
         }
     }
     .m-xfer__grow {
@@ -1184,7 +1220,7 @@
     .m-xfer__clash {
         margin: 6px 16px 4px;
         padding: 12px;
-        border-radius: 10px;
+        border-radius: 12px;
         background: rgba(240, 180, 90, 0.12);
     }
     .m-xfer__clash-text {
@@ -1195,18 +1231,7 @@
         display: flex;
         gap: 6px;
         flex-wrap: wrap;
-        margin-top: 10px;
-    }
-    .m-xfer__chip {
-        height: 32px;
-        padding: 0 12px;
-        border-radius: 16px;
-        border: 1px solid var(--m-line) !important;
-        font-size: 13px;
-        &.is-on {
-            border-color: var(--m-accent) !important;
-            background: color-mix(in srgb, var(--m-accent) 18%, transparent);
-        }
+        margin-top: 5px;
     }
     .m-xfer__stats {
         display: flex;
@@ -1218,7 +1243,7 @@
         display: flex;
         flex-direction: column;
         padding: 10px 12px;
-        border-radius: 10px;
+        border-radius: 12px;
         background: var(--m-hover);
         b {
             font-size: 22px;
@@ -1287,7 +1312,7 @@
         }
         .m-pill {
             height: 46px;
-            border-radius: 23px;
+            border-radius: 999px;
         }
     }
     .m-sp__error {
@@ -1311,7 +1336,7 @@
     .m-sp__art {
         width: 84px;
         height: 84px;
-        border-radius: 14px;
+        border-radius: 12px;
         overflow: hidden;
         flex-shrink: 0;
     }
@@ -1323,7 +1348,7 @@
         gap: 4px;
         input {
             height: 40px;
-            border-radius: 10px;
+            border-radius: 12px;
             border: 1px solid var(--m-line);
             background: var(--m-bg);
             color: var(--m-text);
@@ -1341,9 +1366,9 @@
         padding: 0;
     }
     .m-sp__summary {
-        margin: 0 12px 6px;
+        margin: 0 16px 6px;
         padding: 12px 14px;
-        border-radius: 16px;
+        border-radius: 20px;
         background: var(--m-card);
         display: flex;
         flex-direction: column;
@@ -1440,7 +1465,7 @@
     .m-sp__limit {
         margin: 10px 12px;
         padding: 12px 14px;
-        border-radius: 14px;
+        border-radius: 20px;
         background: rgba(242, 169, 59, 0.1);
         border: 1px solid rgba(242, 169, 59, 0.35);
         display: flex;
@@ -1468,7 +1493,7 @@
     .m-sp__theirs {
         margin: 4px 16px 6px;
         padding: 12px 14px;
-        border-radius: 14px;
+        border-radius: 20px;
         background: var(--m-card);
         display: flex;
         flex-direction: column;
@@ -1509,7 +1534,7 @@
     }
     .m-sp__results {
         margin: 4px 12px 0;
-        border-radius: 16px;
+        border-radius: 20px;
         background: var(--m-card);
         padding: 4px 0;
     }
@@ -1528,7 +1553,7 @@
         gap: 12px;
         margin: 12px 0 0;
         padding: 10px 10px 10px 14px;
-        border-radius: 16px;
+        border-radius: 20px;
         // See-through, so the cover's colour fade shows through it.
         background: color-mix(in srgb, var(--m-text) 8%, transparent);
         backdrop-filter: blur(12px);
@@ -1554,7 +1579,7 @@
         width: 100%;
         margin-top: 8px;
         padding: 10px 14px;
-        border-radius: 16px;
+        border-radius: 20px;
         border: 1.5px dashed var(--m-line) !important;
         text-align: left;
         box-sizing: border-box;
@@ -1602,7 +1627,7 @@
         margin: 4px 0 0;
         height: 32px;
         padding: 0 14px;
-        border-radius: 16px;
+        border-radius: 999px;
         border: 1px solid var(--m-line) !important;
         font-size: 13px;
         color: var(--m-text);
@@ -1659,7 +1684,7 @@
         background: var(--m-accent);
         border-color: var(--m-accent);
         i {
-            color: #fff;
+            color: var(--m-on-accent);
         }
     }
     .m-check__box--smart i {
@@ -1804,7 +1829,7 @@
     }
     .m-np__art {
         width: min(100%, 52vh);
-        border-radius: 10px;
+        border-radius: 12px;
         overflow: hidden;
         box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
     }
@@ -2007,7 +2032,7 @@
             box-sizing: border-box;
             background: var(--m-card);
             background: color-mix(in srgb, var(--m-bg) 86%, var(--m-text));
-            border-radius: 10px;
+            border-radius: 8px;
             box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
             .m-np__grip {
                 color: var(--m-accent);
@@ -2039,20 +2064,34 @@
         display: flex;
         flex-direction: column;
     }
+    // Switches between two views (Stats: Summary / Top lists). The track is 44px tall and each
+    // half is a full-height button; the selected half gets a raised pill.
     .m-seg {
         display: flex;
-        margin: 0 16px 10px;
-        border-radius: 21px;
+        margin: 0 16px 6px;
+        border-radius: 999px;
         background: var(--m-card);
-        padding: 4px;
         button {
+            position: relative;
+            isolation: isolate;
             flex: 1;
-            height: 34px;
-            border-radius: 17px;
+            height: 44px;
+            font-size: 14px;
+            font-weight: 600;
             color: var(--m-text2);
+            &::before {
+                content: '';
+                position: absolute;
+                inset: 4px;
+                z-index: -1;
+                border-radius: 999px;
+            }
             &.is-on {
-                background: var(--m-card-hi);
-                color: var(--m-accent);
+                color: var(--m-text);
+                font-weight: 700;
+                &::before {
+                    background: var(--m-card-hi);
+                }
             }
         }
     }
@@ -2060,21 +2099,7 @@
         display: flex;
         align-items: center;
         gap: 6px;
-        padding: 0 8px 6px 16px;
-    }
-    .m-chip {
-        font-size: 13px;
-        padding: 8px 13px;
-        border-radius: 18px;
-        border: 0 !important;
-        background: rgba(127, 127, 127, 0.16) !important;
-        color: var(--m-text2);
-        white-space: nowrap;
-        &.is-on {
-            background: rgba(var(--theme-rgb-accent, 59, 155, 234), 0.18) !important;
-            color: var(--m-accent);
-            font-weight: 500;
-        }
+        padding: 0 8px 1px 16px;
     }
     .m-stats {
         position: relative;
@@ -2094,7 +2119,7 @@
         z-index: 6;
         min-width: 160px;
         padding: 4px 0;
-        border-radius: 16px;
+        border-radius: 20px;
         overflow: hidden;
         background: var(--m-raised);
         border: 1px solid var(--m-line);
@@ -2164,16 +2189,16 @@
     }
 
     // Settings
+    // Group labels: grey, not blue, so they don't look tappable; on the same 16px edge as the cards.
     .m-settings h2 {
-        font-size: 13px;
-        font-weight: 400;
-        color: var(--m-accent);
-        margin: 18px 28px 6px;
-        text-transform: lowercase;
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--m-text2);
+        margin: 20px 16px 8px;
     }
     // Each settings section is one rounded card.
     .m-setgroup {
-        margin: 0 12px;
+        margin: 0 16px;
         border-radius: 20px;
         overflow: hidden;
         background: var(--m-card);
@@ -2186,7 +2211,7 @@
         align-items: center;
         gap: 14px;
         width: 100%;
-        padding: 12px 14px;
+        padding: 12px 16px;
         text-align: left;
         > i {
             width: 36px;
@@ -2195,9 +2220,9 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            border-radius: 11px;
+            border-radius: 8px;
             font-size: 20px;
-            color: var(--m-accent);
+            color: var(--m-accent-text);
             background: rgba(var(--theme-rgb-accent, 59, 155, 234), 0.16);
         }
         &--action:active {
@@ -2230,7 +2255,7 @@
         align-items: center;
         gap: 10px;
         padding: 10px 12px;
-        border-radius: 14px;
+        border-radius: 12px;
         color: #eee;
         font-size: 13px;
         // A pattern behind, standing in for a wallpaper, so the opacity shows.
@@ -2283,7 +2308,7 @@
         -webkit-appearance: none;
         width: 40px;
         height: 22px;
-        border-radius: 11px;
+        border-radius: 999px;
         background: rgba(127, 127, 127, 0.45);
         position: relative;
         flex-shrink: 0;
@@ -2345,7 +2370,7 @@
         gap: 10px;
         height: 56px;
         min-width: 0;
-        border-radius: 10px;
+        border-radius: 12px;
         overflow: hidden;
         background: var(--m-card) !important;
         text-align: left;
@@ -2433,14 +2458,14 @@
         display: flex;
         gap: 2px;
         padding: 2px;
-        border-radius: 16px;
+        border-radius: 999px;
         background: var(--m-card);
         flex-shrink: 0;
         button {
             height: 28px;
             padding: 0 12px;
             border: 0;
-            border-radius: 14px;
+            border-radius: 999px;
             background: transparent;
             color: var(--m-text2);
             font: inherit;
@@ -2460,7 +2485,7 @@
         button {
             flex: 1;
             height: 34px;
-            border-radius: 17px;
+            border-radius: 999px;
             border: 1px solid rgba(255, 255, 255, 0.16);
             font-size: 13px;
             font-weight: 600;
@@ -2480,9 +2505,9 @@
         }
     }
     .m-trend {
-        margin: 0 12px;
+        margin: 0 16px;
         padding: 6px 0;
-        border-radius: 16px;
+        border-radius: 20px;
         background: var(--m-card);
         &--empty {
             display: flex;
@@ -2501,8 +2526,8 @@
         display: flex;
         align-items: center;
         gap: 12px;
-        height: 52px;
-        padding: 0 14px;
+        height: 60px;
+        padding: 0 16px;
     }
     .m-trend__rank {
         width: 26px;
@@ -2516,8 +2541,8 @@
         }
     }
     .m-trend__tile {
-        width: 40px;
-        height: 40px;
+        width: 44px;
+        height: 44px;
         flex-shrink: 0;
         border-radius: 8px;
         display: flex;
@@ -2692,7 +2717,7 @@
         width: min(68vw, 280px);
         height: min(68vw, 280px);
         margin: 0 0 14px;
-        border-radius: 8px;
+        border-radius: 12px;
         overflow: hidden;
         box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
         &--round {

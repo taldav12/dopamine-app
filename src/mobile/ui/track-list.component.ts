@@ -20,7 +20,7 @@ export interface TrackMenuRequest {
         <!-- One scrolling area: the page's header (if any) scrolls away above the songs. -->
         <div class="m-tracklist-scroll" cdkVirtualScrollingElement>
             <ng-content></ng-content>
-            <cdk-virtual-scroll-viewport class="m-tracklist" [itemSize]="58" [minBufferPx]="600" [maxBufferPx]="1200">
+            <cdk-virtual-scroll-viewport class="m-tracklist" [itemSize]="60" [minBufferPx]="600" [maxBufferPx]="1200">
                 <div
                     *cdkVirtualFor="let t of tracks; let i = index; trackBy: trackByPath"
                     class="m-track"

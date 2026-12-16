@@ -134,7 +134,7 @@ type Choice = number | 'custom' | 'song' | 'queue';
             }
             .st__len {
                 height: 44px;
-                border-radius: 22px;
+                border-radius: 999px;
                 border: 1px solid var(--st-outline) !important;
                 font-size: 15px;
                 font-weight: 600;
@@ -143,7 +143,7 @@ type Choice = number | 'custom' | 'song' | 'queue';
             .st__len.is-on {
                 background: var(--m-accent);
                 border-color: var(--m-accent) !important;
-                color: #fff;
+                color: var(--m-on-accent, #0b1420);
             }
             .st__ends {
                 display: flex;
@@ -244,9 +244,9 @@ type Choice = number | 'custom' | 'song' | 'queue';
                 width: 100%;
                 height: 48px;
                 margin-top: 12px;
-                border-radius: 24px;
+                border-radius: 999px;
                 background: var(--m-accent);
-                color: #fff;
+                color: var(--m-on-accent, #0b1420);
                 font-size: 16px;
                 font-weight: 700;
             }
@@ -274,7 +274,7 @@ type Choice = number | 'custom' | 'song' | 'queue';
             .st__action,
             .st__off {
                 height: 44px;
-                border-radius: 22px;
+                border-radius: 999px;
                 border: 1px solid var(--st-outline) !important;
                 font-size: 15px;
                 color: var(--m-text);
@@ -283,7 +283,7 @@ type Choice = number | 'custom' | 'song' | 'queue';
                 width: 100%;
                 height: 48px;
                 margin-top: 12px;
-                border-radius: 24px;
+                border-radius: 999px;
                 font-size: 16px;
                 font-weight: 600;
             }

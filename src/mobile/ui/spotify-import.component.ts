@@ -61,7 +61,7 @@ type Filter = 'all' | 'found' | 'check' | 'missing';
                             <i class="las la-times"></i>
                         </button>
                     } @else {
-                        <button class="m-pill" (click)="pasteAsync()"><i class="las la-paste"></i> paste</button>
+                        <button class="m-pill" (click)="pasteAsync()"><i class="las la-paste"></i> Paste</button>
                     }
                 </div>
                 @if (error) {
@@ -72,9 +72,9 @@ type Filter = 'all' | 'found' | 'check' | 'missing';
                     <div class="m-xfer__note">In Spotify, open the playlist, tap Share › Copy link. Or share it straight to Dopamine.</div>
                 }
                 <div class="m-xfer__buttons">
-                    <button class="m-pill m-xfer__grow" (click)="close.emit()">cancel</button>
+                    <button class="m-pill m-xfer__grow" (click)="close.emit()">Cancel</button>
                     <button class="m-pill m-pill--accent m-xfer__grow2" [disabled]="busy || !looksLikeLink" (click)="findAsync()">
-                        {{ busy ? 'reading the playlist…' : 'find my songs' }}
+                        {{ busy ? 'Reading the playlist…' : 'Find my songs' }}
                     </button>
                 </div>
                 <div class="m-xfer__note">
@@ -114,18 +114,18 @@ type Filter = 'all' | 'found' | 'check' | 'missing';
                     </div>
                 </div>
                 <div class="m-xfer__chips m-sp__chips">
-                    <button class="m-xfer__chip" [class.is-on]="filter === 'all'" (click)="filter = 'all'">all {{ matches.length }}</button>
+                    <button class="m-xfer__chip" [class.is-on]="filter === 'all'" (click)="filter = 'all'">All {{ matches.length }}</button>
                     <button class="m-xfer__chip" [class.is-on]="filter === 'found'" (click)="filter = 'found'">
-                        found {{ count('found') }}
+                        Found {{ count('found') }}
                     </button>
                     @if (count('check') > 0) {
                         <button class="m-xfer__chip m-sp__chip--check" [class.is-on]="filter === 'check'" (click)="filter = 'check'">
-                            check {{ count('check') }}
+                            Check {{ count('check') }}
                         </button>
                     }
                     @if (count('missing') > 0) {
                         <button class="m-xfer__chip" [class.is-on]="filter === 'missing'" (click)="filter = 'missing'">
-                            missing {{ count('missing') }}
+                            Missing {{ count('missing') }}
                         </button>
                     }
                 </div>
@@ -188,13 +188,13 @@ type Filter = 'all' | 'found' | 'check' | 'missing';
                     </div>
                 }
                 <div class="m-xfer__buttons">
-                    <button class="m-pill m-xfer__grow" (click)="close.emit()">cancel</button>
+                    <button class="m-pill m-xfer__grow" (click)="close.emit()">Cancel</button>
                     <button
                         class="m-pill m-pill--accent m-xfer__grow2"
                         [disabled]="busy || !name.trim() || inLibrary === 0"
                         (click)="importAsync()"
                     >
-                        {{ busy ? 'importing…' : 'import ' + countLabel(inLibrary) }}
+                        {{ busy ? 'Importing…' : 'Import ' + countLabel(inLibrary) }}
                     </button>
                 </div>
             </div>
@@ -231,8 +231,8 @@ type Filter = 'all' | 'found' | 'check' | 'missing';
                         </label>
                     </div>
                     <div class="m-xfer__buttons">
-                        <button class="m-pill m-xfer__grow" (click)="leaveOut(c)">leave it out</button>
-                        <button class="m-pill m-pill--accent m-xfer__grow" [disabled]="!picked" (click)="usePick(c)">use this one</button>
+                        <button class="m-pill m-xfer__grow" (click)="leaveOut(c)">Leave it out</button>
+                        <button class="m-pill m-pill--accent m-xfer__grow" [disabled]="!picked" (click)="usePick(c)">Use this one</button>
                     </div>
                 </div>
             }
@@ -477,7 +477,7 @@ export class MobileSpotifyImportComponent implements OnInit {
                 </label>
             </div>
             <div class="m-xfer__buttons">
-                <button class="m-pill m-pill--accent m-xfer__grow" (click)="close.emit()">done</button>
+                <button class="m-pill m-pill--accent m-xfer__grow" (click)="close.emit()">Done</button>
             </div>
         </div>
     `,

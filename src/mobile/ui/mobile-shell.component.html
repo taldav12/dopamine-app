@@ -47,7 +47,7 @@
             @if (folder.trackCount > 0) {
                 <div class="m-actions">
                     <span class="m-actions__count">{{ trackCountLabel(folder.trackCount) }}</span>
-                    <button class="m-pill m-pill--accent" (click)="playListAsync(library.allTracksIn(folder), 0)"><i class="las la-play"></i> play all</button>
+                    <button class="m-pill m-pill--accent" (click)="playListAsync(library.allTracksIn(folder), 0)"><i class="las la-play"></i> Play all</button>
                     <button class="m-pill" aria-label="Shuffle" (click)="shuffleAsync(library.allTracksIn(folder))"><i class="las la-random"></i></button>
                 </div>
             }
@@ -301,7 +301,7 @@
                         </div>
                         <div class="m-layer" [class.is-on]="libraryTab === 'artists'">
                             @if (visitedTabs.has('artists')) {
-                                <cdk-virtual-scroll-viewport class="m-scroll" [itemSize]="60" [minBufferPx]="600" [maxBufferPx]="1200">
+                                <cdk-virtual-scroll-viewport class="m-scroll" [itemSize]="72" [minBufferPx]="600" [maxBufferPx]="1200">
                                     <button *cdkVirtualFor="let a of filteredArtists; trackBy: trackArtistName" class="m-row m-row--fixed" (click)="openArtist(a)">
                                         @if (a.cover) {
                                             <img class="m-avatar m-avatar--img" [src]="a.cover" alt="" loading="lazy" />
@@ -323,7 +323,7 @@
                             @if (visitedTabs.has('songs')) {
                                 <div class="m-actions">
                                     <span class="m-actions__count">{{ trackCountLabel(filteredTracks.length) }}</span>
-                                    <button class="m-pill" (click)="shuffleAsync(filteredTracks)"><i class="las la-random"></i> shuffle</button>
+                                    <button class="m-pill" (click)="shuffleAsync(filteredTracks)"><i class="las la-random"></i> Shuffle</button>
                                 </div>
                                 <app-mobile-track-list
                                     [tracks]="filteredTracks"
@@ -336,7 +336,7 @@
                         </div>
                         <div class="m-layer" [class.is-on]="libraryTab === 'genres'">
                             @if (visitedTabs.has('genres')) {
-                                <cdk-virtual-scroll-viewport class="m-scroll" [itemSize]="60" [minBufferPx]="600" [maxBufferPx]="1200">
+                                <cdk-virtual-scroll-viewport class="m-scroll" [itemSize]="72" [minBufferPx]="600" [maxBufferPx]="1200">
                                     <button *cdkVirtualFor="let g of filteredGenres; trackBy: trackGenre" class="m-row m-row--fixed" (click)="openGenre(g)">
                                         <div class="m-avatar m-avatar--square" [style]="genreStyle(g.displayName)"></div>
                                         <div class="m-row__text"><div class="m-row__title">{{ g.displayName }}</div></div>
@@ -585,7 +585,7 @@
                                                     </div>
                                                 }
                                                 @if (!spotifyMissingAll && missing.length > 5) {
-                                                    <button class="m-sp__more" (click)="spotifyMissingAll = true">show all {{ missing.length }}</button>
+                                                    <button class="m-sp__more" (click)="spotifyMissingAll = true">Show all {{ missing.length }}</button>
                                                 }
                                                 <div class="m-xfer__note">Add them to your phone and tap sync: they slot into their place.</div>
                                             </div>
@@ -680,22 +680,22 @@
                 </div>
             </div>
             <div class="m-sheet__group">
-            <button class="m-sheet__item" (click)="menuActionAsync('play')"><i class="las la-play"></i> play</button>
-            <button class="m-sheet__item" (click)="menuActionAsync('next')"><i class="las la-level-down-alt"></i> play next</button>
-            <button class="m-sheet__item" (click)="menuActionAsync('queue')"><i class="las la-stream"></i> add to queue</button>
-            <button class="m-sheet__item" (click)="menuActionAsync('playlist')"><i class="las la-plus"></i> add to playlist…</button>
+            <button class="m-sheet__item" (click)="menuActionAsync('play')"><i class="las la-play"></i> Play</button>
+            <button class="m-sheet__item" (click)="menuActionAsync('next')"><i class="las la-level-down-alt"></i> Play next</button>
+            <button class="m-sheet__item" (click)="menuActionAsync('queue')"><i class="las la-stream"></i> Add to queue</button>
+            <button class="m-sheet__item" (click)="menuActionAsync('playlist')"><i class="las la-plus"></i> Add to playlist…</button>
             </div>
             <div class="m-sheet__group">
             <button class="m-sheet__item" (click)="menuActionAsync('love')">
                 <i class="las la-heart"></i> {{ m.track.love === 1 ? 'remove from favorites' : 'add to favorites' }}
             </button>
-            <button class="m-sheet__item" (click)="menuActionAsync('album')"><i class="las la-compact-disc"></i> go to album</button>
-            <button class="m-sheet__item" (click)="menuActionAsync('artist')"><i class="las la-microphone"></i> go to artist</button>
+            <button class="m-sheet__item" (click)="menuActionAsync('album')"><i class="las la-compact-disc"></i> Go to album</button>
+            <button class="m-sheet__item" (click)="menuActionAsync('artist')"><i class="las la-microphone"></i> Go to artist</button>
             <button class="m-sheet__item" (click)="menuActionAsync('volume')">
                 <i class="las la-volume-up"></i> song volume…<span class="m-sheet__value">{{ songVolumes.get(m.track.path) }}%</span>
             </button>
             @if (m.playlist && !m.playlist.isSmartPlaylist) {
-                <button class="m-sheet__item m-sheet__item--danger" (click)="menuActionAsync('remove')"><i class="las la-minus-circle"></i> remove from this playlist</button>
+                <button class="m-sheet__item m-sheet__item--danger" (click)="menuActionAsync('remove')"><i class="las la-minus-circle"></i> Remove from this playlist</button>
             }
             </div>
         </div>
