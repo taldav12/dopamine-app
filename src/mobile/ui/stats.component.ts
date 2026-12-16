@@ -451,6 +451,18 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             .m-seg--small {
                 margin-top: 2px;
             }
+            /* Period chips plus the share/export button must fit one row on a narrow phone. */
+            .m-stats > .m-chips {
+                gap: 4px;
+                padding-right: 4px;
+            }
+            .m-stats > .m-chips .m-chip {
+                padding: 0 12px;
+                font-size: 13px;
+            }
+            .m-stats > .m-chips .m-iconbtn {
+                width: 40px;
+            }
             .m-menu.s-export-menu {
                 left: auto;
                 right: 12px;
