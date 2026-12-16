@@ -21,8 +21,21 @@ describe('genreIcon', () => {
     });
 
     it('builds a background style', () => {
-        const style = genreIconStyle('Jazz');
+        const style = genreIconStyle('Classical');
         expect(style['background-image']).toContain('data:image/svg+xml');
-        expect(style['background-image']).toContain('#B45309');
+        expect(style['background-image']).toContain('#92400E');
+    });
+
+    it('uses the picture for genres that have one', () => {
+        expect(genreIcon('Rock').image).toBe('assets/images/genres/rock.jpg');
+        expect(genreIcon('EDM').image).toBe('assets/images/genres/edm.jpg');
+        expect(genreIcon('Gangsta Rap').image).toBe('assets/images/genres/rap.jpg');
+        expect(genreIcon('Hip Hop').image).toBe('assets/images/genres/hip-hop.jpg');
+        expect(genreIcon('R&B').image).toBe('assets/images/genres/rnb.jpg');
+        expect(genreIcon('Funk').image).toBe('assets/images/genres/funk.jpg');
+        expect(genreIcon('Soul').image).toBeUndefined();
+        const style = genreIconStyle('Metal');
+        expect(style['background-image']).toContain('assets/images/genres/metal.jpg');
+        expect(style['background-size']).toBe('cover, 100% 100%');
     });
 });
