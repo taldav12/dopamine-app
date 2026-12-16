@@ -1,0 +1,4 @@
+{
+    "extends": "./tsconfig.app.json",
+    "files": ["src/main.mobile.ts", "src/polyfills.ts", "src/app/app.module.ts"]
+}
