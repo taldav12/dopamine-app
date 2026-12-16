@@ -219,7 +219,8 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     public lyricIndex: number = -1;
     /** The app may not look for a .lrc file beside this song yet. */
     public lyricsNeedAccess: boolean = false;
-    private lyricsClock?: ReturnType<typeof setInterval>;
+    private lyricsClock?: number;
+    private lyricsGlide?: number;
     private userScrolledAt: number = 0;
     /** A queue song is being dragged; taps that end a drag don't play anything. */
     public dragging: boolean = false;
@@ -422,8 +423,9 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * Synced lyrics follow the song: a few times a second the line being sung is looked up, and
-     * when it changes it's highlighted and scrolled to (unless the list was just scrolled by hand).
+     * Synced lyrics follow the song: every frame the line being sung is looked up (the position is
+     * worked out from the clock, so this is cheap), and the moment it changes it's highlighted and
+     * glided to (unless the list was just scrolled by hand).
      */
     private startLyricsClock(jump: boolean): void {
         this.stopLyricsClock();
@@ -431,37 +433,65 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         this.zone.runOutsideAngular(() => {
             const update = (): void => {
                 // A little early: a line lights up as it starts rather than just after.
-                const index = lineIndexAt(this.lyricLines, this.playback.audioPlayer.progressSeconds + 0.15);
+                const index = lineIndexAt(this.lyricLines, this.playback.audioPlayer.progressSeconds + 0.2);
                 if (index !== this.lyricIndex || first) {
                     this.zone.run(() => (this.lyricIndex = index));
                     this.scrollToLyric(first);
                     first = false;
                 }
+                this.lyricsClock = requestAnimationFrame(update);
             };
             update();
-            this.lyricsClock = setInterval(update, 150);
         });
     }
 
     private stopLyricsClock(): void {
-        if (this.lyricsClock !== undefined) clearInterval(this.lyricsClock);
+        if (this.lyricsClock !== undefined) cancelAnimationFrame(this.lyricsClock);
         this.lyricsClock = undefined;
+        this.stopLyricsGlide();
     }
 
     public lyricsTouched(): void {
         this.userScrolledAt = Date.now();
+        // A finger on the list takes over from the glide straight away.
+        this.stopLyricsGlide();
+    }
+
+    private stopLyricsGlide(): void {
+        if (this.lyricsGlide !== undefined) cancelAnimationFrame(this.lyricsGlide);
+        this.lyricsGlide = undefined;
     }
 
     private scrollToLyric(instant: boolean): void {
         if (!instant && Date.now() - this.userScrolledAt < 4000) return;
-        // After Angular has drawn the new highlight.
-        setTimeout(() => {
-            const list = this.host.nativeElement.querySelector<HTMLElement>('.m-np__lyrics');
-            const lines = list?.querySelectorAll<HTMLElement>('.m-lyrics__line');
-            if (!list || !lines || lines.length === 0) return;
-            const line = lines[Math.max(0, this.lyricIndex)];
-            const top = line.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
-            list.scrollTo({ top: Math.max(0, top - list.clientHeight * 0.35), behavior: instant ? 'auto' : 'smooth' });
+        const list = this.host.nativeElement.querySelector<HTMLElement>('.m-np__lyrics');
+        const lines = list?.querySelectorAll<HTMLElement>('.m-lyrics__line');
+        if (!list || !lines || lines.length === 0) return;
+        const line = lines[Math.max(0, this.lyricIndex)];
+        const target = line.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - list.clientHeight * 0.35;
+        const to = Math.max(0, Math.min(target, list.scrollHeight - list.clientHeight));
+        this.stopLyricsGlide();
+        if (instant) {
+            list.scrollTop = to;
+            return;
+        }
+        // Our own glide rather than the WebView's 'smooth' scroll, which is short and abrupt and
+        // restarts from a standstill when lines come quickly. This one eases in and out, and a new
+        // line picks up from wherever the last glide had got to.
+        const from = list.scrollTop;
+        const distance = to - from;
+        if (Math.abs(distance) < 1) return;
+        const duration = Math.min(900, 450 + Math.abs(distance) * 1.2);
+        const start = performance.now();
+        this.zone.runOutsideAngular(() => {
+            const step = (now: number): void => {
+                const t = Math.min(1, (now - start) / duration);
+                // Ease in-out (cubic): starts gently, settles gently.
+                const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+                list.scrollTop = from + distance * eased;
+                this.lyricsGlide = t < 1 ? requestAnimationFrame(step) : undefined;
+            };
+            this.lyricsGlide = requestAnimationFrame(step);
         });
     }
 
