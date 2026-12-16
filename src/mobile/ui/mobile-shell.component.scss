@@ -2688,8 +2688,9 @@
     }
     .m-hero__art {
         align-self: center;
-        width: min(46vw, 184px);
-        height: min(46vw, 184px);
+        // About two thirds of the screen width, like Spotify's album and playlist pages.
+        width: min(68vw, 280px);
+        height: min(68vw, 280px);
         margin: 0 0 14px;
         border-radius: 8px;
         overflow: hidden;
@@ -2703,7 +2704,7 @@
             justify-content: center;
             background: var(--m-card-hi);
             color: var(--m-text2);
-            font-size: 88px;
+            font-size: 120px;
         }
         &--favorites {
             background: linear-gradient(135deg, #2f5bff, #8fb8ff);
