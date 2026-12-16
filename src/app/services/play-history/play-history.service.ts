@@ -332,6 +332,7 @@ export class PlayHistoryService {
                 const counts = countNew(report, buildStatsReport(before));
                 extras.newSongs = counts.songs;
                 extras.newArtists = counts.artists;
+                extras.newAlbums = counts.albums;
             }
         }
         return extras;

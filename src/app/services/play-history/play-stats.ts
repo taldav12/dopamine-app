@@ -241,9 +241,10 @@ export interface StatsExtras {
     weekdayCount: number[];
     /** Listening time in the same stretch of time just before (past 7 and 30 days only). */
     previousMs?: number;
-    /** Songs and artists heard for the first time in the period (not for all time, nor without older plays). */
+    /** Songs, artists and albums heard for the first time in the period (not for all time, nor without older plays). */
     newSongs?: number;
     newArtists?: number;
+    newAlbums?: number;
 }
 
 export const NO_EXTRAS: StatsExtras = { weekdayMs: [0, 0, 0, 0, 0, 0, 0], weekdayCount: [0, 0, 0, 0, 0, 0, 0] };
@@ -275,12 +276,14 @@ export function weekdayCounts(from: number, to: number): number[] {
 }
 
 /** How many of the period's songs and artists weren't played before it. */
-export function countNew(report: StatsReport, before: StatsReport): { songs: number; artists: number } {
+export function countNew(report: StatsReport, before: StatsReport): { songs: number; artists: number; albums: number } {
     const songs = new Set(before.songs.map((s) => s.path));
     const artists = new Set(before.artists.map((a) => a.key));
+    const albums = new Set(before.albums.map((a) => a.key));
     return {
         songs: report.songs.filter((s) => !songs.has(s.path)).length,
         artists: report.artists.filter((a) => !artists.has(a.key)).length,
+        albums: report.albums.filter((a) => !albums.has(a.key)).length,
     };
 }
 

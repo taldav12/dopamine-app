@@ -164,29 +164,30 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                         <!-- The shareable card is drawn separately (summary-image.ts); this is the on-screen summary. -->
                         <div class="s-sum">
                             <div class="s-kpis">
-                                <div class="s-kpis__stack">
-                                    <button class="s-kpi" (click)="openList('songs')">
-                                        <span class="s-kpi__label">Listened</span>
-                                        <span class="s-kpi__body">
-                                            <span class="s-kpi__big">{{ fmtTime(report.playtimeMs) }}</span>
-                                            <span class="s-kpi__sub" [class.is-up]="change.up">{{ change.text }}</span>
+                                <button class="s-kpi s-kpi--sum" (click)="openList('songs')">
+                                    <span class="s-kpi__label">Listened</span>
+                                    <span class="s-kpi__body">
+                                        <span class="s-kpi__big">{{ fmtTime(report.playtimeMs) }}</span>
+                                        <span class="s-kpi__sub" [class.is-up]="change.up">{{ change.text }}</span>
+                                    </span>
+                                    <span class="s-kpi__rows">
+                                        <span class="s-kpi__row" (click)="openList('artists'); $event.stopPropagation()">
+                                            <b>{{ report.artists.length.toLocaleString() }}</b>
+                                            <span>{{ report.artists.length === 1 ? 'artist' : 'artists' }}</span>
+                                            <em>{{ newText(extras.newArtists) }}</em>
                                         </span>
-                                    </button>
-                                    <button class="s-kpi" (click)="openList('artists')">
-                                        <span class="s-kpi__label">Artists</span>
-                                        <span class="s-kpi__body">
-                                            <span class="s-kpi__big">{{ report.artists.length.toLocaleString() }}</span>
-                                            <span class="s-kpi__sub is-up">{{ newText(extras.newArtists) }}</span>
+                                        <span class="s-kpi__row" (click)="openList('albums'); $event.stopPropagation()">
+                                            <b>{{ report.albums.length.toLocaleString() }}</b>
+                                            <span>{{ report.albums.length === 1 ? 'album' : 'albums' }}</span>
+                                            <em>{{ newText(extras.newAlbums) }}</em>
                                         </span>
-                                    </button>
-                                    <button class="s-kpi" (click)="openList('songs')">
-                                        <span class="s-kpi__label">Songs</span>
-                                        <span class="s-kpi__body">
-                                            <span class="s-kpi__big">{{ report.songs.length.toLocaleString() }}</span>
-                                            <span class="s-kpi__sub is-up">{{ newText(extras.newSongs) }}</span>
+                                        <span class="s-kpi__row" (click)="openList('songs'); $event.stopPropagation()">
+                                            <b>{{ report.songs.length.toLocaleString() }}</b>
+                                            <span>{{ report.songs.length === 1 ? 'song' : 'songs' }}</span>
+                                            <em>{{ newText(extras.newSongs) }}</em>
                                         </span>
-                                    </button>
-                                </div>
+                                    </span>
+                                </button>
                                 <button class="s-kpi s-kpi--pic" (click)="openList('genres')">
                                     <span class="s-kpi__top">
                                         <span class="s-kpi__label">Top genre</span>
@@ -494,17 +495,12 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 text-align: left;
                 color: inherit;
             }
+            /* Four equal tiles: the summary, then the genre, artist and song pictures. */
             .s-kpis {
                 display: grid;
                 grid-template-columns: 1fr 1fr;
+                grid-auto-rows: 1fr;
                 gap: 10px;
-            }
-            /* Listened, Artists and Songs stacked beside the Top genre picture tile. */
-            .s-kpis__stack {
-                display: grid;
-                grid-template-rows: 1fr 1fr 1fr;
-                gap: 10px;
-                min-width: 0;
             }
             .s-kpi {
                 display: flex;
@@ -571,6 +567,45 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             }
             .s-kpi__sub.is-up {
                 color: #8fd0a6;
+            }
+            .s-kpi--sum {
+                gap: 7px;
+                padding: 14px 14px 12px;
+            }
+            .s-kpi--sum .s-kpi__big {
+                font-size: 28px;
+                letter-spacing: -0.5px;
+            }
+            .s-kpi__rows {
+                display: flex;
+                flex-direction: column;
+            }
+            .s-kpi__row {
+                display: flex;
+                align-items: baseline;
+                gap: 6px;
+                min-width: 0;
+                padding: 7px 0 2px;
+                border-top: 1px solid var(--m-card-hi);
+            }
+            .s-kpi__row b {
+                font-size: 19px;
+                font-weight: 800;
+                font-variant-numeric: tabular-nums;
+            }
+            .s-kpi__row span {
+                flex: 1;
+                min-width: 0;
+                font-size: 13px;
+                font-weight: 600;
+                color: var(--m-text2);
+            }
+            .s-kpi__row em {
+                font-style: normal;
+                font-size: 12px;
+                font-weight: 600;
+                color: #8fd0a6;
+                white-space: nowrap;
             }
             .s-kpi__chev {
                 font-size: 18px;
