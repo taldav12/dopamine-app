@@ -58,11 +58,32 @@ export class MobileBridgeService {
         // Also when the page itself becomes visible again (and in the browser preview).
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') this.zone.run(() => void this.playback.syncWithNativePlayerAsync());
+            this.logResumeTiming();
         });
 
         await this.runPendingLaunchActionAsync();
         await this.applyCarLovesAsync();
         await this.updateWidgetsAsync();
+    }
+
+    private hiddenAt: number = 0;
+
+    /**
+     * For finding the black screens on return: how long the app was away, and how long after
+     * this page woke up it drew its first frame (adb logcat | findstr DopamineResume).
+     */
+    private logResumeTiming(): void {
+        if (document.visibilityState !== 'visible') {
+            this.hiddenAt = Date.now();
+            return;
+        }
+        const awaySeconds = this.hiddenAt > 0 ? Math.round((Date.now() - this.hiddenAt) / 1000) : -1;
+        const wokeAt = performance.now();
+        requestAnimationFrame(() =>
+            requestAnimationFrame(() =>
+                console.info(`[DopamineResume] away ${awaySeconds}s, first frame ${Math.round(performance.now() - wokeAt)} ms after waking`),
+            ),
+        );
     }
 
     /** Screens register a handler; the latest one that returns true consumes the back press. */
