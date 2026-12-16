@@ -70,6 +70,8 @@
                             ]
                         },
                         "mobile": {
+                            "main": "src/main.mobile.ts",
+                            "tsConfig": "tsconfig.app.mobile.json",
                             "customWebpackConfig": {
                                 "path": "./angular.webpack.mobile.js"
                             },
@@ -99,6 +101,8 @@
                             ]
                         },
                         "mobile-dev": {
+                            "main": "src/main.mobile.ts",
+                            "tsConfig": "tsconfig.app.mobile.json",
                             "customWebpackConfig": {
                                 "path": "./angular.webpack.mobile.js"
                             },
