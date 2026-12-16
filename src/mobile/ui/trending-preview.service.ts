@@ -80,7 +80,8 @@ export class TrendingPreviewService {
     public async lookupAsync(songs: ChartSong[], region: TrendingRegion): Promise<void> {
         if (this.busy) {
             // Looked up once the current batch is done ("Show next 10" while covers are still loading).
-            this.queued = { songs, region };
+            // Several lists can ask at once (the shelf and a Spotify playlist): look them all up.
+            this.queued = { songs: [...(this.queued?.songs ?? []), ...songs], region };
             return;
         }
         const now = Date.now();

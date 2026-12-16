@@ -1529,7 +1529,10 @@
         margin: 12px 0 0;
         padding: 10px 10px 10px 14px;
         border-radius: 16px;
-        background: var(--m-card);
+        // See-through, so the cover's colour fade shows through it.
+        background: color-mix(in srgb, var(--m-text) 8%, transparent);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
         text-align: left;
         .m-pill {
             height: 36px;
@@ -1571,6 +1574,38 @@
         .m-xfer__note {
             padding: 8px 0 0;
         }
+    }
+    // Songs not on the phone: a greyed cover, and a tap plays 30 seconds.
+    .m-trend__row.m-sp__ghost {
+        padding-left: 0;
+        padding-right: 0;
+        .m-trend__title {
+            color: var(--m-text2);
+        }
+        &.is-playing .m-trend__title {
+            color: var(--m-accent);
+        }
+    }
+    .m-sp__ghosttile {
+        img {
+            filter: grayscale(1);
+            opacity: 0.55;
+        }
+        > i {
+            opacity: 0.5;
+        }
+    }
+    .m-sp__ghost:not(.is-playing) .m-sp__ghosttile {
+        filter: saturate(0.25) brightness(0.75);
+    }
+    .m-sp__more {
+        margin: 4px 0 0;
+        height: 32px;
+        padding: 0 14px;
+        border-radius: 16px;
+        border: 1px solid var(--m-line) !important;
+        font-size: 13px;
+        color: var(--m-text);
     }
     .m-sp__missingrow {
         display: flex;

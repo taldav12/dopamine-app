@@ -544,17 +544,48 @@
                                         <button class="m-sp__missing" (click)="spotifyMissingOpen = !spotifyMissingOpen">
                                             <span class="m-row__text">
                                                 <span class="m-row__title">{{ missing.length === 1 ? '1 song' : missing.length + ' songs' }} you don't have yet</span>
-                                                <span class="m-row__sub">{{ missingSummary(missing) }}</span>
+                                                <span class="m-row__sub">{{ spotifyMissingOpen ? 'Tap one to hear 30 seconds' : missingSummary(missing) }}</span>
                                             </span>
                                             <i class="las" [class.la-angle-down]="!spotifyMissingOpen" [class.la-angle-up]="spotifyMissingOpen"></i>
                                         </button>
                                         @if (spotifyMissingOpen) {
                                             <div class="m-sp__missinglist">
-                                                @for (m of missing; track $index) {
-                                                    <div class="m-sp__missingrow">
-                                                        <span class="m-row__title">{{ m.title }}</span>
-                                                        <span class="m-row__sub">{{ m.artist }}</span>
+                                                @for (s of spotifyMissingAll ? missing : missing.slice(0, 5); track $index) {
+                                                    <div
+                                                        class="m-trend__row m-sp__ghost"
+                                                        [class.can-play]="trendingHasPreview(s)"
+                                                        [class.is-playing]="trendingIsPlaying(s)"
+                                                        [attr.role]="trendingHasPreview(s) ? 'button' : null"
+                                                        [attr.aria-label]="trendingHasPreview(s) ? (trendingIsPlaying(s) ? 'Stop preview' : 'Play a 30-second preview') : null"
+                                                        (click)="trendingHasPreview(s) && toggleTrendingPreview(s)"
+                                                    >
+                                                        <span class="m-trend__tile m-sp__ghosttile" [style.background]="trendingTile(s)">
+                                                            @if (trendingArt(s); as art) {
+                                                                <img [src]="art" alt="" loading="lazy" decoding="async" />
+                                                            } @else {
+                                                                <i class="las la-music"></i>
+                                                            }
+                                                            @if (trendingHasPreview(s)) {
+                                                                <span class="m-trend__play">
+                                                                    @if (trendingIsPlaying(s)) {
+                                                                        <i class="las" [class.la-spinner]="trendingPreviewStarting" [class.la-stop]="!trendingPreviewStarting"></i>
+                                                                    } @else {
+                                                                        <i class="las la-play"></i>
+                                                                    }
+                                                                </span>
+                                                            }
+                                                            @if (trendingIsPlaying(s)) {
+                                                                <span class="m-trend__bar" [style.width.%]="trendingPreviewProgress * 100"></span>
+                                                            }
+                                                        </span>
+                                                        <span class="m-trend__text">
+                                                            <span class="m-trend__title" dir="auto">{{ s.title }}</span>
+                                                            <span class="m-trend__artist" dir="auto">{{ s.artist }}</span>
+                                                        </span>
                                                     </div>
+                                                }
+                                                @if (!spotifyMissingAll && missing.length > 5) {
+                                                    <button class="m-sp__more" (click)="spotifyMissingAll = true">show all {{ missing.length }}</button>
                                                 }
                                                 <div class="m-xfer__note">Add them to your phone and tap sync: they slot into their place.</div>
                                             </div>
