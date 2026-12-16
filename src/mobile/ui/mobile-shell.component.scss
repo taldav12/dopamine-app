@@ -1794,6 +1794,8 @@
     // the first and last lines can still sit at the reading height.
     .m-lyrics {
         padding: 30% 0 55%;
+        // Its own layer, so the glide between lines slides it without repainting the text.
+        will-change: transform;
     }
     .m-lyrics__line {
         margin: 0;

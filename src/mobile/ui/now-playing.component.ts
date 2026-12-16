@@ -220,7 +220,6 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     /** The app may not look for a .lrc file beside this song yet. */
     public lyricsNeedAccess: boolean = false;
     private lyricsClock?: number;
-    private lyricsGlide?: number;
     private userScrolledAt: number = 0;
     /** A queue song is being dragged; taps that end a drag don't play anything. */
     public dragging: boolean = false;
@@ -457,42 +456,58 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         this.stopLyricsGlide();
     }
 
+    /**
+     * Ends a glide where it is: the list is scrolled to the spot the eye currently sees and the
+     * slide offset is dropped, so nothing jumps.
+     */
     private stopLyricsGlide(): void {
-        if (this.lyricsGlide !== undefined) cancelAnimationFrame(this.lyricsGlide);
-        this.lyricsGlide = undefined;
+        const list = this.host.nativeElement.querySelector<HTMLElement>('.m-np__lyrics');
+        const content = list?.querySelector<HTMLElement>('.m-lyrics');
+        if (!list || !content || !content.style.transform) return;
+        const seen = list.scrollTop - this.lyricsOffset(content);
+        content.style.transition = 'none';
+        content.style.transform = '';
+        list.scrollTop = seen;
+    }
+
+    /** How far down the lyrics are slid right now, part way through a glide. */
+    private lyricsOffset(content: HTMLElement): number {
+        const t = getComputedStyle(content).transform;
+        return t && t !== 'none' ? new DOMMatrixReadOnly(t).m42 : 0;
     }
 
     private scrollToLyric(instant: boolean): void {
         if (!instant && Date.now() - this.userScrolledAt < 4000) return;
         const list = this.host.nativeElement.querySelector<HTMLElement>('.m-np__lyrics');
+        const content = list?.querySelector<HTMLElement>('.m-lyrics');
         const lines = list?.querySelectorAll<HTMLElement>('.m-lyrics__line');
-        if (!list || !lines || lines.length === 0) return;
+        if (!list || !content || !lines || lines.length === 0) return;
+        // Where the eye sees the list now, counting a glide that's still going.
+        const offset = this.lyricsOffset(content);
+        const seen = list.scrollTop - offset;
         const line = lines[Math.max(0, this.lyricIndex)];
-        const target = line.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - list.clientHeight * 0.35;
-        const to = Math.max(0, Math.min(target, list.scrollHeight - list.clientHeight));
-        this.stopLyricsGlide();
-        if (instant) {
+        // The line's place in the scrolled list, leaving out the slide.
+        const lineTop = line.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - offset;
+        const to = Math.max(0, Math.min(lineTop - list.clientHeight * 0.35, list.scrollHeight - list.clientHeight));
+        const distance = to - seen;
+        if (instant || Math.abs(distance) < 1) {
+            content.style.transition = 'none';
+            content.style.transform = '';
             list.scrollTop = to;
             return;
         }
-        // Our own glide rather than the WebView's 'smooth' scroll, which is short and abrupt and
-        // restarts from a standstill when lines come quickly. This one eases in and out, and a new
-        // line picks up from wherever the last glide had got to.
-        const from = list.scrollTop;
-        const distance = to - from;
-        if (Math.abs(distance) < 1) return;
-        const duration = Math.min(900, 450 + Math.abs(distance) * 1.2);
-        const start = performance.now();
-        this.zone.runOutsideAngular(() => {
-            const step = (now: number): void => {
-                const t = Math.min(1, (now - start) / duration);
-                // Ease in-out (cubic): starts gently, settles gently.
-                const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-                list.scrollTop = from + distance * eased;
-                this.lyricsGlide = t < 1 ? requestAnimationFrame(step) : undefined;
-            };
-            this.lyricsGlide = requestAnimationFrame(step);
-        });
+        // The list jumps to the new line at once and the lyrics are slid back to where they were,
+        // then the slide is let go as a CSS transition. The phone's compositor runs that on its own
+        // thread with sub-pixel steps, so the start is smooth even while the app is busy redrawing
+        // the highlight (scrolling frame by frame moved in whole pixels and stuttered at the start).
+        // A new line mid-glide starts from wherever the lyrics are on screen at that moment.
+        const duration = Math.round(Math.min(900, 500 + Math.abs(distance) * 1.2));
+        content.style.transition = 'none';
+        list.scrollTop = to;
+        content.style.transform = `translate3d(0, ${-distance}px, 0)`;
+        void content.offsetHeight; // apply the starting point before the transition is turned on
+        content.style.transition = `transform ${duration}ms cubic-bezier(0.4, 0, 0.2, 1)`;
+        content.style.transform = 'translate3d(0, 0, 0)';
     }
 
     /** Tap a line to play from there. */
