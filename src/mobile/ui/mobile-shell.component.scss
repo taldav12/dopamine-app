@@ -537,6 +537,8 @@
         overflow-x: auto;
         padding: 0 16px 4px;
         scroll-snap-type: x proximity;
+        // Snap cards to the padded edge, not the screen edge, so the first card keeps its 16px inset.
+        scroll-padding-inline: 16px;
         scrollbar-width: none;
         &::-webkit-scrollbar {
             display: none;
@@ -2037,6 +2039,8 @@
         overflow-x: auto;
         padding: 0 16px 20px;
         scroll-snap-type: x proximity;
+        // Snap cards to the padded edge, not the screen edge, so the first card keeps its 16px inset.
+        scroll-padding-inline: 16px;
         scrollbar-width: none;
         &::-webkit-scrollbar {
             display: none;
