@@ -219,7 +219,10 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     public lyricIndex: number = -1;
     /** The app may not look for a .lrc file beside this song yet. */
     public lyricsNeedAccess: boolean = false;
-    private lyricsClock?: ReturnType<typeof setInterval>;
+    private lyricsClock?: number;
+    private lyricsGlide?: number;
+    /** How far the lyrics are slid down part way through a glide, in px. */
+    private lyricsSlide: number = 0;
     private userScrolledAt: number = 0;
     /** A queue song is being dragged; taps that end a drag don't play anything. */
     public dragging: boolean = false;
@@ -422,8 +425,9 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * Synced lyrics follow the song: a few times a second the line being sung is looked up, and
-     * when it changes it's highlighted and scrolled to (unless the list was just scrolled by hand).
+     * Synced lyrics follow the song: every frame the line being sung is looked up (the position is
+     * worked out from the clock, so this is cheap), and the moment it changes it's highlighted and
+     * glided to (unless the list was just scrolled by hand).
      */
     private startLyricsClock(jump: boolean): void {
         this.stopLyricsClock();
@@ -431,37 +435,94 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         this.zone.runOutsideAngular(() => {
             const update = (): void => {
                 // A little early: a line lights up as it starts rather than just after.
-                const index = lineIndexAt(this.lyricLines, this.playback.audioPlayer.progressSeconds + 0.15);
+                const index = lineIndexAt(this.lyricLines, this.playback.audioPlayer.progressSeconds + 0.2);
                 if (index !== this.lyricIndex || first) {
                     this.zone.run(() => (this.lyricIndex = index));
                     this.scrollToLyric(first);
                     first = false;
                 }
+                this.lyricsClock = requestAnimationFrame(update);
             };
             update();
-            this.lyricsClock = setInterval(update, 150);
         });
     }
 
     private stopLyricsClock(): void {
-        if (this.lyricsClock !== undefined) clearInterval(this.lyricsClock);
+        if (this.lyricsClock !== undefined) cancelAnimationFrame(this.lyricsClock);
         this.lyricsClock = undefined;
+        this.stopLyricsGlide();
     }
 
     public lyricsTouched(): void {
         this.userScrolledAt = Date.now();
+        // A finger on the list takes over from the glide straight away.
+        this.stopLyricsGlide();
+    }
+
+    /**
+     * Ends a glide where it is: the list is scrolled to the spot the eye currently sees and the
+     * slide is dropped, so nothing jumps.
+     */
+    private stopLyricsGlide(): void {
+        if (this.lyricsGlide !== undefined) cancelAnimationFrame(this.lyricsGlide);
+        this.lyricsGlide = undefined;
+        const list = this.host.nativeElement.querySelector<HTMLElement>('.m-np__lyrics');
+        const content = list?.querySelector<HTMLElement>('.m-lyrics');
+        if (list && content && this.lyricsSlide !== 0) {
+            const seen = list.scrollTop - this.lyricsSlide;
+            content.style.transform = '';
+            list.scrollTop = seen;
+        }
+        this.lyricsSlide = 0;
     }
 
     private scrollToLyric(instant: boolean): void {
         if (!instant && Date.now() - this.userScrolledAt < 4000) return;
-        // After Angular has drawn the new highlight.
-        setTimeout(() => {
-            const list = this.host.nativeElement.querySelector<HTMLElement>('.m-np__lyrics');
-            const lines = list?.querySelectorAll<HTMLElement>('.m-lyrics__line');
-            if (!list || !lines || lines.length === 0) return;
-            const line = lines[Math.max(0, this.lyricIndex)];
-            const top = line.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
-            list.scrollTo({ top: Math.max(0, top - list.clientHeight * 0.35), behavior: instant ? 'auto' : 'smooth' });
+        const list = this.host.nativeElement.querySelector<HTMLElement>('.m-np__lyrics');
+        const content = list?.querySelector<HTMLElement>('.m-lyrics');
+        const lines = list?.querySelectorAll<HTMLElement>('.m-lyrics__line');
+        if (!list || !content || !lines || lines.length === 0) return;
+        // Already moving: carry on without easing in again, so quick lines don't stop and start.
+        const moving = this.lyricsGlide !== undefined;
+        if (this.lyricsGlide !== undefined) cancelAnimationFrame(this.lyricsGlide);
+        this.lyricsGlide = undefined;
+        // Where the eye sees the list now, counting a glide that's still going.
+        const seen = list.scrollTop - this.lyricsSlide;
+        const line = lines[Math.max(0, this.lyricIndex)];
+        // The line's place in the scrolled list, leaving out the slide.
+        const lineTop = line.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - this.lyricsSlide;
+        const to = Math.max(0, Math.min(lineTop - list.clientHeight * 0.35, list.scrollHeight - list.clientHeight));
+        const distance = to - seen;
+        if (instant || Math.abs(distance) < 1) {
+            this.lyricsSlide = 0;
+            content.style.transform = '';
+            list.scrollTop = to;
+            return;
+        }
+        // The list jumps to the new line at once and the lyrics are slid back to where they were
+        // with a transform, then the slide is eased to nothing frame by frame. A transform moves in
+        // fractions of a pixel (scrolling moves in whole pixels, which stuttered at the slow start),
+        // and it's driven from here rather than by a CSS transition so it runs on every phone.
+        // A new line mid-glide starts from wherever the lyrics are on screen at that moment.
+        list.scrollTop = to;
+        // The phone rounds the scroll to its pixels, so slide by where it really landed.
+        const slide = list.scrollTop - seen;
+        const duration = Math.min(1100, 650 + Math.abs(slide) * 1.5);
+        this.lyricsSlide = slide;
+        content.style.transform = `translate3d(0, ${slide}px, 0)`;
+        // A fresh glide starts its clock on the first frame drawn, so a busy moment can't skip its gentle start.
+        let start: number | undefined = moving ? performance.now() : undefined;
+        this.zone.runOutsideAngular(() => {
+            const step = (now: number): void => {
+                start ??= now;
+                const t = Math.min(1, (now - start) / duration);
+                // Ease in-out (cubic): starts gently, settles gently. Ease out only when already moving.
+                const eased = moving ? 1 - Math.pow(1 - t, 3) : t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+                this.lyricsSlide = slide * (1 - eased);
+                content.style.transform = t < 1 ? `translate3d(0, ${this.lyricsSlide}px, 0)` : '';
+                this.lyricsGlide = t < 1 ? requestAnimationFrame(step) : undefined;
+            };
+            this.lyricsGlide = requestAnimationFrame(step);
         });
     }
 
