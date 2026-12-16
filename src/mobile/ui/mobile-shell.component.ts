@@ -46,6 +46,11 @@ import { PlaylistImportPreview, PlaylistTransferService } from '../../app/servic
 import { PLAYLIST_FILE_ACCEPT } from '../../app/services/playlist/playlist-transfer';
 import { TrendingService, TrendingView } from './trending.service';
 import { TrendingPreviewService } from './trending-preview.service';
+import { MobileSpotifyImportComponent, MobileSpotifySyncComponent, SpotifyIconComponent } from './spotify-import.component';
+import { isCsvFile, parseSpotifyCsv, SpotifyPlaylist, spotifyPlaylistId, spotifyShortLink, SpotifyTrack } from './spotify-playlist';
+import { SpotifyPlaylistsService, SpotifySyncOutcome } from './spotify-playlists.service';
+import { MobileSettingsStore } from './mobile-settings.store';
+import { DopamineNative } from '../native';
 import { ChartSong, previewKey, TRENDING_COUNT, TrendingPeriod, TrendingRegion, tileGradient } from './trending';
 
 type Tab = 'home' | 'library' | 'stats' | 'settings';
@@ -84,6 +89,9 @@ type View =
         MobileAlbumArtComponent,
         MobilePlaylistExportComponent,
         MobilePlaylistImportComponent,
+        MobileSpotifyImportComponent,
+        MobileSpotifySyncComponent,
+        SpotifyIconComponent,
         ScrollingModule,
         NgTemplateOutlet,
     ],
@@ -131,7 +139,14 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public importing: PlaylistImportPreview<TrackModel> | undefined;
     /** The playlist imported last, marked in the list until the tab is left. */
     public justImported: string = '';
-    public readonly playlistFileAccept: string = PLAYLIST_FILE_ACCEPT;
+    public readonly playlistFileAccept: string = `${PLAYLIST_FILE_ACCEPT},.csv,text/csv,text/comma-separated-values`;
+    /** The "From a Spotify link" sheet: a shared link, or a .csv export. */
+    public spotifyImport: { link?: string; csv?: SpotifyPlaylist } | undefined;
+    /** What the last Sync changed, for the playlist whose sheet is open. */
+    public spotifySync: { path: string; result: SpotifySyncOutcome } | undefined;
+    /** The "songs you don't have yet" list on a Spotify playlist's page is open. */
+    public spotifyMissingOpen: boolean = false;
+    private spotifyMissingMemo?: { key: string; tracks: SpotifyTrack[] };
     /** The "Add a playlist" sheet: new, smart or import. */
     public addPlaylistOpen: boolean = false;
     @ViewChild('playlistFileInput') public playlistFileInput?: ElementRef<HTMLInputElement>;
@@ -165,6 +180,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         private trendingService: TrendingService,
         private trendingPreviews: TrendingPreviewService,
         private favoritesKeeper: FavoritesKeeperService,
+        public spotify: SpotifyPlaylistsService,
+        private settingsStore: MobileSettingsStore,
     ) {}
 
     public async ngOnInit(): Promise<void> {
@@ -178,6 +195,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 this.zone.run(() => {
                     // A new day's chart, if the app was left open overnight.
                     void this.trendingService.refreshIfStaleAsync();
+                    // A playlist link shared from Spotify while the app was open in the background.
+                    void this.takeSharedLinkAsync();
                     // At most every 10 minutes, and never while a scan is still running.
                     const now = Date.now();
                     if (this.indexingService.isIndexingCollection || now - this.lastResumeScan < 10 * 60 * 1000) return;
@@ -197,6 +216,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 this.favoritesKeeper.refillSamePath();
                 this.library.reload();
                 this.refreshOpenViews();
+                void this.autoSyncSpotifyAsync();
                 void this.lookup.runIfEnabledAsync();
             }),
         );
@@ -234,6 +254,9 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.subscriptions.add(this.trendingService.changed$.subscribe(() => this.zone.run(() => this.cd.markForCheck())));
         this.subscriptions.add(this.trendingPreviews.changed$.subscribe(() => this.zone.run(() => this.cd.markForCheck())));
         void this.trendingService.refreshIfStaleAsync();
+        this.subscriptions.add(this.spotify.changed$.subscribe(() => this.zone.run(() => this.cd.markForCheck())));
+        void this.takeSharedLinkAsync();
+        void this.autoSyncSpotifyAsync();
     }
 
     private onOnline = (): void => {
@@ -908,6 +931,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         try {
             const all = await this.playlistService.getPlaylistsInParentFolder();
             this.playlists = all.filter((p) => !p.isDefault).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+            // Renamed or deleted playlists keep or lose their Spotify link.
+            this.spotify.tidy(this.playlists.map((p) => p.path));
         } catch {
             this.playlists = [];
         }
@@ -968,6 +993,11 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         if (!file) return;
         try {
             const text = await file.text();
+            // A .csv is a Spotify (or other streaming app) export: matched like a Spotify link.
+            if (isCsvFile(file.name)) {
+                this.spotifyImport = { csv: parseSpotifyCsv(text, file.name) };
+                return;
+            }
             this.importing = this.playlistTransfer.preview(text, file.name, this.library.tracks, this.playlistService.playlistsParentFolderPath);
         } catch (e) {
             this.showToast(e instanceof Error ? e.message : "Couldn't read that file");
@@ -984,6 +1014,106 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         } else {
             this.showToast(`Imported "${name}" · ${preview.found.length} of ${preview.total} songs`);
         }
+    }
+
+    // ---- Spotify playlists ----
+
+    public openSpotifyImport(link: string = ''): void {
+        this.addPlaylistOpen = false;
+        this.spotifyImport = { link };
+    }
+
+    /** A link shared to Dopamine from Spotify opens the Spotify import on Your library. */
+    private async takeSharedLinkAsync(): Promise<void> {
+        let text = '';
+        try {
+            text = (await DopamineNative.getSharedText()).text ?? '';
+        } catch {
+            return;
+        }
+        if (!text) return;
+        this.zone.run(() => {
+            const link = spotifyPlaylistId(text) ? text : spotifyShortLink(text);
+            if (!link) {
+                this.showToast('Dopamine can open Spotify playlist links');
+                return;
+            }
+            this.selectTab('library');
+            this.selectLibraryTab('playlists');
+            this.spotifyImport = { link };
+            this.cd.markForCheck();
+        });
+    }
+
+    public async onSpotifyImportedAsync(e: { name: string; found: number; total: number }): Promise<void> {
+        this.spotifyImport = undefined;
+        this.justImported = e.name;
+        await this.loadPlaylistsAsync();
+        this.showToast(`Imported "${e.name}" · ${e.found} of ${e.total} songs`);
+    }
+
+    public async syncSpotifyAsync(playlist: PlaylistModel): Promise<void> {
+        if (this.spotify.isSyncing(playlist.path)) return;
+        try {
+            const result = await this.spotify.syncAsync(playlist.path, this.library.tracks);
+            this.zone.run(() => {
+                this.spotifySync = { path: playlist.path, result };
+                this.spotifyMissingMemo = undefined;
+            });
+            if (result.changed) await this.refreshPlaylistViewAsync();
+        } catch (e) {
+            this.zone.run(() => this.showToast(e instanceof Error ? e.message : "Couldn't sync with Spotify"));
+        }
+    }
+
+    public setSpotifyAutoSync(on: boolean): void {
+        if (this.spotifySync) this.spotify.setAutoSync(this.spotifySync.path, on);
+    }
+
+    public get onlineWifiOnly(): boolean {
+        return this.settingsStore.onlineWifiOnly;
+    }
+
+    /** Spotify playlists set to sync by themselves, once a day. */
+    private async autoSyncSpotifyAsync(): Promise<void> {
+        if (this.indexingService.isIndexingCollection) return;
+        const changed = await this.spotify.autoSyncDueAsync(this.library.tracks);
+        if (changed > 0) await this.zone.run(() => this.refreshPlaylistViewAsync());
+    }
+
+    /** "Checked today, 09:41" for a linked playlist. */
+    public spotifyCheckedLabel(path: string): string {
+        const link = this.spotify.linkFor(path);
+        if (!link) return '';
+        const d = new Date(link.syncedAt);
+        const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+        const today = new Date();
+        const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000);
+        const day =
+            d.toDateString() === today.toDateString()
+                ? 'today'
+                : d.toDateString() === yesterday.toDateString()
+                  ? 'yesterday'
+                  : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+        return `Checked ${day}, ${time}${link.autoSync ? ' · syncs daily' : ''}`;
+    }
+
+    /** Spotify songs of a linked playlist that aren't on the phone. */
+    public spotifyMissing(path: string): SpotifyTrack[] {
+        const link = this.spotify.linkFor(path);
+        if (!link) return [];
+        const key = `${path}|${link.syncedAt}|${this.library.version}`;
+        if (this.spotifyMissingMemo?.key !== key) {
+            const matches = this.spotify.match({ id: link.id, name: link.name, owner: link.owner, tracks: link.tracks }, this.library.tracks);
+            this.spotifyMissingMemo = { key, tracks: matches.filter((m) => m.status === 'missing').map((m) => m.track) };
+        }
+        return this.spotifyMissingMemo.tracks;
+    }
+
+    public missingSummary(missing: SpotifyTrack[]): string {
+        if (missing.length === 1) return missing[0].title;
+        if (missing.length === 2) return `${missing[0].title} and ${missing[1].title}`;
+        return `${missing[0].title}, ${missing[1].title} and ${missing.length - 2} more`;
     }
 
     public onAddedToPlaylists(result: { added: string[]; removed: string[] }): void {

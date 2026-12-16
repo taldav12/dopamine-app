@@ -1255,6 +1255,332 @@
         }
     }
 
+    // Spotify playlists: the icon by their names, the import sheet and the linked card.
+    .m-sp__named {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+    }
+    .m-sp__namet {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .m-hero__title.m-sp__named .m-sp__namet {
+        white-space: normal;
+    }
+    .m-sp__titleline {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .m-addpl__icon--spotify {
+        background: rgba(30, 215, 96, 0.14);
+    }
+    .m-sp__link {
+        align-items: center;
+        input {
+            height: 46px;
+            border-radius: 12px;
+        }
+        .m-pill {
+            height: 46px;
+            border-radius: 23px;
+        }
+    }
+    .m-sp__error {
+        padding: 8px 18px 0;
+        font-size: 13px;
+        color: #f0b45a;
+    }
+    .m-sp__hint i {
+        margin-right: 4px;
+    }
+    .m-sp {
+        height: 88%;
+        max-height: 88%;
+    }
+    .m-sp__top {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 4px 16px 10px;
+    }
+    .m-sp__art {
+        width: 84px;
+        height: 84px;
+        border-radius: 14px;
+        overflow: hidden;
+        flex-shrink: 0;
+    }
+    .m-sp__name {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        input {
+            height: 40px;
+            border-radius: 10px;
+            border: 1px solid var(--m-line);
+            background: var(--m-bg);
+            color: var(--m-text);
+            padding: 0 12px;
+            font-size: 16px;
+            font-weight: 600;
+            user-select: text;
+            outline: 0;
+            &:focus {
+                border-color: var(--m-accent);
+            }
+        }
+    }
+    .m-sp__namelabel {
+        padding: 0;
+    }
+    .m-sp__summary {
+        margin: 0 12px 6px;
+        padding: 12px 14px;
+        border-radius: 16px;
+        background: var(--m-card);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .m-sp__big {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        b {
+            font-size: 22px;
+            font-weight: 700;
+        }
+        span {
+            font-size: 13px;
+            color: var(--m-text2);
+        }
+    }
+    .m-sp__bar {
+        display: flex;
+        gap: 2px;
+        height: 8px;
+        border-radius: 4px;
+        overflow: hidden;
+        span {
+            min-width: 0;
+        }
+    }
+    .m-sp__bar--found {
+        background: var(--m-accent);
+    }
+    .m-sp__bar--check {
+        background: #f2a93b;
+    }
+    .m-sp__bar--missing {
+        background: var(--m-card-hi);
+    }
+    .m-sp__chips {
+        padding: 4px 16px 6px;
+        margin-top: 0;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        flex-shrink: 0;
+    }
+    .m-sp__row {
+        width: 100%;
+        text-align: left;
+        min-height: 58px;
+        padding: 6px 16px;
+        &:disabled {
+            opacity: 1;
+        }
+        .m-avatar {
+            width: 44px;
+            height: 44px;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        &.is-missing .m-row__title {
+            color: var(--m-text2);
+        }
+    }
+    .m-sp__warn,
+    .m-sp__warn.m-row__sub {
+        color: #f2a93b;
+    }
+    .m-sp__st {
+        width: 24px;
+        height: 24px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        i {
+            font-size: 14px;
+        }
+        &--found {
+            background: color-mix(in srgb, var(--m-accent) 20%, transparent);
+            color: var(--m-accent);
+        }
+        &--check {
+            background: rgba(242, 169, 59, 0.18);
+            color: #f2a93b;
+        }
+        &--missing {
+            border: 1.5px dashed var(--m-text2);
+            color: var(--m-text2);
+        }
+    }
+    .m-sp__chip--check {
+        color: #f2a93b;
+    }
+    .m-sp__limit {
+        margin: 10px 12px;
+        padding: 12px 14px;
+        border-radius: 14px;
+        background: rgba(242, 169, 59, 0.1);
+        border: 1px solid rgba(242, 169, 59, 0.35);
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        b {
+            font-size: 14px;
+            font-weight: 600;
+        }
+        span {
+            font-size: 12px;
+            color: var(--m-text2);
+        }
+    }
+    .m-sp__foot {
+        padding-top: 8px;
+    }
+    // The "Is this the same song?" sheet opens over the import sheet.
+    .m-sp__over.m-sheet-backdrop {
+        z-index: 36;
+    }
+    .m-sp__over.m-sheet {
+        z-index: 37;
+    }
+    .m-sp__theirs {
+        margin: 4px 16px 6px;
+        padding: 12px 14px;
+        border-radius: 14px;
+        background: var(--m-card);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        b {
+            font-size: 15px;
+            font-weight: 600;
+        }
+    }
+    .m-sp__small {
+        font-size: 11px;
+        letter-spacing: 0.6px;
+        color: var(--m-text2);
+    }
+    .m-sp__pick {
+        min-height: 60px;
+        padding: 6px 16px;
+        .m-avatar {
+            width: 44px;
+            height: 44px;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .m-row__title,
+        .m-row__sub {
+            display: block;
+        }
+        input {
+            accent-color: var(--m-accent);
+            width: 20px;
+            height: 20px;
+            margin: 0;
+            flex-shrink: 0;
+        }
+        &.is-on {
+            background: color-mix(in srgb, var(--m-accent) 10%, transparent);
+        }
+    }
+    .m-sp__results {
+        margin: 4px 12px 0;
+        border-radius: 16px;
+        background: var(--m-card);
+        padding: 4px 0;
+    }
+    .m-sp__result {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 50px;
+        padding: 6px 14px;
+        font-size: 14px;
+    }
+    // A Spotify playlist's page: the linked card and the songs not on the phone.
+    .m-sp__card {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 12px 0 0;
+        padding: 10px 10px 10px 14px;
+        border-radius: 16px;
+        background: var(--m-card);
+        text-align: left;
+        .m-pill {
+            height: 36px;
+            flex-shrink: 0;
+        }
+    }
+    .m-sp__spin {
+        animation: m-sp-spin 1s linear infinite;
+    }
+    @keyframes m-sp-spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+    .m-sp__missing {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        margin-top: 8px;
+        padding: 10px 14px;
+        border-radius: 16px;
+        border: 1.5px dashed var(--m-line) !important;
+        text-align: left;
+        box-sizing: border-box;
+        .m-row__title,
+        .m-row__sub {
+            display: block;
+        }
+        i {
+            font-size: 20px;
+            color: var(--m-text2);
+        }
+    }
+    .m-sp__missinglist {
+        margin-top: 4px;
+        padding: 4px 14px 8px;
+        text-align: left;
+        .m-xfer__note {
+            padding: 8px 0 0;
+        }
+    }
+    .m-sp__missingrow {
+        display: flex;
+        flex-direction: column;
+        padding: 6px 0;
+        .m-row__title {
+            color: var(--m-text2);
+        }
+    }
+
     .m-error {
         padding: 0 16px 8px;
         font-size: 13px;

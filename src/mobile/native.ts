@@ -135,6 +135,10 @@ export interface DopamineNativePlugin {
     forgetLyricsFolders(): Promise<void>;
     openUrl(options: { url: string }): Promise<void>;
     getPendingLaunchAction(): Promise<{ action?: string }>;
+    /** Text shared to Dopamine from another app (a Spotify playlist link); taking it clears it. */
+    getSharedText(): Promise<{ text?: string }>;
+    /** What's on the clipboard, if it's text. */
+    getClipboardText(): Promise<{ text?: string }>;
 
     addListener(event: 'playerEnded', fn: (e: { path: string }) => void): Promise<PluginListenerHandle>;
     addListener(event: 'playerTransitioned', fn: (e: { path: string; at?: number; reason?: 'auto' | 'next' | 'previous' }) => void): Promise<PluginListenerHandle>;

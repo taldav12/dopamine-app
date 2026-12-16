@@ -356,6 +356,18 @@ export class DopamineNativeWeb extends WebPlugin {
         return {};
     }
 
+    public async getSharedText(): Promise<{ text?: string }> {
+        return {};
+    }
+
+    public async getClipboardText(): Promise<{ text?: string }> {
+        try {
+            return { text: await navigator.clipboard.readText() };
+        } catch {
+            return {};
+        }
+    }
+
     private stopsAtSongEnd(): boolean {
         return this.sleepMode === 'song' || (this.sleepMode === 'queue' && this.current?.path === this.sleepLastPath);
     }

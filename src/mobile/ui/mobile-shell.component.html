@@ -263,7 +263,12 @@
                                                     [label]="p.name"
                                                 ></app-mobile-playlist-art>
                                                 <div class="m-row__text">
-                                                    <div class="m-row__title">{{ p.name }}</div>
+                                                    <div class="m-row__title m-sp__named">
+                                                        <span class="m-sp__namet">{{ p.name }}</span>
+                                                        @if (spotify.isLinked(p.path)) {
+                                                            <app-spotify-icon [size]="16"></app-spotify-icon>
+                                                        }
+                                                    </div>
                                                     <div class="m-row__sub">{{ p.name === justImported ? 'Just imported' : p.isSmartPlaylist ? 'Smart playlist, fills itself' : 'Playlist' }}</div>
                                                 </div>
                                             </button>
@@ -507,7 +512,12 @@
                                 [label]="$any(view).playlist.name"
                                 [size]="600"
                             ></app-mobile-playlist-art>
-                            <h2 class="m-hero__title">{{ $any(view).playlist.name }}</h2>
+                            <h2 class="m-hero__title m-sp__named">
+                                <span class="m-sp__namet">{{ $any(view).playlist.name }}</span>
+                                @if (spotify.isLinked($any(view).playlist.path)) {
+                                    <app-spotify-icon [size]="24"></app-spotify-icon>
+                                }
+                            </h2>
                             <div class="m-hero__meta">{{ $any(view).playlist.isSmartPlaylist ? 'Smart playlist' : 'Playlist' }} · {{ trackCountLabel($any(view).tracks.length) }}</div>
                             <div class="m-hero__actions">
                                 <button class="m-iconbtn" aria-label="Export playlist" (click)="openExport($any(view).playlist, $any(view).tracks)"><i class="las la-share-square"></i></button>
@@ -517,6 +527,41 @@
                                 <button class="m-iconbtn m-iconbtn--accent" aria-label="Shuffle" (click)="shuffleAsync($any(view).tracks)"><i class="las la-random"></i></button>
                                 <button class="m-bigplay" aria-label="Play" (click)="playListAsync($any(view).tracks, 0)"><i class="las la-play"></i></button>
                             </div>
+                            @if (spotify.linkFor($any(view).playlist.path)) {
+                                <div class="m-sp__card">
+                                    <app-spotify-icon [size]="22"></app-spotify-icon>
+                                    <div class="m-row__text">
+                                        <div class="m-row__title">Linked to Spotify</div>
+                                        <div class="m-row__sub">{{ spotifyCheckedLabel($any(view).playlist.path) }}</div>
+                                    </div>
+                                    <button class="m-pill" [disabled]="spotify.isSyncing($any(view).playlist.path)" (click)="syncSpotifyAsync($any(view).playlist)">
+                                        <i class="las la-sync" [class.m-sp__spin]="spotify.isSyncing($any(view).playlist.path)"></i>
+                                        {{ spotify.isSyncing($any(view).playlist.path) ? 'syncing' : 'sync' }}
+                                    </button>
+                                </div>
+                                @if (spotifyMissing($any(view).playlist.path); as missing) {
+                                    @if (missing.length > 0) {
+                                        <button class="m-sp__missing" (click)="spotifyMissingOpen = !spotifyMissingOpen">
+                                            <span class="m-row__text">
+                                                <span class="m-row__title">{{ missing.length === 1 ? '1 song' : missing.length + ' songs' }} you don't have yet</span>
+                                                <span class="m-row__sub">{{ missingSummary(missing) }}</span>
+                                            </span>
+                                            <i class="las" [class.la-angle-down]="!spotifyMissingOpen" [class.la-angle-up]="spotifyMissingOpen"></i>
+                                        </button>
+                                        @if (spotifyMissingOpen) {
+                                            <div class="m-sp__missinglist">
+                                                @for (m of missing; track $index) {
+                                                    <div class="m-sp__missingrow">
+                                                        <span class="m-row__title">{{ m.title }}</span>
+                                                        <span class="m-row__sub">{{ m.artist }}</span>
+                                                    </div>
+                                                }
+                                                <div class="m-xfer__note">Add them to your phone and tap sync: they slot into their place.</div>
+                                            </div>
+                                        }
+                                    }
+                                }
+                            }
                         </div>
                     </app-mobile-track-list>
                 }
@@ -650,7 +695,11 @@
             </button>
             <button class="m-sheet__item m-addpl" (click)="addPlaylistOpen = false; playlistFileInput.click()">
                 <span class="m-addpl__icon"><i class="las la-file-import"></i></span>
-                <span class="m-row__text"><span class="m-row__title">Import from a file</span><span class="m-row__sub">A .json or .m3u from another phone, computer or app</span></span>
+                <span class="m-row__text"><span class="m-row__title">Import from a file</span><span class="m-row__sub">A .json, .m3u or .csv from another phone, computer or app</span></span>
+            </button>
+            <button class="m-sheet__item m-addpl" (click)="openSpotifyImport()">
+                <span class="m-addpl__icon m-addpl__icon--spotify"><app-spotify-icon [size]="26"></app-spotify-icon></span>
+                <span class="m-row__text"><span class="m-row__title">From a Spotify link</span><span class="m-row__sub">Rebuild it from songs you have</span></span>
             </button>
         </div>
     }
@@ -659,6 +708,25 @@
     }
     @if (importing; as i) {
         <app-mobile-playlist-import [preview]="i" (close)="importing = undefined" (imported)="onPlaylistImportedAsync($event)" (toast)="showToast($event)"></app-mobile-playlist-import>
+    }
+
+    @if (spotifyImport; as sp) {
+        <app-mobile-spotify-import
+            [initialLink]="sp.link ?? ''"
+            [csv]="sp.csv"
+            (close)="spotifyImport = undefined"
+            (imported)="onSpotifyImportedAsync($event)"
+            (toast)="showToast($event)"
+        ></app-mobile-spotify-import>
+    }
+    @if (spotifySync; as sync) {
+        <app-mobile-spotify-sync
+            [result]="sync.result"
+            [autoSync]="spotify.linkFor(sync.path)?.autoSync ?? false"
+            [wifiOnly]="onlineWifiOnly"
+            (autoSyncChange)="setSpotifyAutoSync($event)"
+            (close)="spotifySync = undefined"
+        ></app-mobile-spotify-sync>
     }
 
     @if (toast) {
