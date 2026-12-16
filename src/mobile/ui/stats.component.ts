@@ -164,73 +164,71 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                         <!-- The shareable card is drawn separately (summary-image.ts); this is the on-screen summary. -->
                         <div class="s-sum">
                             <div class="s-kpis">
-                                <button class="s-kpi" (click)="openList('songs')">
-                                    <span class="s-kpi__top"><span class="s-kpi__label">Listened</span></span>
-                                    <span class="s-kpi__body">
-                                        <span class="s-kpi__big">{{ fmtTime(report.playtimeMs) }}</span>
-                                        <span class="s-kpi__sub" [class.is-up]="change.up">{{ change.text }}</span>
-                                    </span>
-                                </button>
-                                <button class="s-kpi" (click)="openList('genres')">
+                                <div class="s-kpis__stack">
+                                    <button class="s-kpi" (click)="openList('songs')">
+                                        <span class="s-kpi__label">Listened</span>
+                                        <span class="s-kpi__body">
+                                            <span class="s-kpi__big">{{ fmtTime(report.playtimeMs) }}</span>
+                                            <span class="s-kpi__sub" [class.is-up]="change.up">{{ change.text }}</span>
+                                        </span>
+                                    </button>
+                                    <button class="s-kpi" (click)="openList('artists')">
+                                        <span class="s-kpi__label">Artists</span>
+                                        <span class="s-kpi__body">
+                                            <span class="s-kpi__big">{{ report.artists.length.toLocaleString() }}</span>
+                                            <span class="s-kpi__sub is-up">{{ newText(extras.newArtists) }}</span>
+                                        </span>
+                                    </button>
+                                    <button class="s-kpi" (click)="openList('songs')">
+                                        <span class="s-kpi__label">Songs</span>
+                                        <span class="s-kpi__body">
+                                            <span class="s-kpi__big">{{ report.songs.length.toLocaleString() }}</span>
+                                            <span class="s-kpi__sub is-up">{{ newText(extras.newSongs) }}</span>
+                                        </span>
+                                    </button>
+                                </div>
+                                <button class="s-kpi s-kpi--pic" (click)="openList('genres')">
                                     <span class="s-kpi__top">
                                         <span class="s-kpi__label">Top genre</span>
-                                        @if (report.genres[0]) {
-                                            <span class="s-kpi__icon" [style]="genreStyle(topGenre)"></span>
-                                        }
+                                        <i class="las la-angle-right s-kpi__chev" aria-hidden="true"></i>
                                     </span>
                                     <span class="s-kpi__body">
                                         <span class="s-kpi__name">{{ topGenre }}</span>
                                         <span class="s-kpi__sub">{{ genreShare }}</span>
                                     </span>
+                                    @if (report.genres[0]) {
+                                        <span class="s-kpi__pic" [style]="genreStyle(topGenre)"></span>
+                                    } @else {
+                                        <span class="s-kpi__pic"></span>
+                                    }
                                 </button>
-                                <button class="s-kpi" (click)="openList('artists')">
-                                    <span class="s-kpi__top"><span class="s-kpi__label">Artists</span></span>
-                                    <span class="s-kpi__body">
-                                        <span class="s-kpi__big">{{ report.artists.length.toLocaleString() }}</span>
-                                        <span class="s-kpi__sub is-up">{{ newText(extras.newArtists) }}</span>
-                                    </span>
-                                </button>
-                                <button class="s-kpi" (click)="openList('songs')">
-                                    <span class="s-kpi__top"><span class="s-kpi__label">Songs</span></span>
-                                    <span class="s-kpi__body">
-                                        <span class="s-kpi__big">{{ report.songs.length.toLocaleString() }}</span>
-                                        <span class="s-kpi__sub is-up">{{ newText(extras.newSongs) }}</span>
-                                    </span>
-                                </button>
-                                <button class="s-kpi" (click)="topArtist && openArtist(topArtist)">
+                                <button class="s-kpi s-kpi--pic" (click)="topArtist && openArtist(topArtist)">
                                     <span class="s-kpi__top">
                                         <span class="s-kpi__label">Top artist</span>
-                                        @if (topArtist) {
-                                            <span class="s-kpi__art is-round">
-                                                @if (topArtistPhoto) {
-                                                    <img [src]="topArtistPhoto" alt="" (error)="topArtistPhoto = ''" />
-                                                } @else {
-                                                    <app-mobile-album-art
-                                                        [track]="trackFor(topArtist.path)"
-                                                        [label]="topArtist.artist"
-                                                        [size]="120"
-                                                    ></app-mobile-album-art>
-                                                }
-                                            </span>
-                                        }
+                                        <i class="las la-angle-right s-kpi__chev" aria-hidden="true"></i>
                                     </span>
                                     <span class="s-kpi__body">
                                         <span class="s-kpi__name">{{ topArtist?.artist ?? '–' }}</span>
                                         <span class="s-kpi__sub">{{ topArtist ? fmtTime(topArtist.playtimeMs) : '' }}</span>
                                     </span>
+                                    <span class="s-kpi__pic is-round">
+                                        @if (topArtist) {
+                                            @if (topArtistPhoto) {
+                                                <img [src]="topArtistPhoto" alt="" (error)="topArtistPhoto = ''" />
+                                            } @else {
+                                                <app-mobile-album-art
+                                                    [track]="trackFor(topArtist.path)"
+                                                    [label]="topArtist.artist"
+                                                    [size]="400"
+                                                ></app-mobile-album-art>
+                                            }
+                                        }
+                                    </span>
                                 </button>
-                                <button class="s-kpi" (click)="topSongs.length && playSongs(topSongs, 0)">
+                                <button class="s-kpi s-kpi--pic" (click)="topSongs.length && playSongs(topSongs, 0)">
                                     <span class="s-kpi__top">
                                         <span class="s-kpi__label">Top song</span>
-                                        @if (topSongs[0]; as s) {
-                                            <span class="s-kpi__art">
-                                                <app-mobile-album-art
-                                                    [track]="trackFor(s.path)"
-                                                    [label]="s.album"
-                                                    [size]="120"
-                                                ></app-mobile-album-art>
-                                            </span>
-                                        }
+                                        <i class="las la-angle-right s-kpi__chev" aria-hidden="true"></i>
                                     </span>
                                     <span class="s-kpi__body">
                                         <span class="s-kpi__name">{{ topSongs[0]?.song ?? '–' }}</span>
@@ -239,6 +237,11 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                                                 {{ s.artist }} · {{ s.plays }} {{ s.plays === 1 ? 'play' : 'plays' }}
                                             }
                                         </span>
+                                    </span>
+                                    <span class="s-kpi__pic is-cover">
+                                        @if (topSongs[0]; as s) {
+                                            <app-mobile-album-art [track]="trackFor(s.path)" [label]="s.album" [size]="400"></app-mobile-album-art>
+                                        }
                                     </span>
                                 </button>
                             </div>
@@ -496,16 +499,29 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 grid-template-columns: 1fr 1fr;
                 gap: 10px;
             }
+            /* Listened, Artists and Songs stacked beside the Top genre picture tile. */
+            .s-kpis__stack {
+                display: grid;
+                grid-template-rows: 1fr 1fr 1fr;
+                gap: 10px;
+                min-width: 0;
+            }
             .s-kpi {
                 display: flex;
                 flex-direction: column;
                 justify-content: space-between;
                 gap: 2px;
                 min-width: 0;
-                height: 112px;
-                padding: 14px 16px;
+                min-height: 0;
+                padding: 10px 14px;
                 border-radius: 20px;
                 background: var(--m-card);
+            }
+            /* Picture tiles: label, name, then a picture as wide as the tile (like Spotify's). */
+            .s-kpi--pic {
+                justify-content: flex-start;
+                gap: 10px;
+                padding: 14px 14px 16px;
             }
             .s-kpi:active,
             .s-bar-row:active,
@@ -538,7 +554,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 font-variant-numeric: tabular-nums;
             }
             .s-kpi__big {
-                font-size: 26px;
+                font-size: 22px;
                 letter-spacing: -0.3px;
             }
             .s-kpi__name {
@@ -556,23 +572,34 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             .s-kpi__sub.is-up {
                 color: #8fd0a6;
             }
-            .s-kpi__icon,
-            .s-kpi__art {
-                flex: none;
-                width: 36px;
-                height: 36px;
+            .s-kpi__chev {
+                font-size: 18px;
+                color: var(--m-text2);
+            }
+            .s-kpi--pic .s-kpi__body {
+                margin-top: -6px;
+            }
+            .s-kpi--pic .s-kpi__name {
+                font-size: 20px;
+                letter-spacing: -0.3px;
+            }
+            .s-kpi__pic {
+                display: block;
+                width: 100%;
+                aspect-ratio: 1;
                 border-radius: 10px;
                 overflow: hidden;
-            }
-            .s-kpi__art {
-                border-radius: 8px;
                 background: var(--m-card-hi);
             }
-            .s-kpi__art.is-round {
+            .s-kpi__pic.is-cover {
+                border-radius: 6px;
+                box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+            }
+            .s-kpi__pic.is-round {
                 border-radius: 50%;
             }
-            .s-kpi__art img,
-            .s-kpi__art app-mobile-album-art,
+            .s-kpi__pic img,
+            .s-kpi__pic app-mobile-album-art,
             .s-bar-row__thumb img,
             .s-bar-row__thumb app-mobile-album-art {
                 display: block;
