@@ -269,7 +269,7 @@
                                                             <app-spotify-icon [size]="16"></app-spotify-icon>
                                                         }
                                                     </div>
-                                                    <div class="m-row__sub">{{ p.name === justImported ? 'Just imported' : p.isSmartPlaylist ? 'Smart playlist, fills itself' : 'Playlist' }}</div>
+                                                    <div class="m-row__sub">{{ playlistSub(p) }}</div>
                                                 </div>
                                             </button>
                                         }

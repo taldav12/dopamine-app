@@ -128,6 +128,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public playlists: PlaylistModel[] = [];
     /** Songs whose covers make up each playlist's picture, by playlist path. */
     public playlistCovers = new Map<string, TrackModel[]>();
+    /** How many songs each playlist has, by playlist path. */
+    public playlistCounts = new Map<string, number>();
     public nowPlayingOpen: boolean = false;
     public addToPlaylistTracks: TrackModel[] | undefined;
     /** The song whose volume sheet is open. */
@@ -939,13 +941,15 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         void this.loadPlaylistCoversAsync(this.playlists);
     }
 
-    /** Reads each playlist's songs once to pick the covers for its picture. */
+    /** Reads each playlist's songs once to pick the covers for its picture and count its songs. */
     private async loadPlaylistCoversAsync(playlists: PlaylistModel[]): Promise<void> {
         const covers = new Map<string, TrackModel[]>();
+        const counts = new Map<string, number>();
         for (const p of playlists) {
-            if (p.isSmartPlaylist) continue;
             try {
-                covers.set(p.path, mosaicTracks((await this.playlistService.getTracksAsync([p])).tracks));
+                const tracks = (await this.playlistService.getTracksAsync([p])).tracks;
+                counts.set(p.path, tracks.length);
+                if (!p.isSmartPlaylist) covers.set(p.path, mosaicTracks(tracks));
             } catch {
                 // Unreadable playlist: it keeps the plain picture.
             }
@@ -953,6 +957,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         if (playlists !== this.playlists) return;
         // The playlist files are read through the native bridge, outside Angular's zone.
         this.zone.run(() => {
+            this.playlistCounts = counts;
             this.playlistCovers = covers;
             this.cd.markForCheck();
         });
@@ -1108,6 +1113,14 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             this.spotifyMissingMemo = { key, tracks: matches.filter((m) => m.status === 'missing').map((m) => m.track) };
         }
         return this.spotifyMissingMemo.tracks;
+    }
+
+    /** "Playlist · 12 songs" under each playlist in Your library. */
+    public playlistSub(p: PlaylistModel): string {
+        if (p.name === this.justImported) return 'Just imported';
+        const kind = p.isSmartPlaylist ? 'Smart playlist' : 'Playlist';
+        const count = this.playlistCounts.get(p.path);
+        return count == undefined ? (p.isSmartPlaylist ? 'Smart playlist, fills itself' : 'Playlist') : `${kind} · ${this.trackCountLabel(count)}`;
     }
 
     public missingSummary(missing: SpotifyTrack[]): string {
