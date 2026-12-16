@@ -1529,7 +1529,10 @@
         margin: 12px 0 0;
         padding: 10px 10px 10px 14px;
         border-radius: 16px;
-        background: var(--m-card);
+        // See-through, so the cover's colour fade shows through it.
+        background: color-mix(in srgb, var(--m-text) 8%, transparent);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
         text-align: left;
         .m-pill {
             height: 36px;
