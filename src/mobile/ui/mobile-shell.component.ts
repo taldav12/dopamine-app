@@ -47,7 +47,7 @@ import { PLAYLIST_FILE_ACCEPT } from '../../app/services/playlist/playlist-trans
 import { TrendingService, TrendingView } from './trending.service';
 import { TrendingPreviewService } from './trending-preview.service';
 import { MobileSpotifyImportComponent, MobileSpotifySyncComponent, SpotifyIconComponent } from './spotify-import.component';
-import { isCsvFile, parseSpotifyCsv, SpotifyPlaylist, spotifyPlaylistId, spotifyShortLink, SpotifyTrack } from './spotify-playlist';
+import { isCsvFile, parseSpotifyCsv, SpotifyPlaylist, spotifyPlaylistId, spotifyShortLink } from './spotify-playlist';
 import { SpotifyPlaylistsService, SpotifySyncOutcome } from './spotify-playlists.service';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { DopamineNative } from '../native';
@@ -147,8 +147,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     /** What the last Sync changed, for the playlist whose sheet is open. */
     public spotifySync: { path: string; result: SpotifySyncOutcome } | undefined;
     /** The "songs you don't have yet" list on a Spotify playlist's page is open. */
-    public spotifyMissingOpen: boolean = false;
-    private spotifyMissingMemo?: { key: string; tracks: SpotifyTrack[] };
+    public spotifyMissingOpen: boolean = true;
+    /** Show every missing song, not only the first 5. */
+    public spotifyMissingAll: boolean = false;
+    private spotifyMissingMemo?: { key: string; tracks: ChartSong[] };
     /** The "Add a playlist" sheet: new, smart or import. */
     public addPlaylistOpen: boolean = false;
     @ViewChild('playlistFileInput') public playlistFileInput?: ElementRef<HTMLInputElement>;
@@ -293,7 +295,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             this.stacks[tab] = [{ kind: 'root' }];
         }
         if (tab !== 'library') this.justImported = '';
-        if (tab !== 'home') this.trendingPreviews.stop();
+        // A preview stops when you leave the screen it was started on.
+        if (tab !== this.tab || tab !== 'home') this.trendingPreviews.stop();
         if (tab === 'home') {
             void this.trendingService.refreshIfStaleAsync();
             this.mixesService.refresh();
@@ -364,6 +367,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         }
         if (this.canGoBack) {
             this.stacks[this.tab] = this.stacks[this.tab].slice(0, -1);
+            this.trendingPreviews.stop();
             return true;
         }
         // The stats screen's own pages: artist or album, then the top lists.
@@ -409,6 +413,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     }
 
     public async openPlaylistAsync(playlist: PlaylistModel): Promise<void> {
+        this.spotifyMissingAll = false;
         const tracks = (await this.playlistService.getTracksAsync([playlist])).tracks;
         this.push({ kind: 'playlist', playlist, tracks });
     }
@@ -1103,14 +1108,22 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return `Checked ${day}, ${time}${link.autoSync ? ' · syncs daily' : ''}`;
     }
 
-    /** Spotify songs of a linked playlist that aren't on the phone. */
-    public spotifyMissing(path: string): SpotifyTrack[] {
+    /**
+     * Spotify songs of a linked playlist that aren't on the phone, shaped like trending songs so
+     * they get covers and 30-second previews the same way.
+     */
+    public spotifyMissing(path: string): ChartSong[] {
         const link = this.spotify.linkFor(path);
         if (!link) return [];
         const key = `${path}|${link.syncedAt}|${this.library.version}`;
         if (this.spotifyMissingMemo?.key !== key) {
             const matches = this.spotify.match({ id: link.id, name: link.name, owner: link.owner, tracks: link.tracks }, this.library.tracks);
-            this.spotifyMissingMemo = { key, tracks: matches.filter((m) => m.status === 'missing').map((m) => m.track) };
+            const tracks: ChartSong[] = matches
+                .filter((m) => m.status === 'missing')
+                .map((m, i) => ({ rank: i + 1, title: m.track.title, artist: m.track.artist, move: 'none' }));
+            this.spotifyMissingMemo = { key, tracks };
+            // Covers and previews, looked up once and saved on the phone.
+            if (tracks.length > 0) void this.trendingPreviews.lookupAsync(tracks, this.trendingService.region);
         }
         return this.spotifyMissingMemo.tracks;
     }
@@ -1123,7 +1136,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return count == undefined ? (p.isSmartPlaylist ? 'Smart playlist, fills itself' : 'Playlist') : `${kind} · ${this.trackCountLabel(count)}`;
     }
 
-    public missingSummary(missing: SpotifyTrack[]): string {
+    public missingSummary(missing: ChartSong[]): string {
         if (missing.length === 1) return missing[0].title;
         if (missing.length === 2) return `${missing[0].title} and ${missing[1].title}`;
         return `${missing[0].title}, ${missing[1].title} and ${missing.length - 2} more`;
