@@ -43,13 +43,13 @@ import { FavoritesKeeperService } from './favorites-keeper.service';
             .m-pill--accent {
                 background: var(--m-accent);
                 border-color: var(--m-accent) !important;
-                color: #fff;
+                color: var(--m-on-accent, #0b1420);
             }
         `,
     ],
     template: `
         <div class="m-scroll m-settings">
-            <h2>library</h2>
+            <h2>Library</h2>
             <div class="m-setgroup">
             <div class="m-set">
                 <div class="m-set__text">
@@ -57,7 +57,7 @@ import { FavoritesKeeperService } from './favorites-keeper.service';
                     <div class="m-set__sub">{{ library.tracks.length }} songs, {{ library.albums.length }} albums</div>
                 </div>
                 <button class="m-pill" [disabled]="indexing.isIndexingCollection" (click)="rescanAsync()">
-                    <i class="las la-sync" [class.m-spin]="indexing.isIndexingCollection"></i> {{ indexing.isIndexingCollection ? 'scanning' : 'rescan' }}
+                    <i class="las la-sync" [class.m-spin]="indexing.isIndexingCollection"></i> {{ indexing.isIndexingCollection ? 'Scanning' : 'Rescan' }}
                 </button>
             </div>
 
@@ -95,7 +95,7 @@ import { FavoritesKeeperService } from './favorites-keeper.service';
             </label>
 
             </div>
-            <h2>audio</h2>
+            <h2>Audio</h2>
             <div class="m-setgroup">
             <label class="m-set">
                 <i class="las la-headphones"></i>
@@ -107,7 +107,7 @@ import { FavoritesKeeperService } from './favorites-keeper.service';
             </label>
 
             </div>
-            <h2>widgets</h2>
+            <h2>Widgets</h2>
             <div class="m-setgroup">
             <div class="m-set m-set--slider">
                 <div class="m-set__text">
@@ -133,7 +133,7 @@ import { FavoritesKeeperService } from './favorites-keeper.service';
             </div>
 
             </div>
-            <h2>in the car</h2>
+            <h2>In the car</h2>
             <div class="m-setgroup">
             <div class="m-set">
                 <i class="las la-car"></i>
@@ -157,7 +157,7 @@ import { FavoritesKeeperService } from './favorites-keeper.service';
             </div>
 
             </div>
-            <h2>online</h2>
+            <h2>Online</h2>
             <div class="m-setgroup">
             <label class="m-set">
                 <div class="m-set__text">
@@ -196,7 +196,7 @@ import { FavoritesKeeperService } from './favorites-keeper.service';
             </button>
 
             </div>
-            <h2>backup</h2>
+            <h2>Backup</h2>
             <div class="m-setgroup">
             <button class="m-set m-set--action" [disabled]="backupBusy" (click)="backUpAsync()">
                 <i class="las la-download"></i>
@@ -222,7 +222,7 @@ import { FavoritesKeeperService } from './favorites-keeper.service';
             </button>
 
             </div>
-            <h2>about</h2>
+            <h2>About</h2>
             <div class="m-setgroup">
             <div class="m-set">
                 <div class="m-set__text">

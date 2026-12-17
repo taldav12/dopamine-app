@@ -48,8 +48,8 @@ import { DopamineNative } from '../native';
                 </span>
             </label>
             <div class="m-xfer__buttons">
-                <button class="m-pill m-xfer__grow" [disabled]="busy" (click)="saveAsync()"><i class="las la-download"></i> save to Downloads</button>
-                <button class="m-pill m-pill--accent m-xfer__grow" [disabled]="busy" (click)="shareAsync()"><i class="las la-share-alt"></i> share…</button>
+                <button class="m-pill m-xfer__grow" [disabled]="busy" (click)="saveAsync()"><i class="las la-download"></i> Save to Downloads</button>
+                <button class="m-pill m-pill--accent m-xfer__grow" [disabled]="busy" (click)="shareAsync()"><i class="las la-share-alt"></i> Share…</button>
             </div>
             <div class="m-xfer__note">Share sends the file to Drive, WhatsApp, email or your computer.</div>
         </div>
@@ -127,11 +127,11 @@ export class MobilePlaylistExportComponent implements OnInit {
                     <div class="m-xfer__clash">
                         <div class="m-xfer__clash-text">You already have a playlist called "{{ name.trim() }}"</div>
                         <div class="m-xfer__chips">
-                            <button class="m-xfer__chip" [class.is-on]="mode === 'keepBoth'" (click)="mode = 'keepBoth'">keep both</button>
+                            <button class="m-xfer__chip" [class.is-on]="mode === 'keepBoth'" (click)="mode = 'keepBoth'">Keep both</button>
                             @if (preview.smartPlaylistXml == undefined) {
-                                <button class="m-xfer__chip" [class.is-on]="mode === 'add'" (click)="mode = 'add'">add to existing</button>
+                                <button class="m-xfer__chip" [class.is-on]="mode === 'add'" (click)="mode = 'add'">Add to existing</button>
                             }
-                            <button class="m-xfer__chip" [class.is-on]="mode === 'replace'" (click)="mode = 'replace'">replace</button>
+                            <button class="m-xfer__chip" [class.is-on]="mode === 'replace'" (click)="mode = 'replace'">Replace</button>
                         </div>
                     </div>
                 }
@@ -165,7 +165,7 @@ export class MobilePlaylistExportComponent implements OnInit {
                 }
             </div>
             <div class="m-xfer__buttons">
-                <button class="m-pill m-xfer__grow" (click)="close.emit()">cancel</button>
+                <button class="m-pill m-xfer__grow" (click)="close.emit()">Cancel</button>
                 <button class="m-pill m-pill--accent m-xfer__grow2" [disabled]="busy || !canImport" (click)="importAsync()">{{ buttonLabel }}</button>
             </div>
         </div>
@@ -201,10 +201,10 @@ export class MobilePlaylistImportComponent implements OnInit {
     }
 
     public get buttonLabel(): string {
-        if (this.busy) return 'importing…';
-        if (this.preview.smartPlaylistXml != undefined) return 'import';
+        if (this.busy) return 'Importing…';
+        if (this.preview.smartPlaylistXml != undefined) return 'Import';
         const n = this.preview.found.length + (this.keepMissing ? this.preview.missing.length : 0);
-        return `import ${this.countLabel(n)}`;
+        return `Import ${this.countLabel(n)}`;
     }
 
     public countLabel(n: number): string {

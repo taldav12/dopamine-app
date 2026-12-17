@@ -38,13 +38,13 @@ interface Choice {
                         (keyup.enter)="createAsync()"
                         autofocus
                     />
-                    <button class="m-pill m-pill--accent" (click)="createAsync()">create</button>
+                    <button class="m-pill m-pill--accent" (click)="createAsync()">Create</button>
                 </div>
                 @if (error) {
                     <div class="m-error">{{ error }}</div>
                 }
             } @else {
-                <button class="m-sheet__item m-sheet__item--accent" (click)="creating = true"><i class="las la-plus"></i> new playlist</button>
+                <button class="m-sheet__item m-sheet__item--accent" (click)="creating = true"><i class="las la-plus"></i> New playlist</button>
             }
             <div class="m-sheet__list">
                 @for (c of choices; track c.playlist.path) {
@@ -61,7 +61,7 @@ interface Choice {
                 <div class="m-check is-disabled">
                     <span class="m-check__box m-check__box--smart"><i class="las la-heart"></i></span>
                     <span class="m-check__name">Favorites</span>
-                    <span class="m-check__count">use the heart</span>
+                    <span class="m-check__count">Use the heart</span>
                 </div>
             </div>
         </div>
