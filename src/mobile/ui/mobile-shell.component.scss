@@ -2503,31 +2503,21 @@
             }
         }
     }
-    .m-trend__years {
-        display: flex;
-        gap: 6px;
-        margin: 8px -16px 0;
-        padding: 0 16px;
-        overflow-x: auto;
-        scrollbar-width: none;
-        &::-webkit-scrollbar {
-            display: none;
-        }
-        button {
-            flex: 0 0 auto;
-            height: 30px;
-            padding: 0 14px;
-            border: 0;
-            border-radius: 999px;
-            background: color-mix(in srgb, var(--m-text) 8%, transparent);
-            font-size: 13px;
-            font-weight: 600;
-            color: var(--m-text2);
-            &.is-on {
-                background: var(--m-text);
-                color: var(--m-bg);
-            }
-        }
+    .m-trend__periods {
+        position: relative;
+    }
+    .m-trend__menu-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 5;
+    }
+    .m-menu.m-trend__menu {
+        top: 40px;
+        left: auto;
+        right: 0;
+        min-width: 140px;
+        max-height: 320px;
+        overflow-y: auto;
     }
     .m-trend__note {
         font-size: 12px;

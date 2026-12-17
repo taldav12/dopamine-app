@@ -590,23 +590,39 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     public readonly trendingYears = trendingYears();
 
-    public get trendingCanPickYear(): boolean {
-        return this.trendingService.canPickYear;
+    public trendingYearMenuOpen = false;
+
+    /** On Global, the Year pill opens a year list (like the stats tab); countries only have all-time. */
+    public get trendingYearMenu(): boolean {
+        return this.trendingService.region === 'global';
     }
 
-    /** The year chip that's on; this year when none was picked. */
+    /** The year pill's label once Year is on: the picked year. */
+    public get trendingYearChip(): string {
+        const y = this.trendingYear;
+        return this.trendingYears.find((o) => o.year === y)?.label ?? String(y);
+    }
+
+    public toggleTrendingYearMenu(): void {
+        this.trendingYearMenuOpen = !this.trendingYearMenuOpen;
+    }
+
+    /** The year that's picked; this year when none was. */
     public get trendingYear(): number {
         return this.trendingService.year || new Date().getFullYear();
     }
 
     public setTrendingYear(y: number): void {
-        if (y === this.trendingYear) return;
+        this.trendingYearMenuOpen = false;
+        if (y === this.trendingYear && this.trendingService.period === 'year') return;
         this.trendingService.year = y;
+        this.setTrendingPeriod('year');
         this.trendingPage = 0;
         this.trendingPreviews.stop();
     }
 
     public setTrendingRegion(r: TrendingRegion): void {
+        this.trendingYearMenuOpen = false;
         this.trendingService.region = r;
         this.trendingPage = 0;
     }
