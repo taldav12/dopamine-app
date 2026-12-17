@@ -35,6 +35,8 @@ interface MobileSettingsData {
     trendingPeriod: 'day' | 'week' | 'year';
     // ... and for the worldwide year list, which year (0: this year).
     trendingYear: number;
+    // ... and for the US year list (Billboard Year-End Hot 100), which year (0: this year).
+    trendingYearUs: number;
 }
 
 const DEFAULTS: MobileSettingsData = {
@@ -54,6 +56,7 @@ const DEFAULTS: MobileSettingsData = {
     trendingRegion: 'global',
     trendingPeriod: 'day',
     trendingYear: 0,
+    trendingYearUs: 0,
 };
 
 /** Settings that only exist in the Android version. */
@@ -174,6 +177,17 @@ export class MobileSettingsStore {
 
     public set trendingYear(v: number) {
         this.data.trendingYear = v;
+        this.save();
+    }
+
+    /** 0 means this year. */
+    public get trendingYearUs(): number {
+        const y = Number(this.data.trendingYearUs);
+        return Number.isInteger(y) && y >= 1960 && y <= new Date().getFullYear() ? y : 0;
+    }
+
+    public set trendingYearUs(v: number) {
+        this.data.trendingYearUs = v;
         this.save();
     }
 

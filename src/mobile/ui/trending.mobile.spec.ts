@@ -1,4 +1,4 @@
-import { ChartSong, kworbChartDate, kworbUrl, parseKworbYear, libraryIndex, TRENDING_MAX, parseDeezerSearch, parseItunesSearch, previewExpired, previewKey, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists, trendingYearLabel, trendingYears } from './trending';
+import { ChartSong, kworbChartDate, kworbUrl, parseKworbYear, libraryIndex, TRENDING_MAX, parseDeezerSearch, parseItunesSearch, previewExpired, previewKey, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists, trendingYearLabel, trendingYears, billboardYears, billboardYearEndUrl, parseBillboardYearEnd, parseWikipediaYearEnd, wikipediaYearEndUrl } from './trending';
 
 const PAGE = `<html><body><span>Spotify Daily Chart - Global - 2026/12/11</span>
 <table id="spotifydaily" class="sortable"><thead><tr><th>Pos</th><th>P+</th><th>Artist and Title</th><th>Days</th></tr></thead><tbody>
@@ -130,6 +130,43 @@ describe('trending now', () => {
         it('keys a song the same however its title is written', () => {
             expect(previewKey({ title: 'Hollow Heart (feat. J. Ren)', artist: 'Kaia Brook, J. Ren' })).toBe(previewKey(song));
         });
+    });
+
+    it('reads Billboard year-end pages, and Wikipedia when needed', () => {
+        const row = (rank: number, title: string, artist: string) => `
+            <div class="o-chart-results-list-row-container">
+              <ul class="o-chart-results-list-row">
+                <li class="o-chart-results-list__item"><span class="c-label a-font-primary-bold-l">${rank}</span></li>
+                <li class="o-chart-results-list__item">
+                  <h3 id="title-of-a-story" class="c-title a-no-trucate">
+                    ${title}
+                  </h3>
+                  <span class="c-label a-no-trucate a-font-primary-s">
+                    ${artist}
+                  </span>
+                </li>
+              </ul>
+            </div>`;
+        const bb = `<html><body>${row(1, 'Lose Control', 'Teddy Swims')}${row(2, 'A Bar Song (Tipsy)', 'Shaboozey')}${row(3, 'Hips Don&#039;t Lie', 'Shakira Featuring Wyclef Jean')}</body></html>`;
+        expect(parseBillboardYearEnd(bb)).toEqual([
+            { rank: 1, title: 'Lose Control', artist: 'Teddy Swims', move: 'none' },
+            { rank: 2, title: 'A Bar Song (Tipsy)', artist: 'Shaboozey', move: 'none' },
+            { rank: 3, title: "Hips Don't Lie", artist: 'Shakira Featuring Wyclef Jean', move: 'none' },
+        ]);
+        const wiki = `<table class="wikitable sortable"><tbody>
+            <tr><th>No.</th><th>Title</th><th>Artist(s)</th></tr>
+            <tr><th>1</th><td>"<a href="/wiki/x">Lose Control</a>"</td><td><a href="/wiki/y">Teddy Swims</a></td></tr>
+            <tr><td>2</td><td>"A Bar Song (Tipsy)"</td><td>Shaboozey</td></tr>
+        </tbody></table>`;
+        expect(parseWikipediaYearEnd(wiki)).toEqual([
+            { rank: 1, title: 'Lose Control', artist: 'Teddy Swims', move: 'none' },
+            { rank: 2, title: 'A Bar Song (Tipsy)', artist: 'Shaboozey', move: 'none' },
+        ]);
+        expect(billboardYearEndUrl(1999)).toBe('https://www.billboard.com/charts/year-end/1999/hot-100-songs/');
+        expect(wikipediaYearEndUrl(1999)).toBe('https://en.wikipedia.org/wiki/Billboard_Year-End_Hot_100_singles_of_1999');
+        const years = billboardYears(new Date(2026, 11, 17));
+        expect(years[0].year).toBe(2026);
+        expect(years[years.length - 1].year).toBe(1960);
     });
 
     it('offers every year back to 2010, then 2005–09', () => {

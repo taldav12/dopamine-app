@@ -42,6 +42,72 @@ export function trendingYearLabel(year: number): string {
     return year === TRENDING_EARLY_YEARS ? '2005–2009' : String(year);
 }
 
+/** The oldest year the US list (Billboard Year-End Hot 100) is offered for. */
+export const BILLBOARD_FIRST_YEAR = 1960;
+
+/** The US years you can pick under "Year", newest first. */
+export function billboardYears(now: Date = new Date()): { year: number; label: string }[] {
+    const out: { year: number; label: string }[] = [];
+    for (let y = now.getFullYear(); y >= BILLBOARD_FIRST_YEAR; y--) out.push({ year: y, label: String(y) });
+    return out;
+}
+
+export function billboardYearEndUrl(year: number): string {
+    return `https://www.billboard.com/charts/year-end/${year}/hot-100-songs/`;
+}
+
+/** The same list on Wikipedia, for years Billboard's site doesn't have or can't be read. */
+export function wikipediaYearEndUrl(year: number): string {
+    return `https://en.wikipedia.org/wiki/Billboard_Year-End_Hot_100_singles_of_${year}`;
+}
+
+/**
+ * Billboard's year-end chart page: one "o-chart-results-list-row-container" per song, with the
+ * title in h3#title-of-a-story and the artist in the first c-label span after it.
+ */
+export function parseBillboardYearEnd(html: string): ChartSong[] {
+    const out: ChartSong[] = [];
+    const parts = html.split(/class="[^"]*o-chart-results-list-row-container/i).slice(1);
+    for (const part of parts) {
+        const h3 = /<h3[^>]*id="title-of-a-story"[^>]*>([\s\S]*?)<\/h3>/i.exec(part);
+        if (!h3) continue;
+        const title = htmlText(h3[1]);
+        const after = part.slice(h3.index + h3[0].length);
+        let artist = '';
+        for (const m of after.matchAll(/<span[^>]*class="[^"]*c-label[^"]*"[^>]*>([\s\S]*?)<\/span>/gi)) {
+            const t = htmlText(m[1]);
+            if (t && !/^[-\d\s]*$/.test(t) && !/^(new|re-?entry)$/i.test(t)) {
+                artist = t;
+                break;
+            }
+        }
+        if (!title || !artist) continue;
+        out.push({ rank: out.length + 1, title, artist, move: 'none' });
+    }
+    return out;
+}
+
+/**
+ * Wikipedia's "Billboard Year-End Hot 100 singles of <year>" page: a wikitable with
+ * No. | Title (in quotes) | Artist(s).
+ */
+export function parseWikipediaYearEnd(html: string): ChartSong[] {
+    const start = html.search(/<table[^>]*class="[^"]*wikitable/i);
+    if (start < 0) return [];
+    const end = html.indexOf('</table>', start);
+    const body = html.slice(start, end > start ? end : undefined);
+    const out: ChartSong[] = [];
+    for (const row of body.match(/<tr[\s\S]*?<\/tr>/gi) ?? []) {
+        const cells = [...row.matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((m) => htmlText(m[1]));
+        if (cells.length < 3 || !/^\d+$/.test(cells[0])) continue;
+        const title = cells[1].replace(/^["“]+|["”]+$/g, '').trim();
+        const artist = cells[2];
+        if (!title || !artist) continue;
+        out.push({ rank: out.length + 1, title, artist, move: 'none' });
+    }
+    return out;
+}
+
 export function kworbUrl(region: TrendingRegion, period: TrendingPeriod = 'day', year: number = new Date().getFullYear()): string {
     // There's no year list for Israel; its all-time totals stand in.
     // There's no year list for a country; its all-time weekly chart totals stand in.

@@ -6,9 +6,13 @@ import { dayKey } from './mixes';
 import { MobileLibraryService } from './mobile-library.service';
 import { MobileSettingsStore } from './mobile-settings.store';
 import {
+    billboardYearEndUrl,
     ChartSong,
     kworbChartDate,
     kworbUrl,
+    parseBillboardYearEnd,
+    parseWikipediaYearEnd,
+    wikipediaYearEndUrl,
     libraryIndex,
     parseKworbChart,
     parseKworbYear,
@@ -36,7 +40,7 @@ const LASTFM_API_KEY = '';
 interface SavedChart {
     day: string;
     fetchedAt: number;
-    source: 'spotify' | 'lastfm';
+    source: 'spotify' | 'lastfm' | 'billboard';
     songs: ChartSong[];
     /** The chart's own date ("10 Dec"), for the weekly chart. */
     date?: string;
@@ -101,26 +105,29 @@ export class TrendingService {
         void this.refreshIfStaleAsync();
     }
 
-    /** The picked year for the worldwide year list; 0 is this year. */
+    /** The picked year for the chosen region's year list (worldwide or US); 0 is this year. */
     public get year(): number {
-        return this.settings.trendingYear;
+        return this.region === 'us' ? this.settings.trendingYearUs : this.settings.trendingYear;
     }
 
     public set year(y: number) {
         const v = y === new Date().getFullYear() ? 0 : y;
-        if (v === this.settings.trendingYear) return;
-        this.settings.trendingYear = v;
+        if (v === this.year) return;
+        if (this.region === 'us') this.settings.trendingYearUs = v;
+        else this.settings.trendingYear = v;
         this.changedSubject.next();
         void this.refreshIfStaleAsync();
     }
 
-    /** Only the worldwide year list comes per year; countries only have all-time totals. */
+    /** Year lists come per year worldwide (kworb) and for the US (Billboard); Israel only has all-time totals. */
     public get canPickYear(): boolean {
-        return this.period === 'year' && this.region === 'global';
+        return this.period === 'year' && (this.region === 'global' || this.region === 'us');
     }
 
     private get key(): ChartKey {
         const base = `${this.region}|${this.period}`;
+        // The US year list is Billboard's now; "us|year" was the all-time Spotify totals.
+        if (this.period === 'year' && this.region === 'us') return `${base}|bb${this.year}`;
         return this.canPickYear && this.year > 0 ? `${base}|${this.year}` : base;
     }
 
@@ -141,7 +148,9 @@ export class TrendingService {
             const stale = chart.day !== dayKey(Date.now());
             const where = region === 'il' ? 'Israel' : region === 'us' ? 'US' : 'worldwide';
             let label: string;
-            if (period === 'year' && region !== 'global') {
+            if (period === 'year' && region === 'us') {
+                label = `Billboard Year-End Hot 100 · ${chart.year ?? new Date(chart.fetchedAt).getFullYear()}`;
+            } else if (period === 'year' && region !== 'global') {
                 label = `All-time, ${where} · most streamed on the weekly chart`;
             } else if (period === 'year') {
                 label = `Biggest songs released in ${trendingYearLabel(chart.year ?? new Date(chart.fetchedAt).getFullYear())} · worldwide`;
@@ -182,7 +191,9 @@ export class TrendingService {
         try {
             if (!(await OnlinePolicy.isAllowedAsync())) return;
             const chart =
-                period === 'year'
+                period === 'year' && region === 'us'
+                    ? await this.yearFromBillboardAsync(year)
+                    : period === 'year'
                     ? await this.yearFromKworbAsync(region, year)
                     : ((await this.fromKworbAsync(region, period)) ?? (period === 'day' ? await this.fromLastFmAsync(region) : undefined));
             if (chart) {
@@ -229,6 +240,25 @@ export class TrendingService {
             const html = await this.getTextAsync(kworbUrl(region, 'year', year));
             const songs = html ? parseKworbYear(html) : [];
             if (songs.length >= 50) return { day: dayKey(Date.now()), fetchedAt: Date.now(), source: 'spotify', songs: songs.slice(0, KEEP), year };
+        }
+        return undefined;
+    }
+
+    /**
+     * The US year: Billboard's Year-End Hot 100 for the picked year, read from billboard.com, or
+     * from Wikipedia's copy when that can't be read. For this year (0), until Billboard has
+     * published it (early December), last year's.
+     */
+    private async yearFromBillboardAsync(picked: number): Promise<SavedChart | undefined> {
+        const thisYear = new Date().getFullYear();
+        for (const year of picked > 0 ? [picked] : [thisYear, thisYear - 1]) {
+            let html = await this.getTextAsync(billboardYearEndUrl(year));
+            let songs = html ? parseBillboardYearEnd(html) : [];
+            if (songs.length < 50) {
+                html = await this.getTextAsync(wikipediaYearEndUrl(year));
+                songs = html ? parseWikipediaYearEnd(html) : [];
+            }
+            if (songs.length >= 50) return { day: dayKey(Date.now()), fetchedAt: Date.now(), source: 'billboard', songs: songs.slice(0, KEEP), year };
         }
         return undefined;
     }

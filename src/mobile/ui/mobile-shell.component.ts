@@ -51,7 +51,7 @@ import { isCsvFile, parseSpotifyCsv, SpotifyPlaylist, spotifyPlaylistId, spotify
 import { SpotifyPlaylistsService, SpotifySyncOutcome } from './spotify-playlists.service';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { DopamineNative } from '../native';
-import { ChartSong, previewKey, TRENDING_COUNT, TrendingPeriod, TrendingRegion, tileGradient, trendingYears } from './trending';
+import { ChartSong, previewKey, TRENDING_COUNT, TrendingPeriod, TrendingRegion, billboardYears, tileGradient, trendingYears } from './trending';
 
 type Tab = 'home' | 'library' | 'stats' | 'settings';
 type LibraryTab = 'playlists' | 'albums' | 'artists' | 'songs' | 'genres' | 'folders';
@@ -588,13 +588,19 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.trendingPreviews.stop();
     }
 
-    public readonly trendingYears = trendingYears();
+    private readonly worldYears = trendingYears();
+    private readonly usYears = billboardYears();
+
+    /** Worldwide: kworb's lists back to 2005–09. US: Billboard's Year-End Hot 100 back to 1960. */
+    public get trendingYears(): { year: number; label: string }[] {
+        return this.trendingService.region === 'us' ? this.usYears : this.worldYears;
+    }
 
     public trendingYearMenuOpen = false;
 
-    /** On Global, the Year pill opens a year list (like the stats tab); countries only have all-time. */
+    /** On Global and US, the Year pill opens a year list (like the stats tab); Israel only has all-time. */
     public get trendingYearMenu(): boolean {
-        return this.trendingService.region === 'global';
+        return this.trendingService.region !== 'il';
     }
 
     /** The year pill's label once Year is on: the picked year. */
