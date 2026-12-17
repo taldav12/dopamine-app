@@ -2488,7 +2488,8 @@
         display: flex;
         gap: 6px;
         margin-top: 10px;
-        button {
+        // Only the pills: the year list's rows keep the stats tab's menu look.
+        > button {
             flex: 1;
             height: 34px;
             border-radius: 999px;
@@ -2505,11 +2506,6 @@
     }
     .m-trend__periods {
         position: relative;
-    }
-    .m-trend__menu-backdrop {
-        position: fixed;
-        inset: 0;
-        z-index: 5;
     }
     .m-menu.m-trend__menu {
         top: 40px;

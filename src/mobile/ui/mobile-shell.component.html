@@ -162,7 +162,7 @@
                             <div class="m-trend__periods" role="group" aria-label="Chart period">
                                 @for (p of trendingPeriods; track p.id) {
                                     @if (p.id === 'year' && trendingYearMenu) {
-                                        <button [class.is-on]="trendingPeriod === 'year'" [attr.aria-pressed]="trendingPeriod === 'year'" aria-label="Choose a year" (click)="toggleTrendingYearMenu()">
+                                        <button class="m-trend__year-btn" [class.is-on]="trendingPeriod === 'year'" [attr.aria-pressed]="trendingPeriod === 'year'" aria-label="Choose a year" (click)="toggleTrendingYearMenu()">
                                             {{ trendingPeriod === 'year' ? trendingYearChip : 'Year' }} <i class="las la-angle-down m-chip__caret"></i>
                                         </button>
                                     } @else {
@@ -170,7 +170,6 @@
                                     }
                                 }
                                 @if (trendingYearMenuOpen) {
-                                    <div class="m-trend__menu-backdrop" (click)="trendingYearMenuOpen = false"></div>
                                     <div class="m-menu m-trend__menu">
                                         @for (y of trendingYears; track y.year) {
                                             <button class="m-menu__item" [class.is-on]="trendingPeriod === 'year' && trendingYear === y.year" (click)="setTrendingYear(y.year)">

@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import { AlbumModel } from '../../app/services/album/album-model';
@@ -605,6 +605,18 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     public toggleTrendingYearMenu(): void {
         this.trendingYearMenuOpen = !this.trendingYearMenuOpen;
+    }
+
+    /**
+     * A tap anywhere outside the year list closes it, and still does what it was for
+     * (no cover over the screen that swallows the tap).
+     */
+    @HostListener('document:pointerdown', ['$event'])
+    public onDocumentPointerDownForTrendingYear(e: Event): void {
+        if (!this.trendingYearMenuOpen) return;
+        const t = e.target as Element | null;
+        if (t?.closest?.('.m-trend__menu, .m-trend__year-btn')) return;
+        this.trendingYearMenuOpen = false;
     }
 
     /** The year that's picked; this year when none was. */
