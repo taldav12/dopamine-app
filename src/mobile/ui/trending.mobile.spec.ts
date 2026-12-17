@@ -1,4 +1,4 @@
-import { ChartSong, kworbChartDate, kworbUrl, parseKworbYear, libraryIndex, TRENDING_MAX, parseDeezerSearch, parseItunesSearch, previewExpired, previewKey, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists, trendingYearLabel, trendingYears, billboardYears, billboardYearEndUrl, parseBillboardYearEnd, parseWikipediaYearEnd, wikipediaYearEndUrl } from './trending';
+import { findOwned, markOwned, ChartSong, kworbChartDate, kworbUrl, parseKworbYear, libraryIndex, TRENDING_MAX, parseDeezerSearch, parseItunesSearch, previewExpired, previewKey, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists, trendingYearLabel, trendingYears, billboardYears, billboardYearEndUrl, parseBillboardYearEnd, parseWikipediaYearEnd, wikipediaYearEndUrl } from './trending';
 
 const PAGE = `<html><body><span>Spotify Daily Chart - Global - 2026/12/11</span>
 <table id="spotifydaily" class="sortable"><thead><tr><th>Pos</th><th>P+</th><th>Artist and Title</th><th>Days</th></tr></thead><tbody>
@@ -167,6 +167,19 @@ describe('trending now', () => {
         const years = billboardYears(new Date(2026, 11, 17));
         expect(years[0].year).toBe(2026);
         expect(years[years.length - 1].year).toBe(1960);
+    });
+
+    it('keeps songs you have in place and marks them', () => {
+        const chart: ChartSong[] = [
+            { rank: 1, title: 'Lose Control', artist: 'Teddy Swims', move: 'none' },
+            { rank: 2, title: 'Espresso', artist: 'Sabrina Carpenter', move: 'none' },
+        ];
+        const lib = [{ title: 'Espresso (Radio Edit)', artists: ['Sabrina Carpenter'], id: 7 }];
+        const marked = markOwned(chart, libraryIndex(lib), 10);
+        expect(marked.map((s) => s.owned)).toEqual([false, true]);
+        expect(marked.map((s) => s.rank)).toEqual([1, 2]);
+        expect(findOwned(marked[1], lib)?.id).toBe(7);
+        expect(findOwned(marked[0], lib)).toBeUndefined();
     });
 
     it('offers every year back to 2010, then 2005–09', () => {

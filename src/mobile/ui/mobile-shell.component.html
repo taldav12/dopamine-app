@@ -188,11 +188,12 @@
                                 @for (s of trendingShown; track s.rank; let i = $index) {
                                     <div
                                         class="m-trend__row"
-                                        [class.can-play]="trendingHasPreview(s)"
+                                        [class.can-play]="trendingCanPlay(s)"
+                                        [class.is-owned]="s.owned"
                                         [class.is-playing]="trendingIsPlaying(s)"
-                                        [attr.role]="trendingHasPreview(s) ? 'button' : null"
-                                        [attr.aria-label]="trendingHasPreview(s) ? (trendingIsPlaying(s) ? 'Stop preview' : 'Play a 30-second preview') : null"
-                                        (click)="trendingHasPreview(s) && toggleTrendingPreview(s)"
+                                        [attr.role]="trendingCanPlay(s) ? 'button' : null"
+                                        [attr.aria-label]="s.owned ? 'Play your copy' : trendingHasPreview(s) ? (trendingIsPlaying(s) ? 'Stop preview' : 'Play a 30-second preview') : null"
+                                        (click)="tapTrending(s)"
                                     >
                                         <span class="m-trend__rank" [class.is-top]="trendingOffset + i < 3">{{ trendingOffset + i + 1 }}</span>
                                         <span class="m-trend__tile" [style.background]="trendingTile(s)">
@@ -201,7 +202,7 @@
                                             } @else {
                                                 <i class="las la-music"></i>
                                             }
-                                            @if (trendingHasPreview(s)) {
+                                            @if (trendingCanPlay(s)) {
                                                 <span class="m-trend__play">
                                                     @if (trendingIsPlaying(s)) {
                                                         <i class="las" [class.la-spinner]="trendingPreviewStarting" [class.la-stop]="!trendingPreviewStarting"></i>
@@ -216,7 +217,12 @@
                                         </span>
                                         <span class="m-trend__text">
                                             <span class="m-trend__title" dir="auto">{{ s.title }}</span>
-                                            <span class="m-trend__artist" dir="auto">{{ s.artist }}</span>
+                                            <span class="m-trend__by">
+                                                @if (s.owned) {
+                                                    <svg class="m-trend__owned" viewBox="0 0 24 24" role="img" aria-label="In your library"><path d="M5 4v16M9 4v16M13.5 4.5l4.5 15" /></svg>
+                                                }
+                                                <span class="m-trend__artist" dir="auto">{{ s.artist }}</span>
+                                            </span>
                                         </span>
                                         <span class="m-trend__move">
                                             @switch (s.move) {
@@ -241,7 +247,7 @@
                                     </div>
                                 }
                             </div>
-                            <div class="m-trend__foot">Only songs that aren't in your library. Updates once a day. Tap a song to hear 30 seconds.</div>
+                            <div class="m-trend__foot">Songs with the library icon are already yours: tap to play them. Tap the others to hear 30 seconds. Updates once a day.</div>
                         } @else {
                             <div class="m-trend m-trend--empty">
                                 <i class="las" [class.la-wifi]="!trendingLoading" [class.la-spinner]="trendingLoading"></i>
