@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { CapacitorHttp } from '@capacitor/core';
 import { Observable, Subject } from 'rxjs';
+import { TrackModel } from '../../app/services/track/track-model';
 import { OnlinePolicy } from '../../app/common/io/online-policy';
 import { dayKey } from './mixes';
 import { MobileLibraryService } from './mobile-library.service';
@@ -17,7 +18,8 @@ import {
     parseKworbChart,
     parseKworbYear,
     parseLastFmChart,
-    pickTrending,
+    findOwned,
+    markOwned,
     TRENDING_MAX,
     TrendingPeriod,
     TrendingRegion,
@@ -160,13 +162,23 @@ export class TrendingService {
                 label = `${chart.source === 'lastfm' ? 'Last.fm chart' : 'Spotify daily chart'}, ${where} · today`;
             }
             view = {
-                songs: pickTrending(chart.songs, index, TRENDING_MAX),
+                songs: markOwned(chart.songs, index, TRENDING_MAX),
                 note: stale ? `Offline · from ${this.dayLabel(chart.fetchedAt)}` : label,
                 stale,
             };
         }
         this.memo = { key, view };
         return view;
+    }
+
+    /** The library song a shelf song stands for, when it's one you have. */
+    public ownedTrack(s: ChartSong): TrackModel | undefined {
+        if (!s.owned) return undefined;
+        const hit = findOwned(
+            s,
+            this.library.tracks.map((t) => ({ title: t.rawTitle || t.title, artists: t.rawArtists, track: t })),
+        );
+        return hit?.track;
     }
 
     private dayLabel(ms: number): string {

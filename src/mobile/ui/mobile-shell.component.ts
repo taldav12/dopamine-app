@@ -563,6 +563,21 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         void this.trendingPreviews.toggleAsync(s);
     }
 
+    /** A song you have plays your own copy; the others play their 30-second preview. */
+    public trendingCanPlay(s: ChartSong): boolean {
+        return !!s.owned || this.trendingHasPreview(s);
+    }
+
+    public tapTrending(s: ChartSong): void {
+        const track = this.trendingService.ownedTrack(s);
+        if (track) {
+            this.trendingPreviews.stop();
+            void this.playListAsync([track], 0);
+            return;
+        }
+        if (this.trendingHasPreview(s)) this.toggleTrendingPreview(s);
+    }
+
     public get trendingRegion(): TrendingRegion {
         return this.trendingService.region;
     }

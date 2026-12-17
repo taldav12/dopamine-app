@@ -13,6 +13,8 @@ export interface ChartSong {
     title: string;
     artist: string;
     move: TrendingMove;
+    /** Set on the shelf's songs: already in the library. */
+    owned?: boolean;
 }
 
 export interface LibrarySong {
@@ -271,6 +273,18 @@ export function isInLibrary(song: ChartSong, index: Map<string, Set<string>>): b
 /** The first `count` chart songs that aren't in the library, keeping their chart order. */
 export function pickTrending(chart: ChartSong[], index: Map<string, Set<string>>, count: number = TRENDING_COUNT): ChartSong[] {
     return chart.filter((s) => !isInLibrary(s, index)).slice(0, count);
+}
+
+/** The first `count` chart songs, in chart order, each marked when it's already in the library. */
+export function markOwned(chart: ChartSong[], index: Map<string, Set<string>>, count: number = TRENDING_COUNT): ChartSong[] {
+    return chart.slice(0, count).map((s) => ({ ...s, owned: isInLibrary(s, index) }));
+}
+
+/** The library song a chart song matched (same title, an artist in common), to play it. */
+export function findOwned<T extends LibrarySong>(song: ChartSong, songs: T[]): T | undefined {
+    const title = normalizeTitle(song.title);
+    const artists = new Set(splitArtists(song.artist));
+    return songs.find((s) => normalizeTitle(s.title) === title && s.artists.some((a) => splitArtists(a).some((x) => artists.has(x))));
 }
 
 /** A colour for the song's tile, the same every day. */
