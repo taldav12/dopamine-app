@@ -2503,6 +2503,32 @@
             }
         }
     }
+    .m-trend__years {
+        display: flex;
+        gap: 6px;
+        margin: 8px -16px 0;
+        padding: 0 16px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        &::-webkit-scrollbar {
+            display: none;
+        }
+        button {
+            flex: 0 0 auto;
+            height: 30px;
+            padding: 0 14px;
+            border: 0;
+            border-radius: 999px;
+            background: color-mix(in srgb, var(--m-text) 8%, transparent);
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--m-text2);
+            &.is-on {
+                background: var(--m-text);
+                color: var(--m-bg);
+            }
+        }
+    }
     .m-trend__note {
         font-size: 12px;
         color: var(--m-text2);

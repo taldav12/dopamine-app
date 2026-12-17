@@ -24,6 +24,24 @@ export const TRENDING_COUNT = 10;
 /** "Show next 10" goes this far down the list. */
 export const TRENDING_MAX = 100;
 
+/** The oldest single year kworb has a "released in" list for. */
+export const TRENDING_FIRST_YEAR = 2010;
+/** kworb's songs_2005 page covers 2005–2009 together. */
+export const TRENDING_EARLY_YEARS = 2005;
+
+/** The years you can pick under "Year", newest first: this year back to 2010, then 2005–09. */
+export function trendingYears(now: Date = new Date()): { year: number; label: string }[] {
+    const out: { year: number; label: string }[] = [];
+    for (let y = now.getFullYear(); y >= TRENDING_FIRST_YEAR; y--) out.push({ year: y, label: String(y) });
+    out.push({ year: TRENDING_EARLY_YEARS, label: '2005–09' });
+    return out;
+}
+
+/** How a year's list is named in the shelf's note. */
+export function trendingYearLabel(year: number): string {
+    return year === TRENDING_EARLY_YEARS ? '2005–2009' : String(year);
+}
+
 export function kworbUrl(region: TrendingRegion, period: TrendingPeriod = 'day', year: number = new Date().getFullYear()): string {
     // There's no year list for Israel; its all-time totals stand in.
     // There's no year list for a country; its all-time weekly chart totals stand in.

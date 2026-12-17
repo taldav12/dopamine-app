@@ -51,7 +51,7 @@ import { isCsvFile, parseSpotifyCsv, SpotifyPlaylist, spotifyPlaylistId, spotify
 import { SpotifyPlaylistsService, SpotifySyncOutcome } from './spotify-playlists.service';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { DopamineNative } from '../native';
-import { ChartSong, previewKey, TRENDING_COUNT, TrendingPeriod, TrendingRegion, tileGradient } from './trending';
+import { ChartSong, previewKey, TRENDING_COUNT, TrendingPeriod, TrendingRegion, tileGradient, trendingYears } from './trending';
 
 type Tab = 'home' | 'library' | 'stats' | 'settings';
 type LibraryTab = 'playlists' | 'albums' | 'artists' | 'songs' | 'genres' | 'folders';
@@ -584,6 +584,24 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public setTrendingPeriod(p: TrendingPeriod): void {
         if (p === this.trendingService.period) return;
         this.trendingService.period = p;
+        this.trendingPage = 0;
+        this.trendingPreviews.stop();
+    }
+
+    public readonly trendingYears = trendingYears();
+
+    public get trendingCanPickYear(): boolean {
+        return this.trendingService.canPickYear;
+    }
+
+    /** The year chip that's on; this year when none was picked. */
+    public get trendingYear(): number {
+        return this.trendingService.year || new Date().getFullYear();
+    }
+
+    public setTrendingYear(y: number): void {
+        if (y === this.trendingYear) return;
+        this.trendingService.year = y;
         this.trendingPage = 0;
         this.trendingPreviews.stop();
     }

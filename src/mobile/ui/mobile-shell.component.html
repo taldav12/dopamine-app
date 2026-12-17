@@ -164,6 +164,13 @@
                                     <button [class.is-on]="trendingPeriod === p.id" [attr.aria-pressed]="trendingPeriod === p.id" (click)="setTrendingPeriod(p.id)">{{ p.label }}</button>
                                 }
                             </div>
+                            @if (trendingCanPickYear) {
+                                <div class="m-trend__years" role="group" aria-label="Year">
+                                    @for (y of trendingYears; track y.year) {
+                                        <button [class.is-on]="trendingYear === y.year" [attr.aria-pressed]="trendingYear === y.year" (click)="setTrendingYear(y.year)">{{ y.label }}</button>
+                                    }
+                                </div>
+                            }
                         </div>
                         @if (trending.songs.length > 0) {
                             <div class="m-trend">
