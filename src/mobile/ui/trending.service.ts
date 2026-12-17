@@ -17,6 +17,7 @@ import {
     TRENDING_MAX,
     TrendingPeriod,
     TrendingRegion,
+    trendingYearLabel,
 } from './trending';
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
 const vfs = require('../shims/vfs');
@@ -100,8 +101,27 @@ export class TrendingService {
         void this.refreshIfStaleAsync();
     }
 
+    /** The picked year for the worldwide year list; 0 is this year. */
+    public get year(): number {
+        return this.settings.trendingYear;
+    }
+
+    public set year(y: number) {
+        const v = y === new Date().getFullYear() ? 0 : y;
+        if (v === this.settings.trendingYear) return;
+        this.settings.trendingYear = v;
+        this.changedSubject.next();
+        void this.refreshIfStaleAsync();
+    }
+
+    /** Only the worldwide year list comes per year; countries only have all-time totals. */
+    public get canPickYear(): boolean {
+        return this.period === 'year' && this.region === 'global';
+    }
+
     private get key(): ChartKey {
-        return `${this.region}|${this.period}`;
+        const base = `${this.region}|${this.period}`;
+        return this.canPickYear && this.year > 0 ? `${base}|${this.year}` : base;
     }
 
     public get isLoading(): boolean {
@@ -124,7 +144,7 @@ export class TrendingService {
             if (period === 'year' && region !== 'global') {
                 label = `All-time, ${where} · most streamed on the weekly chart`;
             } else if (period === 'year') {
-                label = `Biggest songs released in ${chart.year ?? new Date(chart.fetchedAt).getFullYear()} · worldwide`;
+                label = `Biggest songs released in ${trendingYearLabel(chart.year ?? new Date(chart.fetchedAt).getFullYear())} · worldwide`;
             } else if (period === 'week') {
                 label = `Spotify weekly chart, ${where}${chart.date ? ` · week of ${chart.date}` : ''}`;
             } else {
@@ -152,6 +172,7 @@ export class TrendingService {
         const region = this.region;
         const period = this.period;
         const key = this.key;
+        const year = this.canPickYear ? this.year : 0;
         const now = Date.now();
         if (this.saved[key]?.day === dayKey(now) || this.loading.has(key)) return;
         if (now - (this.lastTry[key] ?? 0) < RETRY_AFTER_MS) return;
@@ -162,7 +183,7 @@ export class TrendingService {
             if (!(await OnlinePolicy.isAllowedAsync())) return;
             const chart =
                 period === 'year'
-                    ? await this.yearFromKworbAsync(region)
+                    ? await this.yearFromKworbAsync(region, year)
                     : ((await this.fromKworbAsync(region, period)) ?? (period === 'day' ? await this.fromLastFmAsync(region) : undefined));
             if (chart) {
                 this.saved[key] = chart;
@@ -198,12 +219,13 @@ export class TrendingService {
     }
 
     /**
-     * This year's biggest songs; early in January, when there are hardly any yet, last year's.
-     * For Israel, which has no year list, the all-time totals.
+     * The picked year's biggest songs. For this year (0), early in January, when there are hardly
+     * any yet, last year's. For a country, which has no year list, the all-time totals.
      */
-    private async yearFromKworbAsync(region: TrendingRegion): Promise<SavedChart | undefined> {
+    private async yearFromKworbAsync(region: TrendingRegion, picked: number = 0): Promise<SavedChart | undefined> {
         const thisYear = new Date().getFullYear();
-        for (const year of region === 'global' ? [thisYear, thisYear - 1] : [thisYear]) {
+        const years = region !== 'global' ? [thisYear] : picked > 0 ? [picked] : [thisYear, thisYear - 1];
+        for (const year of years) {
             const html = await this.getTextAsync(kworbUrl(region, 'year', year));
             const songs = html ? parseKworbYear(html) : [];
             if (songs.length >= 50) return { day: dayKey(Date.now()), fetchedAt: Date.now(), source: 'spotify', songs: songs.slice(0, KEEP), year };

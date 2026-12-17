@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import { AlbumModel } from '../../app/services/album/album-model';
@@ -51,7 +51,7 @@ import { isCsvFile, parseSpotifyCsv, SpotifyPlaylist, spotifyPlaylistId, spotify
 import { SpotifyPlaylistsService, SpotifySyncOutcome } from './spotify-playlists.service';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { DopamineNative } from '../native';
-import { ChartSong, previewKey, TRENDING_COUNT, TrendingPeriod, TrendingRegion, tileGradient } from './trending';
+import { ChartSong, previewKey, TRENDING_COUNT, TrendingPeriod, TrendingRegion, tileGradient, trendingYears } from './trending';
 
 type Tab = 'home' | 'library' | 'stats' | 'settings';
 type LibraryTab = 'playlists' | 'albums' | 'artists' | 'songs' | 'genres' | 'folders';
@@ -588,7 +588,53 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.trendingPreviews.stop();
     }
 
+    public readonly trendingYears = trendingYears();
+
+    public trendingYearMenuOpen = false;
+
+    /** On Global, the Year pill opens a year list (like the stats tab); countries only have all-time. */
+    public get trendingYearMenu(): boolean {
+        return this.trendingService.region === 'global';
+    }
+
+    /** The year pill's label once Year is on: the picked year. */
+    public get trendingYearChip(): string {
+        const y = this.trendingYear;
+        return this.trendingYears.find((o) => o.year === y)?.label ?? String(y);
+    }
+
+    public toggleTrendingYearMenu(): void {
+        this.trendingYearMenuOpen = !this.trendingYearMenuOpen;
+    }
+
+    /**
+     * A tap anywhere outside the year list closes it, and still does what it was for
+     * (no cover over the screen that swallows the tap).
+     */
+    @HostListener('document:pointerdown', ['$event'])
+    public onDocumentPointerDownForTrendingYear(e: Event): void {
+        if (!this.trendingYearMenuOpen) return;
+        const t = e.target as Element | null;
+        if (t?.closest?.('.m-trend__menu, .m-trend__year-btn')) return;
+        this.trendingYearMenuOpen = false;
+    }
+
+    /** The year that's picked; this year when none was. */
+    public get trendingYear(): number {
+        return this.trendingService.year || new Date().getFullYear();
+    }
+
+    public setTrendingYear(y: number): void {
+        this.trendingYearMenuOpen = false;
+        if (y === this.trendingYear && this.trendingService.period === 'year') return;
+        this.trendingService.year = y;
+        this.setTrendingPeriod('year');
+        this.trendingPage = 0;
+        this.trendingPreviews.stop();
+    }
+
     public setTrendingRegion(r: TrendingRegion): void {
+        this.trendingYearMenuOpen = false;
         this.trendingService.region = r;
         this.trendingPage = 0;
     }

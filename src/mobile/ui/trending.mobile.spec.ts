@@ -1,4 +1,4 @@
-import { ChartSong, kworbChartDate, kworbUrl, parseKworbYear, libraryIndex, TRENDING_MAX, parseDeezerSearch, parseItunesSearch, previewExpired, previewKey, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists } from './trending';
+import { ChartSong, kworbChartDate, kworbUrl, parseKworbYear, libraryIndex, TRENDING_MAX, parseDeezerSearch, parseItunesSearch, previewExpired, previewKey, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists, trendingYearLabel, trendingYears } from './trending';
 
 const PAGE = `<html><body><span>Spotify Daily Chart - Global - 2026/12/11</span>
 <table id="spotifydaily" class="sortable"><thead><tr><th>Pos</th><th>P+</th><th>Artist and Title</th><th>Days</th></tr></thead><tbody>
@@ -130,5 +130,16 @@ describe('trending now', () => {
         it('keys a song the same however its title is written', () => {
             expect(previewKey({ title: 'Hollow Heart (feat. J. Ren)', artist: 'Kaia Brook, J. Ren' })).toBe(previewKey(song));
         });
+    });
+
+    it('offers every year back to 2010, then 2005–09', () => {
+        const years = trendingYears(new Date(2026, 11, 17));
+        expect(years[0]).toEqual({ year: 2026, label: '2026' });
+        expect(years[years.length - 2]).toEqual({ year: 2010, label: '2010' });
+        expect(years[years.length - 1]).toEqual({ year: 2005, label: '2005–09' });
+        expect(years.length).toBe(18);
+        expect(kworbUrl('global', 'year', 2005)).toBe('https://kworb.net/spotify/songs_2005.html');
+        expect(trendingYearLabel(2005)).toBe('2005–2009');
+        expect(trendingYearLabel(2019)).toBe('2019');
     });
 });

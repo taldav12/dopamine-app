@@ -33,6 +33,8 @@ interface MobileSettingsData {
     trendingRegion: 'global' | 'il' | 'us';
     // ... and which chart: today's, this week's or the year's.
     trendingPeriod: 'day' | 'week' | 'year';
+    // ... and for the worldwide year list, which year (0: this year).
+    trendingYear: number;
 }
 
 const DEFAULTS: MobileSettingsData = {
@@ -51,6 +53,7 @@ const DEFAULTS: MobileSettingsData = {
     carTabs: ['recent', 'playlists', 'albums', 'artists'],
     trendingRegion: 'global',
     trendingPeriod: 'day',
+    trendingYear: 0,
 };
 
 /** Settings that only exist in the Android version. */
@@ -160,6 +163,17 @@ export class MobileSettingsStore {
 
     public set trendingPeriod(v: 'day' | 'week' | 'year') {
         this.data.trendingPeriod = v;
+        this.save();
+    }
+
+    /** 0 means this year. */
+    public get trendingYear(): number {
+        const y = Number(this.data.trendingYear);
+        return Number.isInteger(y) && y >= 2005 && y <= new Date().getFullYear() ? y : 0;
+    }
+
+    public set trendingYear(v: number) {
+        this.data.trendingYear = v;
         this.save();
     }
 
