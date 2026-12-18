@@ -30,7 +30,9 @@ public class MainActivity extends BridgeActivity {
         // Keep the app's web part (queue, play counts) running at the same priority as the music
         // service when the app is not on screen, instead of letting Android freeze it.
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-        if (webView != null) webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+        if (webView == null) return;
+        webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+        blankScreenGuard = new BlankScreenGuard(this, webView, this::logResume);
     }
 
     @Override
@@ -40,6 +42,8 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
     }
 
+    private BlankScreenGuard blankScreenGuard;
+
     /** When the app left the screen, to log how long it was away. */
     private long pausedAt = 0;
 
@@ -47,6 +51,7 @@ public class MainActivity extends BridgeActivity {
     public void onPause() {
         super.onPause();
         pausedAt = SystemClock.elapsedRealtime();
+        if (blankScreenGuard != null) blankScreenGuard.onLeave();
     }
 
     /**
@@ -61,16 +66,21 @@ public class MainActivity extends BridgeActivity {
         if (webView == null) return;
         long start = SystemClock.elapsedRealtime();
         long awaySeconds = pausedAt > 0 ? (start - pausedAt) / 1000 : -1;
+        // Not on a fresh start: the page is still loading then, and the window is meant to show.
+        if (pausedAt > 0 && blankScreenGuard != null) blankScreenGuard.onReturn();
         webView.postVisualStateCallback(start, new WebView.VisualStateCallback() {
             @Override
             public void onComplete(long requestId) {
                 long ms = SystemClock.elapsedRealtime() - start;
-                String when = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
-                String line = when + "  away " + awaySeconds + "s  drawn after " + ms + " ms";
-                Log.i("DopamineResume", line);
-                new Thread(() -> appendResumeLog(line)).start();
+                logResume("away " + awaySeconds + "s  drawn after " + ms + " ms");
             }
         });
+    }
+
+    private void logResume(String text) {
+        String line = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()) + "  " + text;
+        Log.i("DopamineResume", line);
+        new Thread(() -> appendResumeLog(line)).start();
     }
 
     private synchronized void appendResumeLog(String line) {
