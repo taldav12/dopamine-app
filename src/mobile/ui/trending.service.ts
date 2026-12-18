@@ -8,6 +8,8 @@ import { MobileLibraryService } from './mobile-library.service';
 import { MobileSettingsStore } from './mobile-settings.store';
 import {
     billboardYearEndUrl,
+    BILLBOARD_SITE_FIRST_YEAR,
+    isBillboardYearPage,
     ChartSong,
     kworbChartDate,
     kworbUrl,
@@ -128,8 +130,9 @@ export class TrendingService {
 
     private get key(): ChartKey {
         const base = `${this.region}|${this.period}`;
-        // The US year list is Billboard's now; "us|year" was the all-time Spotify totals.
-        if (this.period === 'year' && this.region === 'us') return `${base}|bb${this.year}`;
+        // The US year list is Billboard's now; "us|year" was the all-time Spotify totals, and
+        // "|bb<y>" lists could hold another year's songs (Billboard swaps years it has no page for).
+        if (this.period === 'year' && this.region === 'us') return `${base}|bby${this.year}`;
         return this.canPickYear && this.year > 0 ? `${base}|${this.year}` : base;
     }
 
@@ -223,11 +226,16 @@ export class TrendingService {
     }
 
     private async getTextAsync(url: string): Promise<string | undefined> {
+        return (await this.getPageAsync(url))?.html;
+    }
+
+    /** The page's text and the address it ended up at after any redirects. */
+    private async getPageAsync(url: string): Promise<{ html: string; url?: string } | undefined> {
         try {
             // Through the phone, so the site's cross-site rules don't apply.
             const r = await CapacitorHttp.get({ url, responseType: 'text', connectTimeout: 15000, readTimeout: 20000 });
             if (r.status < 200 || r.status >= 300) return undefined;
-            return typeof r.data === 'string' ? r.data : JSON.stringify(r.data);
+            return { html: typeof r.data === 'string' ? r.data : JSON.stringify(r.data), url: r.url || undefined };
         } catch {
             return undefined;
         }
@@ -264,10 +272,12 @@ export class TrendingService {
     private async yearFromBillboardAsync(picked: number): Promise<SavedChart | undefined> {
         const thisYear = new Date().getFullYear();
         for (const year of picked > 0 ? [picked] : [thisYear, thisYear - 1]) {
-            let html = await this.getTextAsync(billboardYearEndUrl(year));
-            let songs = html ? parseBillboardYearEnd(html) : [];
+            // Billboard has no page before 2006 and quietly shows 2006's instead,
+            // so only take its page when it is the year asked for; Wikipedia has every year.
+            const bb = year >= BILLBOARD_SITE_FIRST_YEAR ? await this.getPageAsync(billboardYearEndUrl(year)) : undefined;
+            let songs = bb && isBillboardYearPage(bb.html, year, bb.url) ? parseBillboardYearEnd(bb.html) : [];
             if (songs.length < 50) {
-                html = await this.getTextAsync(wikipediaYearEndUrl(year));
+                const html = await this.getTextAsync(wikipediaYearEndUrl(year));
                 songs = html ? parseWikipediaYearEnd(html) : [];
             }
             if (songs.length >= 50) return { day: dayKey(Date.now()), fetchedAt: Date.now(), source: 'billboard', songs: songs.slice(0, KEEP), year };

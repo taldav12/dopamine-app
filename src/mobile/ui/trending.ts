@@ -58,6 +58,31 @@ export function billboardYearEndUrl(year: number): string {
     return `https://www.billboard.com/charts/year-end/${year}/hot-100-songs/`;
 }
 
+/**
+ * Which year a Billboard year-end page is really for, from its canonical link, its og:url or its
+ * title; 0 when the page doesn't say. Billboard sends years it has no page for (before 2006)
+ * to 2006's page, so the year asked for and the page's year can differ.
+ */
+export function billboardPageYear(html: string): number {
+    const link =
+        /<link[^>]*rel="canonical"[^>]*href="[^"]*\/year-end\/(\d{4})\//i.exec(html) ??
+        /<link[^>]*href="[^"]*\/year-end\/(\d{4})\/[^"]*"[^>]*rel="canonical"/i.exec(html) ??
+        /<meta[^>]*property="og:url"[^>]*content="[^"]*\/year-end\/(\d{4})\//i.exec(html) ??
+        /<title>[^<]*?\b((?:19|20)\d\d)\b[^<]*<\/title>/i.exec(html);
+    return link ? Number(link[1]) : 0;
+}
+
+/** billboard.com has year-end Hot 100 pages from this year on; older years are read from Wikipedia. */
+export const BILLBOARD_SITE_FIRST_YEAR = 2006;
+
+/** True when a fetched Billboard page is the asked-for year's, by where it ended up and what it says. */
+export function isBillboardYearPage(html: string, year: number, finalUrl?: string): boolean {
+    if (year < BILLBOARD_SITE_FIRST_YEAR) return false;
+    if (finalUrl && !finalUrl.includes(`/year-end/${year}/`)) return false;
+    const pageYear = billboardPageYear(html);
+    return pageYear === 0 || pageYear === year;
+}
+
 /** The same list on Wikipedia, for years Billboard's site doesn't have or can't be read. */
 export function wikipediaYearEndUrl(year: number): string {
     return `https://en.wikipedia.org/wiki/Billboard_Year-End_Hot_100_singles_of_${year}`;

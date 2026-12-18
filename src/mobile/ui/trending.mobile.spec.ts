@@ -1,4 +1,4 @@
-import { findOwned, markOwned, ChartSong, kworbChartDate, kworbUrl, parseKworbYear, libraryIndex, TRENDING_MAX, parseDeezerSearch, parseItunesSearch, previewExpired, previewKey, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists, trendingYearLabel, trendingYears, billboardYears, billboardYearEndUrl, parseBillboardYearEnd, parseWikipediaYearEnd, wikipediaYearEndUrl } from './trending';
+import { findOwned, markOwned, ChartSong, kworbChartDate, kworbUrl, parseKworbYear, libraryIndex, TRENDING_MAX, parseDeezerSearch, parseItunesSearch, previewExpired, previewKey, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists, trendingYearLabel, trendingYears, billboardYears, billboardYearEndUrl, parseBillboardYearEnd, parseWikipediaYearEnd, wikipediaYearEndUrl, billboardPageYear, isBillboardYearPage } from './trending';
 
 const PAGE = `<html><body><span>Spotify Daily Chart - Global - 2026/12/11</span>
 <table id="spotifydaily" class="sortable"><thead><tr><th>Pos</th><th>P+</th><th>Artist and Title</th><th>Days</th></tr></thead><tbody>
@@ -167,6 +167,17 @@ describe('trending now', () => {
         const years = billboardYears(new Date(2026, 11, 17));
         expect(years[0].year).toBe(2026);
         expect(years[years.length - 1].year).toBe(1960);
+    });
+
+    it("won't take another year's Billboard page for the year asked for", () => {
+        const page2006 = '<html><head><title>Billboard Year-End Hot 100 Songs 2006</title><link rel="canonical" href="https://www.billboard.com/charts/year-end/2006/hot-100-songs/"></head></html>';
+        expect(billboardPageYear(page2006)).toBe(2006);
+        expect(isBillboardYearPage(page2006, 2006)).toBe(true);
+        expect(isBillboardYearPage(page2006, 2005)).toBe(false);
+        expect(isBillboardYearPage('<html></html>', 2005, 'https://www.billboard.com/charts/year-end/2006/hot-100-songs/')).toBe(false);
+        expect(isBillboardYearPage('<html></html>', 2006, 'https://www.billboard.com/charts/year-end/2006/hot-100-songs/')).toBe(true);
+        expect(billboardPageYear('<meta property="og:url" content="https://www.billboard.com/charts/year-end/1999/hot-100-songs/">')).toBe(1999);
+        expect(billboardPageYear('<html></html>')).toBe(0);
     });
 
     it('keeps songs you have in place and marks them', () => {
