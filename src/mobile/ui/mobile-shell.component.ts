@@ -220,6 +220,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 this.favoritesKeeper.refillSamePath();
                 this.library.reload();
                 this.refreshOpenViews();
+                // Songs the scan just added or updated show up in the playlist pictures and counts.
+                void this.loadPlaylistCoversAsync(this.playlists);
                 void this.autoSyncSpotifyAsync();
                 void this.lookup.runIfEnabledAsync();
             }),
@@ -297,6 +299,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         if (tab !== 'library') this.justImported = '';
         // A preview stops when you leave the screen it was started on.
         if (tab !== this.tab || tab !== 'home') this.trendingPreviews.stop();
+        // Opening the library on Playlists: read the pictures and counts again, as switching to
+        // the Playlists tab inside the library does.
+        if (tab === 'library' && this.tab !== 'library' && this.libraryTab === 'playlists')
+            void this.loadPlaylistCoversAsync(this.playlists);
         if (tab === 'home') {
             void this.trendingService.refreshIfStaleAsync();
             this.mixesService.refresh();
@@ -1013,26 +1019,32 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         void this.loadPlaylistCoversAsync(this.playlists);
     }
 
-    /** Reads each playlist's songs once to pick the covers for its picture and count its songs. */
+    /** Bumped by each covers load, so only the newest one writes to the list. */
+    private playlistCoversRun: number = 0;
+
+    /**
+     * Reads each playlist's songs to pick the covers for its picture and count its songs. Each
+     * playlist shows as soon as it's read, so one slow playlist (or a start-up scan that makes the
+     * first read slow) doesn't leave the whole list blank until you switch tabs.
+     */
     private async loadPlaylistCoversAsync(playlists: PlaylistModel[]): Promise<void> {
-        const covers = new Map<string, TrackModel[]>();
-        const counts = new Map<string, number>();
+        const run = ++this.playlistCoversRun;
         for (const p of playlists) {
+            let tracks: TrackModel[];
             try {
-                const tracks = (await this.playlistService.getTracksAsync([p])).tracks;
-                counts.set(p.path, tracks.length);
-                if (!p.isSmartPlaylist) covers.set(p.path, mosaicTracks(tracks));
+                tracks = (await this.playlistService.getTracksAsync([p])).tracks;
             } catch {
                 // Unreadable playlist: it keeps the plain picture.
+                continue;
             }
+            if (run !== this.playlistCoversRun || playlists !== this.playlists) return;
+            // The playlist files are read through the native bridge, outside Angular's zone.
+            this.zone.run(() => {
+                this.playlistCounts = new Map(this.playlistCounts).set(p.path, tracks.length);
+                if (!p.isSmartPlaylist) this.playlistCovers = new Map(this.playlistCovers).set(p.path, mosaicTracks(tracks));
+                this.cd.markForCheck();
+            });
         }
-        if (playlists !== this.playlists) return;
-        // The playlist files are read through the native bridge, outside Angular's zone.
-        this.zone.run(() => {
-            this.playlistCounts = counts;
-            this.playlistCovers = covers;
-            this.cd.markForCheck();
-        });
     }
 
     public async newPlaylistAsync(): Promise<void> {
