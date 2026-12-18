@@ -39,6 +39,7 @@ import { CoverTints } from './cover-tint';
 import { genreIcon, genreIconStyle } from './genre-icons';
 import { MobilePlaylistArtComponent } from './playlist-art.component';
 import { mosaicTracks } from './playlist-mosaic';
+import { freshSummary, parsePlaylistSummaries, PlaylistSummaries, prunePlaylistSummaries } from './playlist-summaries';
 import { ArtPalette, isLightColor } from './art-colors';
 import { toFileUrl } from '../../app/common/utils/file-url';
 import { Constants } from '../../app/common/application/constants';
@@ -52,6 +53,11 @@ import { SpotifyPlaylistsService, SpotifySyncOutcome } from './spotify-playlists
 import { MobileSettingsStore } from './mobile-settings.store';
 import { DopamineNative } from '../native';
 import { ChartSong, previewKey, TRENDING_COUNT, TrendingPeriod, TrendingRegion, billboardYears, tileGradient, trendingYears } from './trending';
+// eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
+const vfs = require('../shims/vfs');
+
+/** Each playlist's song count and picture, saved so the Playlists list shows them at once on start-up. */
+const PLAYLIST_SUMMARIES_FILE = '/dopamine/playlist-summaries.json';
 
 type Tab = 'home' | 'library' | 'stats' | 'settings';
 type LibraryTab = 'playlists' | 'albums' | 'artists' | 'songs' | 'genres' | 'folders';
@@ -220,8 +226,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 this.favoritesKeeper.refillSamePath();
                 this.library.reload();
                 this.refreshOpenViews();
-                // Songs the scan just added or updated show up in the playlist pictures and counts.
-                void this.loadPlaylistCoversAsync(this.playlists);
+                // Smart playlists fill themselves from the library, so their counts can change after a scan.
+                void this.loadPlaylistCoversAsync(this.playlists, true);
                 void this.autoSyncSpotifyAsync();
                 void this.lookup.runIfEnabledAsync();
             }),
@@ -299,8 +305,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         if (tab !== 'library') this.justImported = '';
         // A preview stops when you leave the screen it was started on.
         if (tab !== this.tab || tab !== 'home') this.trendingPreviews.stop();
-        // Opening the library on Playlists: read the pictures and counts again, as switching to
-        // the Playlists tab inside the library does.
+        // Opening the library on Playlists: pick up any playlist that changed since (it's quick
+        // when nothing did), as switching to the Playlists tab inside the library does.
         if (tab === 'library' && this.tab !== 'library' && this.libraryTab === 'playlists')
             void this.loadPlaylistCoversAsync(this.playlists);
         if (tab === 'home') {
@@ -1021,15 +1027,60 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     /** Bumped by each covers load, so only the newest one writes to the list. */
     private playlistCoversRun: number = 0;
+    private savedSummaries?: PlaylistSummaries;
+
+    private loadSavedSummaries(): PlaylistSummaries {
+        if (this.savedSummaries == undefined) {
+            try {
+                this.savedSummaries = parsePlaylistSummaries(
+                    vfs.exists(PLAYLIST_SUMMARIES_FILE) ? vfs.readFile(PLAYLIST_SUMMARIES_FILE, 'utf-8') : undefined,
+                );
+            } catch {
+                this.savedSummaries = {};
+            }
+        }
+        return this.savedSummaries!;
+    }
+
+    private playlistFileTime(path: string): number {
+        try {
+            return vfs.stat(path).mtimeMs;
+        } catch {
+            return -1;
+        }
+    }
 
     /**
-     * Reads each playlist's songs to pick the covers for its picture and count its songs. Each
-     * playlist shows as soon as it's read, so one slow playlist (or a start-up scan that makes the
-     * first read slow) doesn't leave the whole list blank until you switch tabs.
+     * Each playlist's picture and song count. They're saved, so they show at once; a playlist is
+     * only read again when its file has changed (songs added, removed or moved) or one of its
+     * cover songs left the library. Smart playlists fill themselves from the library, so they're
+     * also read again after a library scan (refreshSmart). Read playlists show one by one.
      */
-    private async loadPlaylistCoversAsync(playlists: PlaylistModel[]): Promise<void> {
+    private async loadPlaylistCoversAsync(playlists: PlaylistModel[], refreshSmart: boolean = false): Promise<void> {
         const run = ++this.playlistCoversRun;
+        const saved = this.loadSavedSummaries();
+        const trackByPath = new Map(this.library.tracks.map((t) => [t.path, t] as [string, TrackModel]));
+        const counts = new Map(this.playlistCounts);
+        const covers = new Map(this.playlistCovers);
+        const stale: { p: PlaylistModel; mtime: number }[] = [];
         for (const p of playlists) {
+            const mtime = this.playlistFileTime(p.path);
+            const fresh = refreshSmart && p.isSmartPlaylist ? undefined : freshSummary(saved, p.path, mtime, trackByPath);
+            if (fresh == undefined) {
+                stale.push({ p, mtime });
+                continue;
+            }
+            counts.set(p.path, fresh.count);
+            if (!p.isSmartPlaylist) covers.set(p.path, fresh.covers);
+        }
+        this.zone.run(() => {
+            this.playlistCounts = counts;
+            this.playlistCovers = covers;
+            this.cd.markForCheck();
+        });
+
+        let changed = Object.keys(saved).length !== Object.keys(prunePlaylistSummaries(saved, playlists.map((p) => p.path))).length;
+        for (const { p, mtime } of stale) {
             let tracks: TrackModel[];
             try {
                 tracks = (await this.playlistService.getTracksAsync([p])).tracks;
@@ -1038,12 +1089,22 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 continue;
             }
             if (run !== this.playlistCoversRun || playlists !== this.playlists) return;
+            const picture = p.isSmartPlaylist ? [] : mosaicTracks(tracks);
+            saved[p.path] = { mtime, count: tracks.length, covers: picture.map((t) => t.path) };
+            changed = true;
             // The playlist files are read through the native bridge, outside Angular's zone.
             this.zone.run(() => {
                 this.playlistCounts = new Map(this.playlistCounts).set(p.path, tracks.length);
-                if (!p.isSmartPlaylist) this.playlistCovers = new Map(this.playlistCovers).set(p.path, mosaicTracks(tracks));
+                if (!p.isSmartPlaylist) this.playlistCovers = new Map(this.playlistCovers).set(p.path, picture);
                 this.cd.markForCheck();
             });
+        }
+        if (!changed) return;
+        this.savedSummaries = prunePlaylistSummaries(saved, playlists.map((p) => p.path));
+        try {
+            vfs.writeFile(PLAYLIST_SUMMARIES_FILE, JSON.stringify(this.savedSummaries));
+        } catch {
+            // Not saved: they're worked out again next time.
         }
     }
 
