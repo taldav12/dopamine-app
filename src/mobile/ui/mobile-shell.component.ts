@@ -55,6 +55,8 @@ import { DopamineNative } from '../native';
 import { ChartSong, previewKey, TRENDING_COUNT, TrendingPeriod, TrendingRegion, billboardYears, tileGradient, trendingYears } from './trending';
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
 const vfs = require('../shims/vfs');
+// eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
+const mediaIndex = require('../shims/media-index');
 
 /** Each playlist's song count and picture, saved so the Playlists list shows them at once on start-up. */
 const PLAYLIST_SUMMARIES_FILE = '/dopamine/playlist-summaries.json';
@@ -226,7 +228,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 this.favoritesKeeper.refillSamePath();
                 this.library.reload();
                 this.refreshOpenViews();
-                // Smart playlists fill themselves from the library, so their counts can change after a scan.
+                // The music scan is in: read playlists not read yet. Smart playlists fill themselves
+                // from the library, so they're read again too.
                 void this.loadPlaylistCoversAsync(this.playlists, true);
                 void this.autoSyncSpotifyAsync();
                 void this.lookup.runIfEnabledAsync();
@@ -1063,9 +1066,15 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         const counts = new Map(this.playlistCounts);
         const covers = new Map(this.playlistCovers);
         const stale: { p: PlaylistModel; mtime: number }[] = [];
+        // Until Android's music scan is in, no song "exists" yet and every playlist reads as empty.
+        // So before it, saved pictures and counts show but nothing is read or saved; the scan's
+        // end (indexing finished) runs this again.
+        const musicScanned: boolean = mediaIndex.size() > 0;
         for (const p of playlists) {
             const mtime = this.playlistFileTime(p.path);
-            const fresh = refreshSmart && p.isSmartPlaylist ? undefined : freshSummary(saved, p.path, mtime, trackByPath);
+            let fresh = refreshSmart && p.isSmartPlaylist ? undefined : freshSummary(saved, p.path, mtime, trackByPath);
+            // An empty result may have been saved from a read made before the scan: check it again.
+            if (fresh?.count === 0 && !p.isSmartPlaylist) fresh = undefined;
             if (fresh == undefined) {
                 stale.push({ p, mtime });
                 continue;
@@ -1081,6 +1090,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
         let changed = Object.keys(saved).length !== Object.keys(prunePlaylistSummaries(saved, playlists.map((p) => p.path))).length;
         for (const { p, mtime } of stale) {
+            if (!musicScanned && !p.isSmartPlaylist) continue;
             let tracks: TrackModel[];
             try {
                 tracks = (await this.playlistService.getTracksAsync([p])).tracks;
