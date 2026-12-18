@@ -71,6 +71,7 @@ public class MainActivity extends BridgeActivity {
         webView.postVisualStateCallback(start, new WebView.VisualStateCallback() {
             @Override
             public void onComplete(long requestId) {
+                if (blankScreenGuard != null) blankScreenGuard.onPageDrawn();
                 long ms = SystemClock.elapsedRealtime() - start;
                 logResume("away " + awaySeconds + "s  drawn after " + ms + " ms");
             }
