@@ -2,151 +2,195 @@ package io.github.taldav12.dopamine;
 
 import android.app.Activity;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Log;
 import android.view.PixelCopy;
 import android.view.View;
 import android.webkit.WebView;
 
-import java.util.function.Consumer;
-
 /**
- * Coming back to the app sometimes showed only the empty window, until the screen was tapped:
- * the page was ready, but the WebView hadn't been drawn into the window. This looks at what is
- * really on screen after a return, and makes the WebView draw again when it is missing.
+ * Keeps the screen from being blank when coming back to the app.
  *
- * The window's color (dopamine_window_background) is one shade off the page's own background,
- * which is how an empty window is told apart from a dark page.
+ * When the window returns, Android may draw the WebView before it has a picture of the page.
+ * That shows the empty window for a moment, and sometimes (about 1 in 5 returns from recent
+ * apps, after some 10 seconds away) the WebView was never drawn again until a tap. So:
+ * - The WebView is hidden while the app is away and shown again just after the window is back,
+ *   which makes it start drawing afresh. With that, it no longer gets stuck.
+ * - Until the page is there, the last screen is shown behind it.
+ * - If the page still isn't there after a while, the WebView is started again.
  */
 final class BlankScreenGuard {
-    /**
-     * When to look, after coming back, besides right after the page says it has drawn. The
-     * screen can also go blank a moment after returning.
-     */
-    private static final long[] LOOK_AT_MS = {150, 400, 1000, 3000};
-    /** Two or three frames: long enough for a redraw to reach the screen. */
-    private static final long PAGE_DRAWN_MS = 32;
-    private static final long LOOK_AGAIN_MS = 50;
-    private static final int MAX_TRIES = 20;
+    /** Two frames, so the window has drawn once before the WebView is shown in it. */
+    private static final long SHOW_AFTER_MS = 32;
+    private static final long LOOK_EVERY_MS = 32;
+    private static final long REPAIR_AFTER_MS = 800;
+    private static final long REPAIR_EVERY_MS = 400;
+    private static final long GIVE_UP_MS = 10000;
 
     private final Activity activity;
     private final WebView webView;
+    /**
+     * One shade off the page's own background, and left uncovered by the last screen in the
+     * leftmost column of pixels: that column tells whether the page is on screen.
+     */
     private final int windowColor;
-    private final Consumer<String> log;
     private final Handler main = new Handler(Looper.getMainLooper());
-    /** Goes up each time the app leaves or returns, so checks from an earlier return stop. */
+    /** Goes up each time the app leaves or returns, so work for an earlier return stops. */
     private int visit = 0;
-    private boolean fixing = false;
-    private boolean pageDrawn = false;
-    private long returnedAt = 0;
+    private boolean away = false;
+    private boolean hadFocus = false;
 
-    BlankScreenGuard(Activity activity, WebView webView, Consumer<String> log) {
+    BlankScreenGuard(Activity activity, WebView webView) {
         this.activity = activity;
         this.webView = webView;
         this.windowColor = activity.getColor(R.color.dopamine_window_background);
-        this.log = log;
     }
 
-    void onReturn() {
-        int current = ++visit;
-        fixing = false;
-        pageDrawn = false;
-        returnedAt = SystemClock.elapsedRealtime();
-        webView.invalidate();
-        for (long delay : LOOK_AT_MS) lookIn(delay, current);
+    /** The app is about to leave, with the page still on screen: keep a picture of it. */
+    void onPause() {
+        Rect page = pageInWindow();
+        if (page.isEmpty()) return;
+        Bitmap picture = Bitmap.createBitmap(page.width(), page.height(), Bitmap.Config.ARGB_8888);
+        copy(page, picture, copied -> {
+            if (copied && !isOnlyWindow(picture)) setLastScreen(new LastScreen(picture));
+        });
     }
 
-    /** The page has drawn since the return: from here on, an empty window is the bug. */
-    void onPageDrawn() {
-        pageDrawn = true;
-        lookIn(PAGE_DRAWN_MS, visit);
-    }
-
-    private void lookIn(long delay, int current) {
-        main.postDelayed(() -> {
-            if (current != visit || fixing) return;
-            fixing = true;
-            look(current, 0, "");
-        }, delay);
-    }
-
-    void onLeave() {
+    void onStop() {
         visit++;
-        main.removeCallbacksAndMessages(null);
-        // Never leave the page hidden, whatever was going on.
-        webView.setVisibility(View.VISIBLE);
+        away = true;
+        hadFocus = webView.hasFocus();
+        webView.setVisibility(View.INVISIBLE);
     }
 
-    private void look(int current, int tries, String lastKick) {
+    void onStart() {
+        if (!away) return;
+        away = false;
+        int current = ++visit;
+        long returnedAt = SystemClock.elapsedRealtime();
+        main.postDelayed(() -> {
+            if (current != visit) return;
+            showWebView();
+            main.postDelayed(() -> look(current, returnedAt, returnedAt + REPAIR_AFTER_MS, 0), LOOK_EVERY_MS);
+        }, SHOW_AFTER_MS);
+    }
+
+    private void showWebView() {
+        webView.setVisibility(View.VISIBLE);
+        if (hadFocus) webView.requestFocus();
+    }
+
+    private void look(int current, long returnedAt, long repairAt, int repairs) {
+        if (current != visit) return;
+        Rect edge = pageInWindow();
+        edge.right = edge.left + 1;
+        Bitmap strip = Bitmap.createBitmap(1, 64, Bitmap.Config.ARGB_8888);
+        copy(edge, strip, copied -> {
+            if (current != visit) return;
+            long now = SystemClock.elapsedRealtime();
+            if (copied && !isOnlyWindow(strip)) {
+                // The page covers the last screen now, so it can go.
+                setLastScreen(null);
+                return;
+            }
+            if (now - returnedAt > GIVE_UP_MS) {
+                // Never leave an old picture that looks like a working page.
+                setLastScreen(null);
+                return;
+            }
+            boolean repair = now >= repairAt;
+            if (repair) {
+                Log.w("Dopamine", "Page not on screen " + (now - returnedAt) + " ms after returning, starting the WebView again");
+                restartWebView(current, repairs);
+            }
+            main.postDelayed(
+                () -> look(current, returnedAt, repair ? now + REPAIR_EVERY_MS : repairAt, repair ? repairs + 1 : repairs),
+                LOOK_EVERY_MS
+            );
+        });
+    }
+
+    private void restartWebView(int current, int repairs) {
+        if (repairs % 2 == 0) {
+            webView.setVisibility(View.INVISIBLE);
+            main.postDelayed(() -> {
+                if (current == visit) showWebView();
+            }, 16);
+        } else {
+            webView.onPause();
+            webView.onResume();
+            webView.invalidate();
+        }
+    }
+
+    private Rect pageInWindow() {
         int[] at = new int[2];
         webView.getLocationInWindow(at);
-        int w = webView.getWidth();
-        int h = webView.getHeight();
-        if (w <= 0 || h <= 0) {
-            fixing = false;
-            return;
-        }
-        Bitmap shot = Bitmap.createBitmap(24, 48, Bitmap.Config.ARGB_8888);
+        return new Rect(at[0], at[1], at[0] + webView.getWidth(), at[1] + webView.getHeight());
+    }
+
+    private interface Copied {
+        void done(boolean copied);
+    }
+
+    private void copy(Rect from, Bitmap to, Copied then) {
         try {
-            PixelCopy.request(activity.getWindow(), new Rect(at[0], at[1], at[0] + w, at[1] + h), shot, result -> {
-                if (current != visit) return;
-                if (result != PixelCopy.SUCCESS || !isOnlyWindow(shot)) {
-                    if (tries > 0 && result == PixelCopy.SUCCESS) {
-                        log.accept("blank screen gone " + sinceReturn() + " after: " + lastKick + " (try " + tries + ")");
-                    }
-                    fixing = false;
-                    return;
-                }
-                if (tries == 0) log.accept("blank screen found " + sinceReturn() + (pageDrawn ? "" : ", page not drawn yet"));
-                if (tries >= MAX_TRIES) {
-                    log.accept("blank screen still there " + sinceReturn() + " after " + tries + " tries");
-                    fixing = false;
-                    return;
-                }
-                String kick = kick(current, tries);
-                main.postDelayed(() -> {
-                    if (current == visit) look(current, tries + 1, kick);
-                }, LOOK_AGAIN_MS);
-            }, main);
+            PixelCopy.request(activity.getWindow(), from, to, result -> then.done(result == PixelCopy.SUCCESS), main);
         } catch (IllegalArgumentException e) {
-            // The window has nothing to copy yet; the next look will tell.
-            fixing = false;
+            // The window has nothing to copy (yet).
+            main.post(() -> then.done(false));
         }
     }
 
-    private String sinceReturn() {
-        return "at " + (SystemClock.elapsedRealtime() - returnedAt) + " ms";
-    }
-
-    private boolean isOnlyWindow(Bitmap shot) {
-        for (int y = 0; y < shot.getHeight(); y++) {
-            for (int x = 0; x < shot.getWidth(); x++) {
-                if (shot.getPixel(x, y) != windowColor) return false;
+    private boolean isOnlyWindow(Bitmap picture) {
+        int stepX = Math.max(1, picture.getWidth() / 24);
+        int stepY = Math.max(1, picture.getHeight() / 64);
+        for (int y = 0; y < picture.getHeight(); y += stepY) {
+            for (int x = 0; x < picture.getWidth(); x += stepX) {
+                if (picture.getPixel(x, y) != windowColor) return false;
             }
         }
         return true;
     }
 
-    /** Makes the WebView draw, harder when a plain redraw didn't help. Returns what it did. */
-    private String kick(int current, int tries) {
-        // A page that is still drawing only needs time, so it just gets the plain redraw.
-        if (!pageDrawn || tries % 2 == 0) {
-            webView.requestLayout();
-            webView.invalidate();
-            return "redraw";
+    private void setLastScreen(Drawable lastScreen) {
+        if (webView.getParent() instanceof View) ((View) webView.getParent()).setBackground(lastScreen);
+    }
+
+    /** The last screen, right where the page was, except for the leftmost column of pixels. */
+    private final class LastScreen extends Drawable {
+        private final Bitmap picture;
+
+        LastScreen(Bitmap picture) {
+            this.picture = picture;
         }
-        if (tries % 6 == 5) {
-            webView.onPause();
-            webView.onResume();
-            webView.invalidate();
-            return "pause and resume";
+
+        @Override
+        public void draw(Canvas canvas) {
+            // Not after the phone was turned or the window resized.
+            if (picture.getWidth() != webView.getWidth() || picture.getHeight() != webView.getHeight()) return;
+            canvas.save();
+            canvas.clipRect(webView.getLeft() + 1, webView.getTop(), webView.getRight(), webView.getBottom());
+            canvas.drawBitmap(picture, webView.getLeft(), webView.getTop(), null);
+            canvas.restore();
         }
-        webView.setVisibility(View.INVISIBLE);
-        main.postDelayed(() -> {
-            if (current == visit) webView.setVisibility(View.VISIBLE);
-        }, 16);
-        return "hide and show";
+
+        @Override
+        public void setAlpha(int alpha) {}
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {}
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
     }
 }
