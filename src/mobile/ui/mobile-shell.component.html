@@ -224,15 +224,16 @@
                                                 <span class="m-trend__artist" dir="auto">{{ s.artist }}</span>
                                             </span>
                                         </span>
-                                        <span class="m-trend__move">
-                                            @switch (s.move) {
-                                                @case ('new') { <span class="m-trend__new">NEW</span> }
-                                                @case ('up') { <i class="las la-angle-up m-trend__up" aria-label="Rising"></i> }
-                                                @case ('down') { <i class="las la-angle-down m-trend__down" aria-label="Falling"></i> }
-                                                @case ('none') { }
-                                                @default { <span class="m-trend__same" aria-label="Same place"></span> }
-                                            }
-                                        </span>
+                                        @if (s.move !== 'none') {
+                                            <span class="m-trend__move">
+                                                @switch (s.move) {
+                                                    @case ('new') { <span class="m-trend__new" role="img" aria-label="New"></span> }
+                                                    @case ('up') { <i class="las la-angle-up m-trend__up" aria-label="Rising"></i> }
+                                                    @case ('down') { <i class="las la-angle-down m-trend__down" aria-label="Falling"></i> }
+                                                    @default { <span class="m-trend__same" aria-label="Same place"></span> }
+                                                }
+                                            </span>
+                                        }
                                     </div>
                                 }
                                 @if (trendingHasPages) {
