@@ -9,6 +9,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     /** A link shared to Dopamine (Spotify › Share › Dopamine), until the app takes it. */
     private static String sharedText;
+    private BlankScreenGuard blankScreenGuard;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -19,7 +20,27 @@ public class MainActivity extends BridgeActivity {
         // Keep the app's web part (queue, play counts) running at the same priority as the music
         // service when the app is not on screen, instead of letting Android freeze it.
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-        if (webView != null) webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+        if (webView == null) return;
+        webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+        blankScreenGuard = new BlankScreenGuard(this, webView);
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        if (blankScreenGuard != null) blankScreenGuard.onStart();
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        if (blankScreenGuard != null) blankScreenGuard.onPause();
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        if (blankScreenGuard != null) blankScreenGuard.onStop();
     }
 
     @Override
