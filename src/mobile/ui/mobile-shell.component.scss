@@ -1023,6 +1023,10 @@
             svg {
                 fill: currentColor;
                 stroke-width: 0.8;
+                animation: m-nav-pop 0.38s ease-out;
+                @media (prefers-reduced-motion: reduce) {
+                    animation: none;
+                }
             }
             // The hole in the filled gear.
             circle {
@@ -2908,6 +2912,14 @@
     to {
         transform: none;
         opacity: 1;
+    }
+}
+@keyframes m-nav-pop {
+    from {
+        transform: scale(0.78);
+    }
+    55% {
+        transform: scale(1.14);
     }
 }
 @keyframes m-fade {

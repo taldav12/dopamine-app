@@ -8,7 +8,7 @@
             <h1 class="m-title">
                 @switch (tab) {
                     @case ('home') { {{ greeting }} }
-                    @case ('library') { Your library }
+                    @case ('library') { Library }
                     @case ('stats') { Your stats }
                     @case ('settings') { Settings }
                 }
@@ -259,7 +259,7 @@
                     </div>
                 }
 
-                <!-- ================= Your library ================= -->
+                <!-- ================= Library ================= -->
                 @case ('library') {
                     <nav class="m-tabs">
                         @for (t of libraryTabs; track t) {
@@ -690,9 +690,9 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.8 12 4l8 6.8V19a1.6 1.6 0 0 1-1.6 1.6H15v-6H9v6H5.6A1.6 1.6 0 0 1 4 19z" /></svg>
                 <span>Home</span>
             </button>
-            <button [class.is-on]="tab === 'library'" [attr.aria-current]="tab === 'library' ? 'page' : null" (click)="selectTab('library')" aria-label="Your library">
+            <button [class.is-on]="tab === 'library'" [attr.aria-current]="tab === 'library' ? 'page' : null" (click)="selectTab('library')" aria-label="Library">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.6" y="4" width="4.2" height="16" rx="1.3" /><rect x="9.8" y="4" width="4.2" height="16" rx="1.3" /><rect x="15.8" y="4.3" width="4" height="15.8" rx="1.3" transform="rotate(-12 17.8 12.2)" /></svg>
-                <span>Your library</span>
+                <span>Library</span>
             </button>
             <button [class.is-on]="tab === 'stats'" [attr.aria-current]="tab === 'stats' ? 'page' : null" (click)="selectTab('stats')" aria-label="Your stats">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="12.5" width="4.2" height="7.5" rx="1.3" /><rect x="9.9" y="4" width="4.2" height="16" rx="1.3" /><rect x="15.8" y="8.5" width="4.2" height="11.5" rx="1.3" /></svg>

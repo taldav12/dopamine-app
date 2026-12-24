@@ -109,7 +109,7 @@ type View =
     styleUrls: ['./mobile-shell.component.scss'],
 })
 export class MobileShellComponent implements OnInit, OnDestroy {
-    public tab: Tab = 'home';
+    private openTab: Tab = 'home';
     public libraryTab: LibraryTab = 'playlists';
     public visitedTabs: Set<LibraryTab> = new Set(['playlists']);
     // Height of one row of album covers: two per row, square covers plus title and artist.
@@ -301,6 +301,27 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     public get canGoBack(): boolean {
         return this.stacks[this.tab].length > 1;
+    }
+
+    public get tab(): Tab {
+        return this.openTab;
+    }
+
+    public set tab(tab: Tab) {
+        if (tab === this.openTab) return;
+        const forward = NAV_ORDER.indexOf(tab) > NAV_ORDER.indexOf(this.openTab);
+        this.openTab = tab;
+        this.slidePageIn(forward);
+    }
+
+    /** The new tab's page glides in from the side its button is on, the same way the pill moves. */
+    private slidePageIn(forward: boolean): void {
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const from = { opacity: 0, transform: `translateX(${forward ? 36 : -36}px)` };
+        for (const el of document.querySelectorAll('.m-main, .m-header .m-title')) {
+            el.getAnimations().forEach((a) => a.cancel());
+            el.animate([from, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' });
+        }
     }
 
     /** Where the open tab sits in the bottom bar, for the pill behind it. */
@@ -1190,7 +1211,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.spotifyImport = { link };
     }
 
-    /** A link shared to Dopamine from Spotify opens the Spotify import on Your library. */
+    /** A link shared to Dopamine from Spotify opens the Spotify import on Library. */
     private async takeSharedLinkAsync(): Promise<void> {
         let text = '';
         try {
@@ -1285,7 +1306,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return this.spotifyMissingMemo.tracks;
     }
 
-    /** "Playlist · 12 songs" under each playlist in Your library. */
+    /** "Playlist · 12 songs" under each playlist in Library. */
     public playlistSub(p: PlaylistModel): string {
         if (p.name === this.justImported) return 'Just imported';
         const kind = p.isSmartPlaylist ? 'Smart playlist' : 'Playlist';
