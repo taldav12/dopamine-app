@@ -1,4 +1,4 @@
-import { Component, ElementRef, EventEmitter, NgZone, OnDestroy, OnInit, Output } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, EventEmitter, NgZone, OnDestroy, OnInit, Output } from '@angular/core';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import { Subscription } from 'rxjs';
 import { PlaybackService } from '../../app/services/playback/playback.service';
@@ -16,7 +16,7 @@ import { SleepTimerService } from './sleep-timer.service';
 import { MetadataService } from '../../app/services/metadata/metadata.service';
 import { Constants } from '../../app/common/application/constants';
 import { toFileUrl } from '../../app/common/utils/file-url';
-import { prefersLessMotion, tween } from './tween';
+import { Glide, glide, Look, prefersLessMotion } from './glide';
 import { ArtPalette, artPalette, isLightColor, mainColor } from './art-colors';
 
 type Panel = 'cover' | 'lyrics' | 'queue';
@@ -208,10 +208,9 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     public shownPanel: Panel = 'cover';
     /** Lyrics or queue are all the way up, so the cover behind them is hidden. */
     public panelSettled: boolean = false;
-    /** How far the panel is up, from 0 to 1. */
-    private panelUp: number = 0;
-    private stopPanelSlide?: () => void;
-    private stopClosing?: () => void;
+    /** The panel on its way up (to 1) or down (to 0). */
+    private panelGlide?: Glide;
+    private closing?: Glide;
     public progress: PlaybackProgress = new PlaybackProgress(0, 0);
     public seeking?: number;
     // Where the slider was let go, held until playback reports the new position.
@@ -253,6 +252,7 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         private mobileSettings: MobileSettingsStore,
         public sleep: SleepTimerService,
         private metadata: MetadataService,
+        private changes: ChangeDetectorRef,
     ) {}
 
     /** Colors taken from the cover (undefined: the theme's own). */
@@ -357,28 +357,26 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         this.subscriptions.unsubscribe();
         this.removeBack?.();
         this.stopLyricsClock();
-        this.stopPanelSlide?.();
-        this.stopClosing?.();
+        this.panelGlide?.stop();
+        this.closing?.stop();
     }
 
     /** Slides the whole screen down, then closes it. */
     public slideClosed(): void {
-        if (this.stopClosing) return;
+        if (this.closing) return;
         const el = this.host.nativeElement.querySelector<HTMLElement>('.m-np');
         if (!el) {
             this.close.emit();
             return;
         }
+        const height = el.offsetHeight;
         const fade = prefersLessMotion();
-        el.style.animation = 'none';
-        el.style.willChange = 'transform, opacity';
         this.zone.runOutsideAngular(() => {
-            this.stopClosing = tween(
-                fade ? 180 : 340,
-                (p) => {
-                    if (fade) el.style.opacity = `${1 - p}`;
-                    else el.style.transform = `translate3d(0, ${100 * p}%, 0)`;
-                },
+            this.closing = glide(
+                [[el, (p) => (fade ? { opacity: 1 - p } : { transform: `translate3d(0, ${height * p}px, 0)` })]],
+                0,
+                1,
+                fade ? 180 : 380,
                 () => this.zone.run(() => this.close.emit()),
             );
         });
@@ -409,56 +407,53 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         if (p === 'cover' || (this.shownPanel !== 'cover' && this.shownPanel !== p)) {
             this.slidePanel(0, () => {
                 this.shownPanel = p;
-                if (p !== 'cover') this.raisePanel();
+                this.changes.detectChanges();
+                this.panelGlide = undefined;
+                if (p !== 'cover') this.raisePanel(0);
             });
         } else {
+            const from = this.panelGlide?.position() ?? 0;
             this.shownPanel = p;
-            this.raisePanel();
+            this.changes.detectChanges();
+            this.raisePanel(from);
         }
     }
 
-    private raisePanel(): void {
+    private raisePanel(from: number): void {
         if (this.shownPanel === 'queue') this.scrollQueueToCurrent(false);
-        // Wait for Angular to render the lines.
         if (this.shownPanel === 'lyrics') setTimeout(() => this.followLyrics());
-        this.slidePanel(1, () => (this.panelSettled = true));
+        this.slidePanel(1, () => {
+            this.panelSettled = true;
+            this.changes.detectChanges();
+            this.panelGlide = undefined;
+        }, from);
     }
 
     /** Moves the panel from wherever it is now, so a quick second tap turns it around mid-way. */
-    private slidePanel(to: 0 | 1, done: () => void): void {
-        this.stopPanelSlide?.();
-        const from = this.panelUp;
+    private slidePanel(to: 0 | 1, done: () => void, from: number = this.panelGlide?.position() ?? 1): void {
+        this.panelGlide?.stop();
+        const host = this.host.nativeElement;
+        const panel = host.querySelector<HTMLElement>('.m-np__panel')?.firstElementChild as HTMLElement | null | undefined;
+        const cover = host.querySelector<HTMLElement>('.m-np__art');
         const fade = prefersLessMotion();
-        this.zone.runOutsideAngular(() => {
-            this.stopPanelSlide = tween(
-                to === 1 ? 360 : 240,
-                (p) => {
-                    this.panelUp = from + (to - from) * p;
-                    this.placePanel(fade);
-                },
-                () => {
-                    this.zone.run(done);
-                    // A panel that just took over starts at the bottom, not in full view for a frame.
-                    this.placePanel(fade);
-                },
-            );
-        });
-    }
-
-    private placePanel(fade: boolean): void {
-        const up = this.panelUp;
-        const panel = this.host.nativeElement.querySelector<HTMLElement>('.m-np__panel')?.firstElementChild as HTMLElement | null | undefined;
+        const height = panel?.offsetHeight ?? 0;
+        const parts: Array<[HTMLElement, Look]> = [];
         if (panel) {
-            // Nothing left behind once it's up: a transform would get in the way of dragging songs.
-            panel.style.transform = up < 1 && !fade ? `translate3d(0, ${100 * (1 - up)}%, 0)` : '';
-            panel.style.opacity = up < 1 ? `${fade ? up : Math.min(1, up * 2)}` : '';
+            parts.push([
+                panel,
+                (up) => (fade ? { opacity: up } : { transform: `translate3d(0, ${height * (1 - up)}px, 0)`, opacity: Math.min(1, up * 2) }),
+            ]);
         }
-        const cover = this.host.nativeElement.querySelector<HTMLElement>('.m-np__art');
         if (cover) {
             // The cover is gone before the panel's text reaches most of it.
-            cover.style.opacity = up > 0 ? `${Math.max(0, 1 - up * 1.6)}` : '';
-            cover.style.transform = up > 0 && !fade ? `scale(${1 - 0.08 * up})` : '';
+            parts.push([
+                cover,
+                (up) => ({ opacity: Math.max(0, 1 - up * 1.6), ...(fade ? {} : { transform: `scale(${1 - 0.08 * up})` }) }),
+            ]);
         }
+        this.zone.runOutsideAngular(() => {
+            this.panelGlide = glide(parts, from, to, to === 1 ? 380 : 260, () => this.zone.run(done));
+        });
     }
 
     /**

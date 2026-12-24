@@ -306,6 +306,12 @@
         display: flex;
         flex-direction: column;
     }
+    // Blurring the moving page behind the bottom bar costs frames on a phone, and it's barely
+    // visible through the fade there: left out for the moment a page slides.
+    .m-app.is-sliding .m-nav {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
     // A copy of the page being left, sliding out as the next one slides in (page-slide.ts).
     .m-page-leaving {
         position: absolute;

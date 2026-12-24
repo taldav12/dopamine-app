@@ -1,5 +1,5 @@
 import { NgZone } from '@angular/core';
-import { prefersLessMotion, tween } from './tween';
+import { glide, Look, prefersLessMotion } from './glide';
 
 let finish: (() => void) | undefined;
 
@@ -22,27 +22,38 @@ export function slidePages(zone: NgZone, direction: 'open' | 'back'): void {
     copy.setAttribute('aria-hidden', 'true');
     copy.inert = true;
     parts.forEach((part) => copy.append(part.cloneNode(true)));
+    // The covers are already loaded: show them in the copy's first frame.
+    copy.querySelectorAll('img').forEach((img) => {
+        img.loading = 'eager';
+        img.decoding = 'sync';
+    });
+    app.classList.add('is-sliding');
     app.append(copy);
     copyScroll(parts, copy.children);
+    // The library's other lists are in the page but hidden; the copy doesn't need them.
+    copy.querySelectorAll('.m-layer:not(.is-on)').forEach((layer) => layer.replaceChildren());
 
     const fade = prefersLessMotion();
     const side = direction === 'open' ? -1 : 1;
     parts.forEach((part) => part.getAnimations().forEach((a) => a.cancel()));
-    const place = (p: number): void => {
-        if (fade) {
-            copy.style.opacity = `${1 - p}`;
-            return;
-        }
-        copy.style.transform = `translate3d(${side * 100 * p}%, 0, 0)`;
-        parts.forEach((part) => (part.style.transform = `translate3d(${side * 100 * (p - 1)}%, 0, 0)`));
-    };
+    const width = app.offsetWidth;
+    const shift = (x: number) => ({ transform: `translate3d(${x}px, 0, 0)` });
     zone.runOutsideAngular(() => {
-        const stop = tween(fade ? 180 : 320, place, () => finish?.());
+        const slide = glide(
+            [
+                [copy, (p) => (fade ? { opacity: 1 - p } : shift(side * width * p))],
+                ...(fade ? [] : parts).map((part): [HTMLElement, Look] => [part, (p) => shift(side * width * (p - 1))]),
+            ],
+            0,
+            1,
+            fade ? 180 : 380,
+            () => finish?.(),
+        );
         finish = () => {
             finish = undefined;
-            stop();
+            slide.stop();
             copy.remove();
-            parts.forEach((part) => (part.style.transform = ''));
+            app.classList.remove('is-sliding');
         };
     });
 }
