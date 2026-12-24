@@ -366,11 +366,13 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                     <h3 class="s-h">Songs</h3>
                     <ng-container *ngTemplateOutlet="list; context: { rows: drillSongRows }"></ng-container>
                 } @else {
-                    <div class="s-kinds" role="group" aria-label="List">
-                        @for (k of kinds; track k.tab) {
-                            <button [class.is-on]="tab === k.tab" [attr.aria-pressed]="tab === k.tab" (click)="setTab(k.tab)">{{ k.label }}</button>
-                        }
-                        <span class="s-kinds__line" [style.transform]="'translateX(' + kindIndex * 100 + '%)'"></span>
+                    <div class="m-tabs m-tabs--fit" role="group" aria-label="List">
+                        <div class="m-tabs__row">
+                            @for (k of kinds; track k) {
+                                <button class="m-tabs__tab" [class.is-on]="tab === k" [attr.aria-pressed]="tab === k" (click)="setTab(k)">{{ k }}</button>
+                            }
+                            <span class="m-tabs__line" [style.width.%]="25" [style.transform]="'translateX(' + kinds.indexOf(tab) * 100 + '%)'"></span>
+                        </div>
                     </div>
                     @if (rows.length === 0) {
                         <div class="m-empty">{{ emptyText }}</div>
@@ -856,45 +858,6 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             }
 
             /* Summary / Top lists, and the kind of list: pills like the library's */
-            /* Plain tabs with a line that slides to the open one. */
-            .s-kinds {
-                position: relative;
-                display: flex;
-                margin: 0 16px 12px;
-                box-shadow: inset 0 -1px 0 var(--m-line);
-            }
-            .s-kinds button {
-                flex: 1;
-                height: 44px;
-                font-size: 15px;
-                font-weight: 500;
-                color: var(--m-text2);
-                transition: color 0.2s;
-            }
-            .s-kinds .is-on {
-                font-weight: 700;
-                color: var(--m-text);
-            }
-            .s-kinds__line {
-                position: absolute;
-                left: 0;
-                bottom: 0;
-                width: 25%;
-                height: 3px;
-                transition: transform 0.38s cubic-bezier(0.3, 1.2, 0.4, 1);
-            }
-            .s-kinds__line::before {
-                content: '';
-                position: absolute;
-                inset: 0 18px;
-                border-radius: 2px;
-                background: var(--m-accent);
-            }
-            @media (prefers-reduced-motion: reduce) {
-                .s-kinds__line {
-                    transition: none;
-                }
-            }
             .s-how {
                 display: flex;
                 align-items: center;
@@ -1153,16 +1116,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
 
     public showHow = false;
 
-    public readonly kinds: { tab: ListTab; label: string }[] = [
-        { tab: 'artists', label: 'Artists' },
-        { tab: 'albums', label: 'Albums' },
-        { tab: 'songs', label: 'Songs' },
-        { tab: 'genres', label: 'Genres' },
-    ];
-
-    public get kindIndex(): number {
-        return this.kinds.findIndex((k) => k.tab === this.tab);
-    }
+    public readonly kinds: ListTab[] = ['artists', 'albums', 'songs', 'genres'];
 
     public get sortLabel(): string {
         return this.sort === 'playtime' ? 'Listening time' : 'Plays';

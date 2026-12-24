@@ -1334,8 +1334,22 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public trackArtistName = (_: number, a: MobileArtist): string => a.name;
     public trackGenre = (_: number, g: GenreModel): string => g.name;
 
+    /** The library's tab row scrolls; keeps the open tab in the middle of it. */
+    @ViewChild('libraryTabBar') private set libraryTabBar(bar: ElementRef<HTMLElement> | undefined) {
+        // Set each time the library is drawn again, which starts with the row scrolled to the left.
+        if (bar && bar !== this.tabBar) this.centerLibraryTab(bar.nativeElement, 'instant');
+        this.tabBar = bar;
+    }
+    private tabBar?: ElementRef<HTMLElement>;
+
+    private centerLibraryTab(bar: HTMLElement, behavior: ScrollBehavior): void {
+        const tab = bar.querySelectorAll<HTMLElement>('.m-tabs__tab')[this.libraryTabs.indexOf(this.libraryTab)];
+        if (tab) bar.scrollTo({ left: tab.offsetLeft + tab.offsetWidth / 2 - bar.clientWidth / 2 + 16, behavior });
+    }
+
     public selectLibraryTab(t: LibraryTab): void {
         this.libraryTab = t;
+        if (this.tabBar) this.centerLibraryTab(this.tabBar.nativeElement, 'smooth');
         // Covers may have been missing on start-up (library still loading); pick them up now.
         if (t === 'playlists') void this.loadPlaylistCoversAsync(this.playlists);
         this.visitedTabs.add(t);

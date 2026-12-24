@@ -261,10 +261,13 @@
 
                 <!-- ================= Library ================= -->
                 @case ('library') {
-                    <nav class="m-tabs">
-                        @for (t of libraryTabs; track t) {
-                            <button class="m-tabs__tab" [class.is-on]="libraryTab === t" (click)="selectLibraryTab(t)">{{ t }}</button>
-                        }
+                    <nav #libraryTabBar class="m-tabs" aria-label="Library lists">
+                        <div class="m-tabs__row">
+                            @for (t of libraryTabs; track t) {
+                                <button class="m-tabs__tab" [class.is-on]="libraryTab === t" [attr.aria-current]="libraryTab === t ? 'true' : null" (click)="selectLibraryTab(t)">{{ t }}</button>
+                            }
+                            <span class="m-tabs__line" [style.width.%]="100 / libraryTabs.length" [style.transform]="'translateX(' + libraryTabs.indexOf(libraryTab) * 100 + '%)'"></span>
+                        </div>
                     </nav>
                     <!-- All lists stay built once opened, so switching between them is instant. -->
                     <div class="m-pane m-pane--stack">
