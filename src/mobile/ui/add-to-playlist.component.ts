@@ -3,6 +3,8 @@ import { PlaylistServiceBase } from '../../app/services/playlist/playlist.servic
 import { PlaylistModel } from '../../app/services/playlist/playlist-model';
 import { TrackModel } from '../../app/services/track/track-model';
 import { FileAccessBase } from '../../app/common/io/file-access.base';
+import { IconComponent } from './icon.component';
+import { SheetDirective } from './sheet.directive';
 
 interface Choice {
     playlist: PlaylistModel;
@@ -19,6 +21,7 @@ interface Choice {
 @Component({
     selector: 'app-mobile-add-to-playlist',
     standalone: true,
+    imports: [IconComponent, SheetDirective],
     template: `
         <div class="m-sheet-backdrop" (click)="cancel.emit()"></div>
         <div class="m-sheet m-sheet--tall">
@@ -44,13 +47,13 @@ interface Choice {
                     <div class="m-error">{{ error }}</div>
                 }
             } @else {
-                <button class="m-sheet__item m-sheet__item--accent" (click)="creating = true"><i class="las la-plus"></i> New playlist</button>
+                <button class="m-sheet__item m-sheet__item--accent" (click)="creating = true"><i icon="plus"></i> New playlist</button>
             }
             <div class="m-sheet__list">
                 @for (c of choices; track c.playlist.path) {
                     <label class="m-check">
                         <input type="checkbox" [checked]="c.checked" (change)="c.checked = $any($event.target).checked" />
-                        <span class="m-check__box"><i class="las la-check"></i></span>
+                        <span class="m-check__box"><i icon="check"></i></span>
                         <span class="m-check__name">{{ c.playlist.name }}</span>
                         <span class="m-check__count">{{ c.alreadyIn && !c.checked ? 'will be removed' : c.count }}</span>
                     </label>
@@ -59,7 +62,7 @@ interface Choice {
                     <div class="m-empty">No playlists yet. Create your first one above.</div>
                 }
                 <div class="m-check is-disabled">
-                    <span class="m-check__box m-check__box--smart"><i class="las la-heart"></i></span>
+                    <span class="m-check__box m-check__box--smart"><i icon="heart"></i></span>
                     <span class="m-check__name">Favorites</span>
                     <span class="m-check__count">Use the heart</span>
                 </div>

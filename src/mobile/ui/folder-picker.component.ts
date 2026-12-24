@@ -1,5 +1,7 @@
 import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
 import { getLastScan, scanMediaAsync } from '../mobile-init';
+import { IconComponent } from './icon.component';
+import { SheetDirective } from './sheet.directive';
 
 interface Dir {
     path: string;
@@ -12,6 +14,7 @@ interface Dir {
 @Component({
     selector: 'app-mobile-folder-picker',
     standalone: true,
+    imports: [IconComponent, SheetDirective],
     template: `
         <div class="m-sheet-backdrop" (click)="cancel.emit()"></div>
         <div class="m-sheet m-sheet--tall">
@@ -23,14 +26,14 @@ interface Dir {
 
             <label class="m-check">
                 <input type="checkbox" [checked]="selected.length === 0" (change)="selected = []" />
-                <span class="m-check__box"><i class="las la-check"></i></span>
+                <span class="m-check__box"><i icon="check"></i></span>
                 <span class="m-check__name">All music on this phone</span>
                 <span class="m-check__count">{{ total }}</span>
             </label>
 
             <div class="m-crumb m-crumb--picker">
                 @if (stack.length > 1) {
-                    <button class="m-iconbtn" aria-label="Up one folder" (click)="up()"><i class="las la-arrow-left"></i></button>
+                    <button class="m-iconbtn" aria-label="Up one folder" (click)="up()"><i icon="back"></i></button>
                 }
                 <span>{{ current?.path }}</span>
             </div>
@@ -43,13 +46,13 @@ interface Dir {
                     <div class="m-check m-check--folder" [class.is-disabled]="coveredByParent(d.path)">
                         <label class="m-check__tap">
                             <input type="checkbox" [checked]="isSelected(d.path) || coveredByParent(d.path)" [disabled]="coveredByParent(d.path)" (change)="toggle(d.path, $any($event.target).checked)" />
-                            <span class="m-check__box"><i class="las la-check"></i></span>
+                            <span class="m-check__box"><i icon="check"></i></span>
                         </label>
                         <button class="m-check__open" (click)="open(d)" [disabled]="d.children.length === 0">
-                            <span class="m-check__name"><i class="las la-folder"></i> {{ d.name }}</span>
+                            <span class="m-check__name"><i icon="folder"></i> {{ d.name }}</span>
                             <span class="m-check__count">{{ d.songs }}</span>
                             @if (d.children.length > 0) {
-                                <i class="las la-angle-right"></i>
+                                <i icon="right"></i>
                             }
                         </button>
                     </div>

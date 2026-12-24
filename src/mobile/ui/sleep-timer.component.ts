@@ -14,6 +14,8 @@ import {
     songCount,
 } from './sleep-timer';
 import { SleepTimerService } from './sleep-timer.service';
+import { IconComponent } from './icon.component';
+import { SheetDirective } from './sheet.directive';
 
 type Choice = number | 'custom' | 'song' | 'queue';
 
@@ -21,6 +23,7 @@ type Choice = number | 'custom' | 'song' | 'queue';
 @Component({
     selector: 'app-mobile-sleep-timer',
     standalone: true,
+    imports: [IconComponent, SheetDirective],
     template: `
         <div class="m-sheet-backdrop" (click)="close.emit()"></div>
         <div class="m-sheet st" role="dialog" aria-label="Sleep timer">
@@ -56,11 +59,11 @@ type Choice = number | 'custom' | 'song' | 'queue';
                 <div class="st__row">
                     <button class="st__name st__customname" [class.is-on]="choice === 'custom'" (click)="pick('custom')">Custom</button>
                     <button class="st__step" aria-label="5 minutes less" [disabled]="custom <= customMin" (click)="stepCustom(-step)">
-                        <i class="las la-minus"></i>
+                        <i icon="minus"></i>
                     </button>
                     <span class="st__custom" [class.is-on]="choice === 'custom'">{{ custom }} min</span>
                     <button class="st__step" aria-label="5 minutes more" [disabled]="custom >= customMax" (click)="stepCustom(step)">
-                        <i class="las la-plus"></i>
+                        <i icon="plus"></i>
                     </button>
                 </div>
 
@@ -113,31 +116,29 @@ type Choice = number | 'custom' | 'song' | 'queue';
                 /* Outlines that show on the sheet in both dark and light themes. */
                 --st-outline: rgba(127, 127, 127, 0.45);
                 --st-divider: rgba(127, 127, 127, 0.22);
-                padding: 0 20px calc(22px + var(--m-safe-bottom, 0px));
+                padding: 0 16px calc(22px + var(--m-safe-bottom, 0px));
             }
             .st .m-sheet__header {
                 padding-left: 0;
                 padding-right: 0;
-                font-size: 17px;
-                font-weight: 600;
             }
             .st__sub {
                 margin-top: -6px;
-                font-size: 13px;
+                font-size: 14px;
                 color: var(--m-text2);
             }
             .st__grid {
                 display: grid;
-                grid-template-columns: repeat(3, minmax(0, 1fr));
+                grid-template-columns: repeat(auto-fit, minmax(max(30%, calc(88px * var(--m-ts))), 1fr));
                 gap: 8px;
                 margin-top: 14px;
             }
             .st__len {
-                height: 44px;
+                min-height: 48px;
                 border-radius: 999px;
                 border: 1px solid var(--st-outline) !important;
-                font-size: 15px;
-                font-weight: 600;
+                font-size: 16px;
+                font-weight: 500;
                 color: var(--m-text);
             }
             .st__len.is-on {
@@ -151,13 +152,13 @@ type Choice = number | 'custom' | 'song' | 'queue';
                 margin-top: 8px;
             }
             .st__end {
-                height: 48px;
+                min-height: 48px;
                 display: flex;
                 align-items: center;
                 gap: 12px;
                 padding: 0 4px;
                 text-align: left;
-                font-size: 15px;
+                font-size: 16px;
                 color: var(--m-text);
             }
             .st__radio {
@@ -187,11 +188,11 @@ type Choice = number | 'custom' | 'song' | 'queue';
                 display: flex;
                 flex-direction: column;
                 text-align: left;
-                font-size: 15px;
+                font-size: 16px;
                 color: var(--m-text);
             }
             .st__hint {
-                font-size: 13px;
+                font-size: 14px;
                 color: var(--m-text2);
                 font-variant-numeric: tabular-nums;
                 white-space: nowrap;
@@ -212,29 +213,29 @@ type Choice = number | 'custom' | 'song' | 'queue';
                 color: var(--m-accent);
             }
             .st__step {
-                width: 44px;
-                height: 44px;
+                width: 48px;
+                height: 48px;
                 flex: none;
                 border-radius: 50%;
                 border: 1px solid var(--st-outline) !important;
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                font-size: 16px;
+                font-size: 20px;
                 color: var(--m-text);
             }
             .st__step:disabled {
                 opacity: 0.35;
             }
             .st__custom {
-                width: 64px;
+                min-width: 64px;
                 text-align: center;
-                font-size: 15px;
-                font-weight: 600;
+                font-size: 16px;
+                font-weight: 500;
                 font-variant-numeric: tabular-nums;
             }
             .st__note {
-                font-size: 13px;
+                font-size: 14px;
                 color: var(--m-text2);
             }
             .st__fade.is-off {
@@ -242,19 +243,19 @@ type Choice = number | 'custom' | 'song' | 'queue';
             }
             .st__start {
                 width: 100%;
-                height: 48px;
+                min-height: 48px;
                 margin-top: 12px;
                 border-radius: 999px;
                 background: var(--m-accent);
                 color: var(--m-on-accent, #0b1420);
                 font-size: 16px;
-                font-weight: 700;
+                font-weight: 600;
             }
             .st__big {
                 margin-top: 18px;
                 text-align: center;
-                font-size: 26px;
-                font-weight: 700;
+                font-size: var(--m-fs-28);
+                font-weight: 600;
                 line-height: 1.2;
                 color: var(--m-accent);
                 font-variant-numeric: tabular-nums;
@@ -273,19 +274,19 @@ type Choice = number | 'custom' | 'song' | 'queue';
             }
             .st__action,
             .st__off {
-                height: 44px;
+                min-height: 48px;
                 border-radius: 999px;
                 border: 1px solid var(--st-outline) !important;
-                font-size: 15px;
+                font-size: 16px;
                 color: var(--m-text);
             }
             .st__off {
                 width: 100%;
-                height: 48px;
+                min-height: 48px;
                 margin-top: 12px;
                 border-radius: 999px;
                 font-size: 16px;
-                font-weight: 600;
+                font-weight: 500;
             }
             .st__foot {
                 margin-top: 14px;

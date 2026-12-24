@@ -1,6 +1,6 @@
 import { NgModule } from '@angular/core';
 import { MatDialogModule } from '@angular/material/dialog';
-import { BrowserModule } from '@angular/platform-browser';
+import { BrowserModule, REMOVE_STYLES_ON_COMPONENT_DESTROY } from '@angular/platform-browser';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { RouterModule, Routes } from '@angular/router';
 import { TranslateLoader, TranslateModule } from '@ngx-translate/core';
@@ -36,7 +36,11 @@ const routes: Routes = [
             },
         }),
     ],
-    providers: [...APP_PROVIDERS],
+    providers: [
+        ...APP_PROVIDERS,
+        // A closing sheet slides out as a copy after its component is gone, so its styles have to stay.
+        { provide: REMOVE_STYLES_ON_COMPONENT_DESTROY, useValue: false },
+    ],
     bootstrap: [MobileRootComponent],
 })
 export class MobileAppModule {}

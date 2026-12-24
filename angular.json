@@ -98,6 +98,12 @@
                                     "replace": "src/environments/environment.ts",
                                     "with": "src/environments/environment.mobile.ts"
                                 }
+                            ],
+                            "styles": [
+                                "src/styles.scss",
+                                "src/mobile/mobile.scss",
+                                "./node_modules/line-awesome/dist/line-awesome/css/line-awesome.css",
+                                "./node_modules/@fortawesome/fontawesome-free/css/all.css"
                             ]
                         },
                         "mobile-dev": {
@@ -129,6 +135,12 @@
                                     "replace": "src/environments/environment.ts",
                                     "with": "src/environments/environment.mobile.ts"
                                 }
+                            ],
+                            "styles": [
+                                "src/styles.scss",
+                                "src/mobile/mobile.scss",
+                                "./node_modules/line-awesome/dist/line-awesome/css/line-awesome.css",
+                                "./node_modules/@fortawesome/fontawesome-free/css/all.css"
                             ]
                         }
                     }

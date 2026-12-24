@@ -1,9 +1,12 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { ScrollingModule } from '@angular/cdk/scrolling';
+import { NgTemplateOutlet } from '@angular/common';
 import { TrackModel } from '../../app/services/track/track-model';
 import { PlaybackService } from '../../app/services/playback/playback.service';
+import { IconComponent } from './icon.component';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { SongVolumeService } from './song-volume.service';
+import { ROWS } from './text-scale';
 
 export interface TrackMenuRequest {
     track: TrackModel;
@@ -14,72 +17,90 @@ export interface TrackMenuRequest {
 @Component({
     selector: 'app-mobile-track-list',
     standalone: true,
-    imports: [ScrollingModule],
+    imports: [IconComponent, NgTemplateOutlet, ScrollingModule],
     changeDetection: ChangeDetectionStrategy.Default,
     template: `
-        <!-- One scrolling area: the page's header (if any) scrolls away above the songs. -->
-        <div class="m-tracklist-scroll" cdkVirtualScrollingElement>
-            <ng-content></ng-content>
-            <cdk-virtual-scroll-viewport class="m-tracklist" [itemSize]="60" [minBufferPx]="600" [maxBufferPx]="1200">
-                <div
-                    *cdkVirtualFor="let t of tracks; let i = index; trackBy: trackByPath"
-                    class="m-track"
-                    [class.m-track--playing]="isPlaying(t)"
-                    (click)="play.emit(i)"
-                    (contextmenu)="$event.preventDefault(); menu.emit({ track: t, index: i })"
-                >
-                    @if (cover && !showNumber) {
-                        <div class="m-track__thumb">
-                            @if (cover(t); as src) {
-                                <img [src]="src" alt="" loading="lazy" />
-                            } @else {
-                                <i class="las la-music"></i>
-                            }
-                            @if (isPlaying(t)) {
-                                <span class="m-track__thumb-playing"><i class="las la-volume-up"></i></span>
-                            }
-                        </div>
-                    } @else {
-                        <div class="m-track__lead">
-                            @if (isPlaying(t)) {
-                                <i class="las la-volume-up"></i>
-                            } @else if (showNumber) {
-                                {{ t.number > 0 ? t.number : '' }}
-                            } @else {
-                                <i class="las la-music"></i>
-                            }
-                        </div>
+        @if (plain) {
+            @for (t of tracks; track t.path; let i = $index) {
+                <ng-container *ngTemplateOutlet="row; context: { $implicit: t, index: i }"></ng-container>
+            }
+        } @else {
+            <!-- One scrolling area: the page's header (if any) scrolls away above the songs. -->
+            <div class="m-tracklist-scroll" cdkVirtualScrollingElement>
+                <ng-content></ng-content>
+                <cdk-virtual-scroll-viewport class="m-tracklist" [itemSize]="rowHeight" [minBufferPx]="600" [maxBufferPx]="1200">
+                    <ng-container *cdkVirtualFor="let t of tracks; let i = index; trackBy: trackByPath">
+                        <ng-container *ngTemplateOutlet="row; context: { $implicit: t, index: i }"></ng-container>
+                    </ng-container>
+                    @if (tracks.length === 0) {
+                        <div class="m-empty">{{ emptyText }}</div>
                     }
-                    <div class="m-track__text">
-                        <div class="m-track__title">{{ t.title }}</div>
+                </cdk-virtual-scroll-viewport>
+                <div class="m-list-spacer"></div>
+            </div>
+        }
+
+        <ng-template #row let-t let-i="index">
+            <div
+                class="m-track"
+                [class.m-track--playing]="isPlaying(t)"
+                (click)="play.emit(i)"
+                (contextmenu)="$event.preventDefault(); menu.emit({ track: t, index: i })"
+            >
+                @if (cover && !showNumber) {
+                    <div class="m-track__thumb">
+                        @if (cover(t); as src) {
+                            <img [src]="src" alt="" loading="lazy" />
+                        } @else {
+                            <i icon="note"></i>
+                        }
+                        @if (isPlaying(t)) {
+                            <span class="m-track__thumb-playing"><i icon="volume"></i></span>
+                        }
+                    </div>
+                } @else {
+                    <div class="m-track__lead">
+                        @if (isPlaying(t)) {
+                            <i icon="volume"></i>
+                        } @else if (showNumber) {
+                            {{ t.number > 0 ? t.number : '' }}
+                        } @else {
+                            <i icon="note"></i>
+                        }
+                    </div>
+                }
+                <div class="m-track__text">
+                    <div class="m-track__title">{{ t.title }}</div>
+                    @if (subtitle(t) || volumeBadge(t)) {
                         <div class="m-track__sub">
                             @if (volumeBadge(t); as b) {
-                                <span class="m-volbadge"><i class="las la-volume-up"></i>{{ b }}</span>
+                                <span class="m-volbadge"><i icon="volume"></i>{{ b }}</span>
                             }
-                            {{ subtitle ? subtitle(t) : t.artists }}
+                            {{ subtitle(t) }}
                         </div>
-                    </div>
-                    <div class="m-track__dur">{{ duration(t) }}</div>
-                    <button class="m-iconbtn" aria-label="Song options" (click)="$event.stopPropagation(); menu.emit({ track: t, index: i })">
-                        <i class="las la-ellipsis-v"></i>
-                    </button>
+                    }
                 </div>
-                @if (tracks.length === 0) {
-                    <div class="m-empty">{{ emptyText }}</div>
-                }
-            </cdk-virtual-scroll-viewport>
-            <div class="m-list-spacer"></div>
-        </div>
+                <div class="m-track__dur">{{ duration(t) }}</div>
+                <button class="m-iconbtn" aria-label="Song options" (click)="$event.stopPropagation(); menu.emit({ track: t, index: i })">
+                    <i icon="more"></i>
+                </button>
+            </div>
+        </ng-template>
     `,
 })
 export class MobileTrackListComponent {
     @Input() public tracks: TrackModel[] = [];
     @Input() public showNumber: boolean = false;
+    /** Just the rows, for a few songs on a page that scrolls by itself. */
+    @Input() public plain: boolean = false;
     @Input() public emptyText: string = 'No songs';
-    @Input() public subtitle?: (t: TrackModel) => string;
+    /** The line under the title; none when it's empty. */
+    @Input() public subtitle: (t: TrackModel) => string = (t) => t.artists;
     @Input() public cover?: (t: TrackModel) => string;
     @Output() public play: EventEmitter<number> = new EventEmitter();
     @Output() public menu: EventEmitter<TrackMenuRequest> = new EventEmitter();
+
+    public readonly rowHeight: number = ROWS.song;
 
     public constructor(
         private playback: PlaybackService,

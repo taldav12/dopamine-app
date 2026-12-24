@@ -96,6 +96,24 @@ export class Queue {
         }
     }
 
+    /** Where a song sits, both in the queue's own order and in playback order (-1 when it isn't in the queue). */
+    public getPlaceOf(track: TrackModel): { trackIndex: number; playbackOrderIndex: number } {
+        return { trackIndex: this._tracks.indexOf(track), playbackOrderIndex: this.getPlaybackOrderIndex(track) };
+    }
+
+    /** Puts a removed song back where it was (its place from getPlaceOf, taken before it was removed). */
+    public putBack(track: TrackModel, place: { trackIndex: number; playbackOrderIndex: number }): void {
+        if (place.trackIndex < 0 || place.playbackOrderIndex < 0 || this._tracks.includes(track)) {
+            return;
+        }
+
+        // The queue may have become shorter in the meantime.
+        const trackIndex: number = Math.min(place.trackIndex, this._tracks.length);
+        this._tracks.splice(trackIndex, 0, track);
+        this.playbackOrder = this.playbackOrder.map((index: number) => (index >= trackIndex ? index + 1 : index));
+        this.playbackOrder.splice(Math.min(place.playbackOrderIndex, this.playbackOrder.length), 0, trackIndex);
+    }
+
     public moveTrackInPlaybackOrder(fromPlaybackOrderIndex: number, toPlaybackOrderIndex: number): void {
         if (fromPlaybackOrderIndex === toPlaybackOrderIndex) {
             return;

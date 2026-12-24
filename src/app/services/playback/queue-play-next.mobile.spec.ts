@@ -54,3 +54,40 @@ describe('Queue: play next', () => {
         expect(order(q)).toEqual(['a', 'c', 'b', 'c']);
     });
 });
+
+describe('Queue: undoing a removal', () => {
+    it('puts the song back in the same place, shuffled or not', () => {
+        for (const playbackOrder of [
+            [0, 1, 2, 3],
+            [2, 0, 3, 1],
+        ]) {
+            for (let i = 0; i < 4; i++) {
+                const q = queueOf(['a', 'b', 'c', 'd'], [...playbackOrder]);
+                const before = order(q);
+                const removed = q.tracks[i];
+                const place = q.getPlaceOf(removed);
+                q.removeTracks([removed]);
+                expect(order(q)).not.toContain(removed.path);
+                q.putBack(removed, place);
+                expect(order(q)).toEqual(before);
+                expect(q.tracks.map((t) => t.path)).toEqual(['a', 'b', 'c', 'd']);
+            }
+        }
+    });
+
+    it('still works when the queue has become shorter', () => {
+        const q = queueOf(['a', 'b', 'c', 'd']);
+        const last = q.tracks[3];
+        const place = q.getPlaceOf(last);
+        q.removeTracks([last, q.tracks[2], q.tracks[1]]);
+        q.putBack(last, place);
+        expect(order(q)).toEqual(['a', 'd']);
+    });
+
+    it('ignores a song that was never in the queue, or is in it already', () => {
+        const q = queueOf(['a', 'b']);
+        q.putBack(song('x'), q.getPlaceOf(song('x')));
+        q.putBack(q.tracks[0], { trackIndex: 1, playbackOrderIndex: 1 });
+        expect(order(q)).toEqual(['a', 'b']);
+    });
+});

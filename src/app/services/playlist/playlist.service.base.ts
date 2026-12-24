@@ -25,6 +25,7 @@ export abstract class PlaylistServiceBase {
     public abstract addAlbumsToPlaylistAsync(playlistPath: string, playlistName: string, albumsToAdd: AlbumModel[]): Promise<void>;
     public abstract addTracksToPlaylistAsync(playlistPath: string, playlistName: string, tracksToAdd: TrackModel[]): Promise<void>;
     public abstract removeTracksFromPlaylistsAsync(tracksToRemove: TrackModel[]): Promise<void>;
+    public abstract replacePlaylistTracksAsync(playlistPath: string, tracks: TrackModel[]): Promise<void>;
     public abstract updatePlaylistOrderAsync(tracks: TrackModel[]): Promise<void>;
     public abstract notifyPlaylistsChanged(): void;
     public abstract notifyPlaylistTracksChanged(): void;

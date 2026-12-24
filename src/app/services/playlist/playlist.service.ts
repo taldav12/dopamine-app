@@ -386,6 +386,12 @@ export class PlaylistService implements PlaylistServiceBase {
         this.delayedUpdatePlaylistFile.next(new PlaylistUpdateInfo(tracks[0].playlistPath, tracks));
     }
 
+    /** Writes these songs as the playlist's content, for undoing a removal. */
+    public async replacePlaylistTracksAsync(playlistPath: string, tracks: TrackModel[]): Promise<void> {
+        await this.updatePlaylistFileAsync(playlistPath, tracks);
+        this.playlistTracksChanged.next();
+    }
+
     private areTrackFromSinglePlaylist(tracks: TrackModel[]): boolean {
         const uniquePlaylistPaths: Set<string> = new Set(tracks.map((x) => x.playlistPath));
 

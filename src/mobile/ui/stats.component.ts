@@ -34,6 +34,7 @@ import { loadImageAsync, renderSummaryPngAsync } from './summary-image';
 import { genreIconStyle } from './genre-icons';
 import { heroTint, imageMainColorAsync } from './art-colors';
 import { splitColors } from './genre-split';
+import { IconComponent } from './icon.component';
 
 type Screen = 'summary' | 'details';
 type ListTab = 'artists' | 'albums' | 'songs' | 'genres';
@@ -111,7 +112,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
 @Component({
     selector: 'app-mobile-stats',
     standalone: true,
-    imports: [MobileAlbumArtComponent, NgTemplateOutlet],
+    imports: [IconComponent, MobileAlbumArtComponent, NgTemplateOutlet],
     template: `
         <div class="m-stats">
             <div class="m-seg s-views" role="group" aria-label="View">
@@ -126,7 +127,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             <!-- Sits in the title row, to the right of "Your stats": the period and share/export. -->
             <div class="s-top">
                 <button class="s-period" aria-haspopup="menu" [attr.aria-expanded]="periodMenuOpen" (click)="togglePeriodMenu()">
-                    {{ periodName(period) }} <i class="las la-angle-down"></i>
+                    {{ periodName(period) }} <i icon="down"></i>
                 </button>
                 @if (screen === 'summary') {
                     <button
@@ -136,7 +137,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                         (click)="exportMenuOpen = !exportMenuOpen"
                     >
                         @if (makingImage) {
-                            <i class="las la-spinner m-spin"></i>
+                            <i icon="spinner" class="m-spin"></i>
                         } @else {
                             <svg class="s-share-icon" viewBox="0 0 24 24" aria-hidden="true">
                                 <path d="M12 15V4M8 8l4-4 4 4" />
@@ -145,7 +146,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                         }
                     </button>
                 } @else {
-                    <button class="m-iconbtn" aria-label="Export to CSV" (click)="exportAsync()"><i class="las la-file-export"></i></button>
+                    <button class="m-iconbtn" aria-label="Export to CSV" (click)="exportAsync()"><i icon="file-export"></i></button>
                 }
             </div>
             @if (exportMenuOpen) {
@@ -159,10 +160,10 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                         </svg>
                     </button>
                     <button class="m-menu__item" [disabled]="!hasSummary" (click)="saveImageAsync()">
-                        Save image to Pictures <i class="las la-image"></i>
+                        Save image to Pictures <i icon="image"></i>
                     </button>
                     <button class="m-menu__item" (click)="exportMenuOpen = false; exportAsync()">
-                        Export songs as CSV <i class="las la-file-export"></i>
+                        Export songs as CSV <i icon="file-export"></i>
                     </button>
                 </div>
             }
@@ -173,7 +174,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                         <button class="m-menu__item" [class.is-on]="period === p" (click)="setPeriod(p)">
                             {{ periodName(p) }}
                             @if (period === p) {
-                                <i class="las la-check"></i>
+                                <i icon="check"></i>
                             }
                         </button>
                     }
@@ -234,7 +235,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                                 <button class="s-kpi s-kpi--pic" (click)="openList('genres')">
                                     <span class="s-kpi__top">
                                         <span class="s-kpi__label">Top genre</span>
-                                        <i class="las la-angle-right s-kpi__chev" aria-hidden="true"></i>
+                                        <i icon="right" class="s-kpi__chev" aria-hidden="true"></i>
                                     </span>
                                     <span class="s-kpi__body">
                                         <span class="s-kpi__name">{{ topGenre }}</span>
@@ -249,7 +250,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                                 <button class="s-kpi s-kpi--pic" (click)="topSongs.length && playSongs(topSongs, 0)">
                                     <span class="s-kpi__top">
                                         <span class="s-kpi__label">Top song</span>
-                                        <i class="las la-angle-right s-kpi__chev" aria-hidden="true"></i>
+                                        <i icon="right" class="s-kpi__chev" aria-hidden="true"></i>
                                     </span>
                                     <span class="s-kpi__body">
                                         <span class="s-kpi__name">{{ topSongs[0]?.song ?? '–' }}</span>
@@ -429,7 +430,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                         </div>
                     }
                 } @else if (drill) {
-                    <button class="s-back" (click)="closeDrill()"><i class="las la-arrow-left"></i> {{ tab }}</button>
+                    <button class="s-back" (click)="closeDrill()"><i icon="back"></i> {{ tab }}</button>
                     <div class="s-hero">
                         <div class="s-hero__art" [class.is-round]="drill.kind === 'artist'">
                             @if (drill.kind === 'artist' && photos.get(drill.artist.key)) {
@@ -488,13 +489,13 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                         @if (rows.length > top) {
                             <button class="s-more" (click)="toggleShowAll()">
                                 {{ showAll ? 'Show top ' + top : 'Show all ' + rows.length }}
-                                <i class="las" [class.la-angle-down]="!showAll" [class.la-angle-up]="showAll"></i>
+                                <i [icon]="showAll ? 'up' : 'down'"></i>
                             </button>
                         }
                     }
                 }
                 <button class="s-how" (click)="showHow = !showHow">
-                    How listening is counted <i class="las" [class.la-angle-down]="!showHow" [class.la-angle-up]="showHow"></i>
+                    How listening is counted <i [icon]="showHow ? 'up' : 'down'"></i>
                 </button>
                 <div class="m-footnote" [hidden]="!showHow">
                     Listening time counts the time a song actually played.
@@ -558,9 +559,6 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
     `,
     styles: [
         `
-            .m-seg--small {
-                margin-top: 2px;
-            }
             .s-top {
                 position: absolute;
                 top: -48px;
@@ -572,10 +570,10 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 display: flex;
                 align-items: center;
                 gap: 4px;
-                height: 44px;
+                min-height: 48px;
                 padding: 0 8px;
                 font-size: 14px;
-                font-weight: 600;
+                font-weight: 500;
                 white-space: nowrap;
                 color: var(--m-accent-text);
             }
@@ -612,10 +610,6 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             }
             .m-menu__item:disabled {
                 opacity: 0.45;
-            }
-            .m-seg--small button {
-                height: 30px;
-                font-size: 13px;
             }
 
             /* Summary: the big card, two picture tiles, then cards (weekdays, clock, artists, genres, songs) */
@@ -669,7 +663,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 min-height: 20px;
             }
             .s-kpi__label {
-                font-size: 13px;
+                font-size: 14px;
                 color: var(--m-text2);
             }
             .s-kpi__body {
@@ -678,7 +672,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 min-width: 0;
             }
             .s-kpi__name {
-                font-weight: 800;
+                font-weight: 600;
                 line-height: 1.15;
                 white-space: nowrap;
                 overflow: hidden;
@@ -686,12 +680,12 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 font-variant-numeric: tabular-nums;
             }
             .s-kpi__name {
-                font-size: 18px;
+                font-size: var(--m-fs-20);
             }
             .s-kpi__sub {
                 min-height: 16px;
                 font-size: 12px;
-                font-weight: 600;
+                font-weight: 500;
                 color: var(--m-text2);
                 white-space: nowrap;
                 overflow: hidden;
@@ -705,7 +699,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 margin-top: -6px;
             }
             .s-kpi--pic .s-kpi__name {
-                font-size: 20px;
+                font-size: var(--m-fs-20);
                 letter-spacing: -0.3px;
             }
             .s-kpi__pic {
@@ -745,27 +739,27 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             }
             .s-card__h h3 {
                 margin: 0;
-                font-size: 17px;
-                font-weight: 700;
+                font-size: var(--m-fs-20);
+                font-weight: 600;
             }
             .s-card__all {
-                height: 44px;
+                min-height: 48px;
                 margin: -6px -6px -6px 0;
                 padding: 0 6px;
-                font-size: 13px;
-                font-weight: 600;
-                color: var(--m-accent) !important;
+                font-size: 14px;
+                font-weight: 500;
+                color: var(--m-accent-text) !important;
             }
             .s-card__note {
                 padding: 0 16px;
-                font-size: 13px;
+                font-size: 14px;
                 color: var(--m-text2);
             }
             .s-head {
                 margin: 4px 0 0;
                 padding: 0 16px;
-                font-size: 19px;
-                font-weight: 700;
+                font-size: var(--m-fs-20);
+                font-weight: 600;
                 line-height: 1.3;
             }
             /* The big card */
@@ -815,21 +809,21 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 width: 100%;
             }
             .s-star__label {
-                font-size: 15px;
-                font-weight: 600;
+                font-size: 16px;
+                font-weight: 500;
             }
             .s-star__time {
                 margin-left: -3px;
                 /* 64px, or smaller when a long time wouldn't fit the card. */
-                font-size: min(64px, calc(100cqw / (var(--len) * 0.58)));
-                font-weight: 700;
+                font-size: min(64px, calc(100cqw / (var(--len) * 0.6 * var(--m-ts))));
+                font-weight: 600;
                 line-height: 1.1;
                 letter-spacing: -0.04em;
                 white-space: nowrap;
             }
             .s-star__change {
                 font-size: 14px;
-                font-weight: 600;
+                font-weight: 500;
                 color: rgba(255, 255, 255, 0.85);
             }
             .s-star__foot {
@@ -854,22 +848,22 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 text-overflow: ellipsis;
             }
             .s-star__foot span {
-                font-size: 13px;
+                font-size: 14px;
                 color: rgba(255, 255, 255, 0.85);
             }
             .s-star__foot b + span {
                 font-size: 12px;
             }
             .s-star__foot b {
-                font-size: 17px;
-                font-weight: 700;
+                font-size: 16px;
+                font-weight: 600;
                 line-height: 1.3;
             }
 
             /* Listening per weekday: each column is a button as tall as the chart. */
             .s-week {
                 display: flex;
-                height: 176px;
+                height: calc(124px + 52px * var(--m-ts));
                 padding: 12px 10px 4px;
             }
             .s-sum .s-week__day {
@@ -883,9 +877,9 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             }
             .s-week__val {
                 min-height: 18px;
-                font-size: 13px;
-                font-weight: 700;
-                line-height: 18px;
+                font-size: 14px;
+                font-weight: 600;
+                line-height: 1.3;
                 white-space: nowrap;
             }
             .s-week__bar {
@@ -903,7 +897,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             }
             .s-week__name {
                 font-size: 12px;
-                font-weight: 600;
+                font-weight: 500;
                 color: var(--m-text2);
             }
             .s-week__day.is-on .s-week__name {
@@ -913,7 +907,9 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             /* Listening clock: 24 bars around the middle, midnight at the top. */
             .s-clock {
                 display: flex;
+                flex-wrap: wrap;
                 align-items: center;
+                justify-content: center;
                 gap: 6px;
                 padding: 16px 8px 8px 12px;
             }
@@ -953,15 +949,15 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 color: var(--m-text2);
             }
             .s-clock__mid b {
-                font-size: 19px;
+                font-size: var(--m-fs-20);
                 line-height: 1.2;
                 color: var(--m-text);
             }
             .s-clock__n {
                 position: absolute;
                 font-size: 12px;
-                font-weight: 600;
-                line-height: 16px;
+                font-weight: 500;
+                line-height: 1.3;
                 color: var(--m-text2);
             }
             .s-clock__n.is-0,
@@ -986,8 +982,9 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             .s-clock__n.is-18 {
                 left: 0;
             }
+            /* Beside the clock; under it when the phone's text is too big for that. */
             .s-clock__parts {
-                flex: 1;
+                flex: 1 1 calc(100px * var(--m-ts));
                 min-width: 0;
                 display: flex;
                 flex-direction: column;
@@ -997,10 +994,10 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                height: 46px;
+                min-height: 48px;
                 padding: 0 8px;
                 border-radius: 12px;
-                font-size: 13px;
+                font-size: 14px;
                 color: var(--m-text2);
             }
             .s-clock__parts button.is-on {
@@ -1036,7 +1033,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 align-items: center;
                 gap: 8px;
                 min-width: 0;
-                height: 44px;
+                min-height: 48px;
                 font-size: 14px;
             }
             .s-split-names i {
@@ -1079,8 +1076,8 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 flex-direction: column;
             }
             .s-first__n {
-                font-size: 15px;
-                font-weight: 700;
+                font-size: 16px;
+                font-weight: 600;
                 color: var(--m-text2);
             }
             .s-first__title {
@@ -1088,8 +1085,8 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 -webkit-box-orient: vertical;
                 -webkit-line-clamp: 2;
                 overflow: hidden;
-                font-size: 21px;
-                font-weight: 700;
+                font-size: var(--m-fs-20);
+                font-weight: 600;
                 line-height: 1.25;
                 overflow-wrap: anywhere;
             }
@@ -1118,7 +1115,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 width: 14px;
                 text-align: right;
                 font-size: 14px;
-                font-weight: 700;
+                font-weight: 600;
                 color: var(--m-text2);
             }
             .s-bar-row__thumb {
@@ -1146,21 +1143,21 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             }
             .s-bar-row__title,
             .s-bar-row__sub {
-                font-size: 14px;
-                font-weight: 600;
+                font-size: 16px;
+                font-weight: 500;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
             }
             .s-bar-row__sub {
                 margin-top: -4px;
-                font-size: 12px;
+                font-size: 14px;
                 font-weight: 400;
                 color: var(--m-text2);
             }
             .s-bar-row__num {
                 flex: none;
-                font-size: 13px;
+                font-size: 14px;
                 color: var(--m-text2);
                 font-variant-numeric: tabular-nums;
             }
@@ -1197,8 +1194,8 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 min-width: 0;
             }
             .s-tiles b {
-                font-size: 17px;
-                font-weight: 700;
+                font-size: 16px;
+                font-weight: 600;
                 font-variant-numeric: tabular-nums;
                 white-space: nowrap;
             }
@@ -1213,7 +1210,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 align-items: center;
                 gap: 6px;
                 margin: 18px 16px 0;
-                font-size: 13px;
+                font-size: 14px;
                 color: var(--m-text2);
             }
 
@@ -1222,18 +1219,18 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                height: 40px;
+                min-height: 48px;
                 padding: 0 6px 0 16px;
-                font-size: 13px;
+                font-size: 14px;
                 color: var(--m-text2);
             }
             .s-ranked button {
                 display: flex;
                 align-items: center;
                 gap: 6px;
-                height: 44px;
+                min-height: 48px;
                 padding: 0 10px;
-                font-weight: 600;
+                font-weight: 500;
                 color: var(--m-text);
             }
             .s-ranked svg {
@@ -1268,7 +1265,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 flex: none;
                 width: 22px;
                 text-align: center;
-                font-weight: 700;
+                font-weight: 600;
                 color: var(--m-text2);
                 font-variant-numeric: tabular-nums;
             }
@@ -1304,7 +1301,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 text-overflow: ellipsis;
             }
             .s-sub {
-                font-size: 13px;
+                font-size: 14px;
                 color: var(--m-text2);
             }
             .s-nums {
@@ -1315,8 +1312,8 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 font-variant-numeric: tabular-nums;
             }
             .s-time {
-                font-weight: 700;
-                color: var(--m-accent);
+                font-weight: 600;
+                color: var(--m-accent-text);
             }
             .s-meta {
                 font-size: 12px;
@@ -1330,7 +1327,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 gap: 4px;
                 width: calc(100% - 32px);
                 margin: 6px 16px 0;
-                height: 44px;
+                min-height: 48px;
                 border-radius: 999px;
                 background: var(--m-card);
                 color: var(--m-text2);
@@ -1342,8 +1339,10 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 display: flex;
                 align-items: center;
                 gap: 6px;
-                padding: 2px 16px 8px;
-                color: var(--m-accent);
+                min-height: 48px;
+                padding: 0 16px;
+                text-transform: capitalize;
+                color: var(--m-accent-text);
             }
             .s-hero {
                 display: flex;
@@ -1374,8 +1373,8 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 min-width: 0;
             }
             .s-hero__title {
-                font-size: 24px;
-                font-weight: 800;
+                font-size: var(--m-fs-24);
+                font-weight: 600;
                 line-height: 1.15;
                 overflow-wrap: anywhere;
             }
@@ -1384,12 +1383,9 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 color: var(--m-text2);
             }
             .s-h {
-                margin: 18px 16px 2px;
-                font-size: 13px;
-                font-weight: 400;
-                color: var(--m-text2);
-                text-transform: uppercase;
-                letter-spacing: 0.5px;
+                margin: 20px 16px 4px;
+                font-size: var(--m-fs-20);
+                font-weight: 600;
             }
         `,
     ],

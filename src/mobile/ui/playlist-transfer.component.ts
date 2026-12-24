@@ -5,11 +5,14 @@ import { ImportMode, PlaylistImportPreview, PlaylistTransferService } from '../.
 import { PlaylistServiceBase } from '../../app/services/playlist/playlist.service.base';
 import { TrackModel } from '../../app/services/track/track-model';
 import { DopamineNative } from '../native';
+import { IconComponent } from './icon.component';
+import { SheetDirective } from './sheet.directive';
 
 /** Bottom sheet for exporting one playlist: pick a format, then save to Downloads or share. */
 @Component({
     selector: 'app-mobile-playlist-export',
     standalone: true,
+    imports: [IconComponent, SheetDirective],
     template: `
         <div class="m-sheet-backdrop" (click)="close.emit()"></div>
         <div class="m-sheet">
@@ -20,7 +23,7 @@ import { DopamineNative } from '../native';
                     <div class="m-row__sub">{{ playlist.isSmartPlaylist ? 'smart playlist' : countLabel }}</div>
                 </div>
             </div>
-            <div class="m-xfer__label">FORMAT</div>
+            <div class="m-xfer__label">Format</div>
             <label class="m-xfer__option">
                 <input type="radio" name="xfer-format" [checked]="format === 'json'" (change)="format = 'json'" />
                 <span>
@@ -48,8 +51,8 @@ import { DopamineNative } from '../native';
                 </span>
             </label>
             <div class="m-xfer__buttons">
-                <button class="m-pill m-xfer__grow" [disabled]="busy" (click)="saveAsync()"><i class="las la-download"></i> Save to Downloads</button>
-                <button class="m-pill m-pill--accent m-xfer__grow" [disabled]="busy" (click)="shareAsync()"><i class="las la-share-alt"></i> Share…</button>
+                <button class="m-pill m-xfer__grow" [disabled]="busy" (click)="saveAsync()"><i icon="download"></i> Save to Downloads</button>
+                <button class="m-pill m-pill--accent m-xfer__grow" [disabled]="busy" (click)="shareAsync()"><i icon="share"></i> Share…</button>
             </div>
             <div class="m-xfer__note">Share sends the file to Drive, WhatsApp, email or your computer.</div>
         </div>
@@ -108,6 +111,7 @@ export class MobilePlaylistExportComponent implements OnInit {
 @Component({
     selector: 'app-mobile-playlist-import',
     standalone: true,
+    imports: [IconComponent, SheetDirective],
     template: `
         <div class="m-sheet-backdrop" (click)="close.emit()"></div>
         <div class="m-sheet m-sheet--tall m-xfer--import">
@@ -119,7 +123,7 @@ export class MobilePlaylistExportComponent implements OnInit {
                 </div>
             </div>
             <div class="m-sheet__list">
-                <label class="m-xfer__label" for="xfer-name">NAME</label>
+                <label class="m-xfer__label" for="xfer-name">Name</label>
                 <div class="m-newpl">
                     <input id="xfer-name" type="text" [value]="name" (input)="name = $any($event.target).value" />
                 </div>
@@ -145,10 +149,10 @@ export class MobilePlaylistExportComponent implements OnInit {
                         </div>
                     </div>
                     @if (preview.missing.length > 0) {
-                        <div class="m-xfer__label">NOT FOUND</div>
+                        <div class="m-xfer__label">Not found</div>
                         @for (m of preview.missing; track $index) {
                             <div class="m-row m-xfer__missing">
-                                <div class="m-avatar m-avatar--square"><i class="las la-music"></i></div>
+                                <div class="m-avatar m-avatar--square"><i icon="note"></i></div>
                                 <div class="m-row__text">
                                     <div class="m-row__title">{{ m.title || fileName(m.path) }}</div>
                                     <div class="m-row__sub">{{ subtitle(m.artist, m.album) }}</div>

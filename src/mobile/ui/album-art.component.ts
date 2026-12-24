@@ -3,6 +3,7 @@ import { TrackModel } from '../../app/services/track/track-model';
 import { MetadataService } from '../../app/services/metadata/metadata.service';
 import { Constants } from '../../app/common/application/constants';
 import { toFileUrl } from '../../app/common/utils/file-url';
+import { IconComponent } from './icon.component';
 
 const PALETTE = ['#534AB7', '#0F6E56', '#993C1D', '#185FA5', '#72243E', '#3B6D11', '#854F0B', '#444441'];
 
@@ -10,12 +11,13 @@ const PALETTE = ['#534AB7', '#0F6E56', '#993C1D', '#185FA5', '#72243E', '#3B6D11
 @Component({
     selector: 'app-mobile-album-art',
     standalone: true,
+    imports: [IconComponent],
     template: `
         <div class="m-art" [style.background]="url ? 'transparent' : color">
             @if (url) {
                 <img [src]="url" alt="" loading="lazy" (error)="url = ''" />
             } @else {
-                <i class="las la-music"></i>
+                <i icon="note"></i>
             }
         </div>
     `,
