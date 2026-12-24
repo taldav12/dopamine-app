@@ -3066,7 +3066,7 @@
         .m-app--cover .m-tracklist-scroll,
         .m-app--cover .m-scroll:has(> .m-hero) {
             display: grid;
-            grid-template-columns: minmax(240px, 38%) minmax(0, 1fr);
+            grid-template-columns: minmax(280px, 40%) minmax(0, 1fr);
             grid-template-rows: auto auto 1fr;
             align-content: start;
             > :not(.m-hero) {
@@ -3080,19 +3080,32 @@
             top: 0;
             align-self: start;
             box-sizing: border-box;
-            max-height: 100%;
+            max-height: calc(100vh - 52px - var(--m-safe-top));
             overflow-y: auto;
             padding: 0 8px var(--m-dock-h) 16px;
+            // The names go beside the cover, so the play button stays clear of the bottom bar.
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr);
+            grid-template-rows: auto auto 1fr;
+            column-gap: 14px;
         }
         .m-hero__art {
-            align-self: flex-start;
-            width: min(30vh, 130px);
-            height: min(30vh, 130px);
-            margin-bottom: 10px;
-            flex-shrink: 0;
+            grid-row: 1 / 4;
+            width: min(28vh, 120px);
+            height: min(28vh, 120px);
+            margin: 4px 0 0;
             box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
             &--icon {
                 font-size: 64px;
+            }
+        }
+        .m-hero__text {
+            display: contents;
+            > * {
+                grid-column: 2;
+            }
+            > :not(.m-hero__title, .m-hero__sub, .m-hero__meta) {
+                grid-column: 1 / -1;
             }
         }
         .m-hero__title {

@@ -32,10 +32,10 @@ export interface TrackMenuRequest {
                     <ng-container *cdkVirtualFor="let t of tracks; let i = index; trackBy: trackByPath">
                         <ng-container *ngTemplateOutlet="row; context: { $implicit: t, index: i }"></ng-container>
                     </ng-container>
-                    @if (tracks.length === 0) {
-                        <div class="m-empty">{{ emptyText }}</div>
-                    }
                 </cdk-virtual-scroll-viewport>
+                @if (tracks.length === 0) {
+                    <div class="m-empty">{{ emptyText }}</div>
+                }
                 <div class="m-list-spacer"></div>
             </div>
         }
