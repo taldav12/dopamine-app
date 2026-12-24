@@ -125,14 +125,14 @@ adb shell am start -n $PKG/.MainActivity; sleep 4
 shot 08b-reopened-after-background
 
 # The queue: holding a song's handle must not open its menu, and holding then moving drags the song
-tapText "Queue" 3
+tap 377 783 3
 shot 15-queue
 ROW=$(px $(( 300 + TOP ))); GRIP=$(( W - $(px 26) ))
 adb shell input swipe $GRIP $ROW $GRIP $ROW 1500; sleep 2
 shot 15b-queue-handle-held
 adb shell input draganddrop $GRIP $ROW $GRIP $(( ROW + $(px 130) )) 1500; sleep 2
 shot 15c-queue-song-moved
-tapText "Queue" 2
+tap 377 783 2
 
 # Sideways, then with Android's largest text
 adb shell settings put system accelerometer_rotation 0
