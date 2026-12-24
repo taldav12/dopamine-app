@@ -150,27 +150,54 @@
                         }
                         <div class="m-trend__head">
                             <div class="m-trend__top">
-                                <h2>Trending now</h2>
-                                <div class="m-trend__switch" role="group" aria-label="Chart">
-                                    <button [class.is-on]="trendingRegion === 'global'" [attr.aria-pressed]="trendingRegion === 'global'" (click)="setTrendingRegion('global')">Global</button>
-                                    <button [class.is-on]="trendingRegion === 'us'" [attr.aria-pressed]="trendingRegion === 'us'" (click)="setTrendingRegion('us')">US</button>
-                                    <button [class.is-on]="trendingRegion === 'il'" [attr.aria-pressed]="trendingRegion === 'il'" (click)="setTrendingRegion('il')">Israel</button>
-                                </div>
+                                <h2>Top charts</h2>
+                                <button
+                                    class="m-trend__region m-trend__opener"
+                                    aria-haspopup="menu"
+                                    [attr.aria-expanded]="trendingMenu === 'region'"
+                                    [attr.aria-label]="'Chart: ' + trendingRegionName"
+                                    (click)="toggleTrendingMenu('region')"
+                                >
+                                    {{ trendingRegionName }} <i class="las la-angle-down"></i>
+                                </button>
+                                @if (trendingMenu === 'region') {
+                                    <div class="m-menu m-trend__menu">
+                                        @for (r of trendingRegions; track r.id) {
+                                            <button class="m-menu__item" [class.is-on]="trendingRegion === r.id" (click)="setTrendingRegion(r.id)">
+                                                {{ r.label }}
+                                                @if (trendingRegion === r.id) {
+                                                    <i class="las la-check"></i>
+                                                }
+                                            </button>
+                                        }
+                                    </div>
+                                }
                             </div>
                             @if (trending.note) {
                                 <span class="m-trend__note" [class.is-stale]="trending.stale">{{ trending.note }}</span>
                             }
-                            <div class="m-trend__periods" role="group" aria-label="Chart period">
-                                @for (p of trendingPeriods; track p.id) {
-                                    @if (p.id === 'year' && trendingYearMenu) {
-                                        <button class="m-trend__year-btn" [class.is-on]="trendingPeriod === 'year'" [attr.aria-pressed]="trendingPeriod === 'year'" aria-label="Choose a year" (click)="toggleTrendingYearMenu()">
-                                            {{ trendingPeriod === 'year' ? trendingYearChip : 'Year' }} <i class="las la-angle-down m-chip__caret"></i>
-                                        </button>
-                                    } @else {
-                                        <button [class.is-on]="trendingPeriod === p.id" [attr.aria-pressed]="trendingPeriod === p.id" (click)="setTrendingPeriod(p.id)">{{ p.label }}</button>
-                                    }
-                                }
-                                @if (trendingYearMenuOpen) {
+                            <div class="m-trend__periods">
+                                <div class="m-tabs m-tabs--fit" role="group" aria-label="Chart period">
+                                    <div class="m-tabs__row">
+                                        @for (p of trendingPeriods; track p.id) {
+                                            @if (p.id === 'year' && trendingYearMenu) {
+                                                <button
+                                                    class="m-tabs__tab m-trend__opener"
+                                                    [class.is-on]="trendingPeriod === 'year'"
+                                                    [attr.aria-pressed]="trendingPeriod === 'year'"
+                                                    aria-label="Choose a year"
+                                                    (click)="toggleTrendingMenu('year')"
+                                                >
+                                                    {{ trendingPeriod === 'year' ? trendingYearChip : 'Year' }} <i class="las la-angle-down m-chip__caret"></i>
+                                                </button>
+                                            } @else {
+                                                <button class="m-tabs__tab" [class.is-on]="trendingPeriod === p.id" [attr.aria-pressed]="trendingPeriod === p.id" (click)="setTrendingPeriod(p.id)">{{ p.label }}</button>
+                                            }
+                                        }
+                                        <span class="m-tabs__line" [style.width.%]="100 / trendingPeriods.length" [style.transform]="'translateX(' + trendingPeriodIndex * 100 + '%)'"></span>
+                                    </div>
+                                </div>
+                                @if (trendingMenu === 'year') {
                                     <div class="m-menu m-trend__menu">
                                         @for (y of trendingYears; track y.year) {
                                             <button class="m-menu__item" [class.is-on]="trendingPeriod === 'year' && trendingYear === y.year" (click)="setTrendingYear(y.year)">
@@ -253,7 +280,7 @@
                         } @else {
                             <div class="m-trend m-trend--empty">
                                 <i class="las" [class.la-wifi]="!trendingLoading" [class.la-spinner]="trendingLoading"></i>
-                                <span>{{ trendingLoading ? 'Loading what\'s trending…' : (trending.note ? 'You already have every trending song. Nice.' : 'What\'s trending shows up here the first time you\'re online.') }}</span>
+                                <span>{{ trendingLoading ? 'Loading the charts…' : (trending.note ? 'You already have every trending song. Nice.' : 'The charts show up here the first time you\'re online.') }}</span>
                             </div>
                         }
                         <div class="m-list-spacer"></div>

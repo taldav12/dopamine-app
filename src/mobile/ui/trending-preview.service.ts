@@ -32,7 +32,7 @@ interface SavedPreview extends SongPreview {
 }
 
 /**
- * Covers and 30-second audio previews for the "Trending now" shelf, from the iTunes Search API
+ * Covers and 30-second audio previews for the "Top charts" shelf, from the iTunes Search API
  * (Deezer when iTunes doesn't have the song). Both are free and need no key. Results are saved on
  * the phone, so covers show offline too. Tapping a song plays its preview (audio only) and pauses
  * the music; the music carries on when the preview ends or is stopped.

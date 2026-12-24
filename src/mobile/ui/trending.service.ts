@@ -62,7 +62,7 @@ export interface TrendingView {
     stale: boolean;
 }
 
-/** The "Trending now" shelf on Home: the day's chart, saved on the phone for offline use. */
+/** The "Top charts" shelf on Home: the day's chart, saved on the phone for offline use. */
 @Injectable({ providedIn: 'root' })
 export class TrendingService {
     private saved: Record<ChartKey, SavedChart> = {};

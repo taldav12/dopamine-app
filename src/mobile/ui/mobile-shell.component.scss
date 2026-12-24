@@ -2594,14 +2594,15 @@
             display: none;
         }
     }
-    // Home's "Trending now": a ranked list, nothing to tap but the Global / Israel switch.
+    // Home's "Top charts": a ranked list, with the country in the title row and the periods as tabs.
     .m-trend__head {
         display: flex;
         flex-direction: column;
         gap: 2px;
-        padding: 18px 16px 10px;
+        padding: 18px 16px 12px;
     }
     .m-trend__top {
+        position: relative;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -2613,60 +2614,34 @@
             color: var(--m-text);
         }
     }
-    .m-trend__switch {
+    // Same look as the period button in Stats.
+    .m-trend__region {
         display: flex;
-        gap: 2px;
-        padding: 2px;
-        border-radius: 999px;
-        background: var(--m-card);
-        flex-shrink: 0;
-        button {
-            height: 28px;
-            padding: 0 12px;
-            border: 0;
-            border-radius: 999px;
-            background: transparent;
-            color: var(--m-text2);
-            font: inherit;
-            font-size: 12px;
-            font-weight: 600;
-            &.is-on {
-                background: var(--m-accent, #3b9bea);
-                color: #0b1a2a;
-                font-weight: 700;
-            }
-        }
-    }
-    .m-trend__periods {
-        display: flex;
-        gap: 6px;
-        margin-top: 10px;
-        // Only the pills: the year list's rows keep the stats tab's menu look.
-        > button {
-            flex: 1;
-            height: 34px;
-            border-radius: 999px;
-            border: 1px solid rgba(255, 255, 255, 0.16);
-            font-size: 13px;
-            font-weight: 600;
-            color: var(--m-text);
-            &.is-on {
-                background: var(--m-accent, #3b9bea);
-                border-color: var(--m-accent, #3b9bea);
-                color: #0b1a2a;
-            }
-        }
+        align-items: center;
+        gap: 4px;
+        height: 44px;
+        margin-right: -8px;
+        padding: 0 8px;
+        font-size: 14px;
+        font-weight: 600;
+        white-space: nowrap;
+        color: var(--m-accent-text);
     }
     .m-trend__periods {
         position: relative;
+        margin-top: 4px;
+        .m-tabs {
+            margin: 0;
+        }
     }
     .m-menu.m-trend__menu {
-        top: 40px;
+        top: 44px;
         left: auto;
         right: 0;
         min-width: 140px;
         max-height: 320px;
         overflow-y: auto;
+        scroll-margin-bottom: calc(var(--m-dock-h, 0px) + 8px);
     }
     .m-trend__note {
         font-size: 12px;

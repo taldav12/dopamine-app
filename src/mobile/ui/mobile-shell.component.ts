@@ -526,7 +526,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
     }
 
-    /** "Trending now": the day's chart without the songs you have. */
+    /** "Top charts": the day's chart without the songs you have. */
     public get trending(): TrendingView {
         return this.trendingService.view;
     }
@@ -638,6 +638,20 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         { id: 'year', label: 'Year' },
     ];
 
+    public readonly trendingRegions: { id: TrendingRegion; label: string }[] = [
+        { id: 'global', label: 'Global' },
+        { id: 'us', label: 'US' },
+        { id: 'il', label: 'Israel' },
+    ];
+
+    public get trendingRegionName(): string {
+        return this.trendingRegions.find((r) => r.id === this.trendingRegion)?.label ?? '';
+    }
+
+    public get trendingPeriodIndex(): number {
+        return this.trendingPeriods.findIndex((p) => p.id === this.trendingPeriod);
+    }
+
     public get trendingPeriod(): TrendingPeriod {
         return this.trendingService.period;
     }
@@ -657,33 +671,36 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return this.trendingService.region === 'us' ? this.usYears : this.worldYears;
     }
 
-    public trendingYearMenuOpen = false;
+    /** Which of the shelf's two lists is open. */
+    public trendingMenu?: 'region' | 'year';
 
-    /** On Global and US, the Year pill opens a year list (like the stats tab); Israel only has all-time. */
+    /** On Global and US, the Year tab opens a year list (like the stats tab); Israel only has all-time. */
     public get trendingYearMenu(): boolean {
         return this.trendingService.region !== 'il';
     }
 
-    /** The year pill's label once Year is on: the picked year. */
+    /** The Year tab's label once Year is on: the picked year. */
     public get trendingYearChip(): string {
         const y = this.trendingYear;
         return this.trendingYears.find((o) => o.year === y)?.label ?? String(y);
     }
 
-    public toggleTrendingYearMenu(): void {
-        this.trendingYearMenuOpen = !this.trendingYearMenuOpen;
+    public toggleTrendingMenu(menu: 'region' | 'year'): void {
+        this.trendingMenu = this.trendingMenu === menu ? undefined : menu;
+        // Low on the screen, the list would open behind the player and the bottom bar.
+        if (this.trendingMenu) setTimeout(() => document.querySelector('.m-trend__menu')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
     }
 
     /**
-     * A tap anywhere outside the year list closes it, and still does what it was for
+     * A tap anywhere outside an open list closes it, and still does what it was for
      * (no cover over the screen that swallows the tap).
      */
     @HostListener('document:pointerdown', ['$event'])
-    public onDocumentPointerDownForTrendingYear(e: Event): void {
-        if (!this.trendingYearMenuOpen) return;
+    public onDocumentPointerDownForTrendingMenu(e: Event): void {
+        if (!this.trendingMenu) return;
         const t = e.target as Element | null;
-        if (t?.closest?.('.m-trend__menu, .m-trend__year-btn')) return;
-        this.trendingYearMenuOpen = false;
+        if (t?.closest?.('.m-trend__menu, .m-trend__opener')) return;
+        this.trendingMenu = undefined;
     }
 
     /** The year that's picked; this year when none was. */
@@ -692,7 +709,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     }
 
     public setTrendingYear(y: number): void {
-        this.trendingYearMenuOpen = false;
+        this.trendingMenu = undefined;
         if (y === this.trendingYear && this.trendingService.period === 'year') return;
         this.trendingService.year = y;
         this.setTrendingPeriod('year');
@@ -701,7 +718,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     }
 
     public setTrendingRegion(r: TrendingRegion): void {
-        this.trendingYearMenuOpen = false;
+        this.trendingMenu = undefined;
         this.trendingService.region = r;
         this.trendingPage = 0;
     }
