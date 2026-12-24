@@ -181,6 +181,9 @@ describe('PlayHistoryService', () => {
         const extras = s.getExtras('week', report, now);
         expect(extras.weekdayMs).toEqual([3 * MIN, 0, 0, 0, 0, 3 * MIN, 0]);
         expect(extras.previousMs).toBe(4 * MIN);
+        expect(extras.hourMs).toHaveLength(24);
+        expect(extras.hourMs.reduce((a, b) => a + b, 0)).toBe(6 * MIN);
+        expect(extras.hourMs[new Date(at(2026, 12, 14)).getHours()]).toBeGreaterThan(0);
         // Beta and Gamma are new songs; Bo is a new artist, Ara isn't.
         expect(extras.newSongs).toBe(2);
         expect(extras.newArtists).toBe(1);

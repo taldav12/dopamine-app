@@ -31,8 +31,9 @@ import { MobileAlbumArtComponent } from './album-art.component';
 import { ArtistPhotoService } from './artist-photo.service';
 import { MobileLibraryService } from './mobile-library.service';
 import { loadImageAsync, renderSummaryPngAsync } from './summary-image';
-import { genreIcon, genreIconStyle } from './genre-icons';
-import { imageMainColorAsync, tileBackground, tileBackgroundHex } from './art-colors';
+import { genreIconStyle } from './genre-icons';
+import { heroTint, imageMainColorAsync } from './art-colors';
+import { splitColors } from './genre-split';
 
 type Screen = 'summary' | 'details';
 type ListTab = 'artists' | 'albums' | 'songs' | 'genres';
@@ -57,22 +58,48 @@ interface Row {
 }
 
 const TOP = 5;
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const WEEKDAY_NAMES = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
-const WEEKDAY_DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 /** Tallest bar of the weekday chart, in px. */
-const WEEK_BAR_PX = 100;
+const WEEK_BAR_PX = 112;
+/** Longest bar of the listening clock, in px. */
+const CLOCK_BAR_PX = 40;
 
 interface WeekChart {
-    days: Array<{ name: string; ms: number; value: string; px: number; top: boolean }>;
+    days: Array<{ name: string; value: string; px: number }>;
     max: number;
-    note: string;
+    /** The day with the most listening, or -1. */
+    top: number;
+    headline: string;
+}
+
+/** Quarters of the day, from midnight, as the listening clock groups them. */
+const DAY_PARTS = [
+    { name: 'Night', when: '0:00 to 6:00' },
+    { name: 'Morning', when: '6:00 to 12:00' },
+    { name: 'Afternoon', when: '12:00 to 18:00' },
+    { name: 'Evening', when: '18:00 to 0:00' },
+];
+
+interface ClockChart {
+    hours: Array<{ px: number; part: number }>;
+    /** Per part of the day (as DAY_PARTS): its share and its busiest hour. */
+    parts: Array<{ percent: number; peak: string }>;
+    max: number;
+    /** The part with the most listening. */
+    top: number;
     label: string;
 }
-/** Top artist tile while its photo (and the photo's color) is still loading. */
-const PENDING_TILE = 'var(--m-card-hi)';
-/** Tile backgrounds already read from photos, by photo url ('' = couldn't read). */
-const tileCache = new Map<string, string>();
+
+/** One piece of the genre bar. */
+interface GenrePiece {
+    name: string;
+    ms: number;
+    color: string;
+}
+
+const OTHER_COLOR = '#85858a';
+/** Card colors already read from photos and covers, by url ('' = couldn't read). */
+const tintCache = new Map<string, string>();
 const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], playtimeMs: 0, plays: 0 };
 
 /**
@@ -89,8 +116,12 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
         <div class="m-stats">
             <div class="m-seg s-views" role="group" aria-label="View">
                 <span class="m-seg__pill" [style.transform]="screen === 'summary' ? 'none' : 'translateX(100%)'"></span>
-                <button [class.is-on]="screen === 'summary'" [attr.aria-pressed]="screen === 'summary'" (click)="setScreen('summary')">Summary</button>
-                <button [class.is-on]="screen === 'details'" [attr.aria-pressed]="screen === 'details'" (click)="setScreen('details')">Top lists</button>
+                <button [class.is-on]="screen === 'summary'" [attr.aria-pressed]="screen === 'summary'" (click)="setScreen('summary')">
+                    Summary
+                </button>
+                <button [class.is-on]="screen === 'details'" [attr.aria-pressed]="screen === 'details'" (click)="setScreen('details')">
+                    Top lists
+                </button>
             </div>
             <!-- Sits in the title row, to the right of "Your stats": the period and share/export. -->
             <div class="s-top">
@@ -156,24 +187,50 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                     } @else {
                         <!-- The shareable card is drawn separately (summary-image.ts); this is the on-screen summary. -->
                         <div class="s-sum">
-                            <div class="s-kpis">
-                                <div class="s-kpi s-kpi--sum">
-                                    <button class="s-kpi__part" (click)="openList('songs')">
-                                        <span class="s-kpi__label">Listened</span>
-                                        <span class="s-kpi__big">{{ fmtTime(report.playtimeMs) }}</span>
-                                        <span class="s-kpi__sub" [class.is-up]="change.up">{{ change.text }}</span>
-                                    </button>
-                                    <button class="s-kpi__part" (click)="openList('artists')">
-                                        <span class="s-kpi__label">Artists</span>
-                                        <span class="s-kpi__big">{{ report.artists.length.toLocaleString() }}</span>
-                                        <span class="s-kpi__sub is-up">{{ newText(extras.newArtists) }}</span>
-                                    </button>
-                                    <button class="s-kpi__part" (click)="openList('songs')">
-                                        <span class="s-kpi__label">Songs</span>
-                                        <span class="s-kpi__big">{{ report.songs.length.toLocaleString() }}</span>
-                                        <span class="s-kpi__sub is-up">{{ newText(extras.newSongs) }}</span>
-                                    </button>
+                            <!-- The big card: listening time over the top artist's photo, in the photo's color. -->
+                            <section class="s-star" [style.--tint]="heroTint || null">
+                                <div class="s-star__pic" aria-hidden="true">
+                                    @if (topArtist) {
+                                        @if (topArtistPhoto) {
+                                            <img [src]="topArtistPhoto" alt="" (error)="onTopPhotoError()" />
+                                        } @else {
+                                            <app-mobile-album-art
+                                                [track]="trackFor(topArtist.path)"
+                                                [label]="topArtist.artist"
+                                                [size]="800"
+                                            ></app-mobile-album-art>
+                                        }
+                                    }
                                 </div>
+                                <div class="s-star__in">
+                                    <button class="s-star__main" (click)="openList('songs')">
+                                        <span class="s-star__label">{{ listenedLabel }}</span>
+                                        <span class="s-star__time" [style.--len]="fmtTime(report.playtimeMs).length">{{
+                                            fmtTime(report.playtimeMs)
+                                        }}</span>
+                                        <span class="s-star__change">{{ change.long }}</span>
+                                    </button>
+                                    <div class="s-star__foot">
+                                        <button (click)="topArtist && openArtist(topArtist)">
+                                            <span>Top artist</span>
+                                            <b>{{ topArtist?.artist ?? '–' }}</b>
+                                            <span>{{ topArtist ? fmtTime(topArtist.playtimeMs) : '' }}</span>
+                                        </button>
+                                        <button (click)="openList('artists')">
+                                            <span>Artists</span>
+                                            <b>{{ report.artists.length.toLocaleString() }}</b>
+                                            <span>{{ newText(extras.newArtists) }}</span>
+                                        </button>
+                                        <button (click)="openList('songs')">
+                                            <span>Songs</span>
+                                            <b>{{ report.songs.length.toLocaleString() }}</b>
+                                            <span>{{ newText(extras.newSongs) }}</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <div class="s-kpis">
                                 <button class="s-kpi s-kpi--pic" (click)="openList('genres')">
                                     <span class="s-kpi__top">
                                         <span class="s-kpi__label">Top genre</span>
@@ -188,29 +245,6 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                                     } @else {
                                         <span class="s-kpi__pic"></span>
                                     }
-                                </button>
-                                <button class="s-kpi s-kpi--pic" (click)="topArtist && openArtist(topArtist)">
-                                    <span class="s-kpi__top">
-                                        <span class="s-kpi__label">Top artist</span>
-                                        <i class="las la-angle-right s-kpi__chev" aria-hidden="true"></i>
-                                    </span>
-                                    <span class="s-kpi__body">
-                                        <span class="s-kpi__name">{{ topArtist?.artist ?? '–' }}</span>
-                                        <span class="s-kpi__sub">{{ topArtist ? fmtTime(topArtist.playtimeMs) : '' }}</span>
-                                    </span>
-                                    <span class="s-kpi__pic is-round">
-                                        @if (topArtist) {
-                                            @if (topArtistPhoto) {
-                                                <img [src]="topArtistPhoto" alt="" (error)="topArtistPhoto = ''" />
-                                            } @else {
-                                                <app-mobile-album-art
-                                                    [track]="trackFor(topArtist.path)"
-                                                    [label]="topArtist.artist"
-                                                    [size]="400"
-                                                ></app-mobile-album-art>
-                                            }
-                                        }
-                                    </span>
                                 </button>
                                 <button class="s-kpi s-kpi--pic" (click)="topSongs.length && playSongs(topSongs, 0)">
                                     <span class="s-kpi__top">
@@ -227,28 +261,74 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                                     </span>
                                     <span class="s-kpi__pic is-cover">
                                         @if (topSongs[0]; as s) {
-                                            <app-mobile-album-art [track]="trackFor(s.path)" [label]="s.album" [size]="400"></app-mobile-album-art>
+                                            <app-mobile-album-art
+                                                [track]="trackFor(s.path)"
+                                                [label]="s.album"
+                                                [size]="400"
+                                            ></app-mobile-album-art>
                                         }
                                     </span>
                                 </button>
                             </div>
 
                             @if (week.max > 0) {
-                                <div class="s-card">
-                                    <div class="s-card__h">
-                                        <h3>{{ weekTitle }}</h3>
-                                    </div>
-                                    <div class="s-card__note">{{ week.note }}</div>
-                                    <div class="s-week" role="img" [attr.aria-label]="week.label">
-                                        @for (d of week.days; track d.name) {
-                                            <div class="s-week__day" [class.is-top]="d.top">
-                                                <span class="s-week__val">{{ d.top ? d.value : '' }}</span>
+                                <section class="s-card">
+                                    <h3 class="s-head">{{ week.headline }}</h3>
+                                    <div class="s-card__note" aria-live="polite">{{ dayText }}</div>
+                                    <div class="s-week" role="group" aria-label="Listening by day of the week">
+                                        @for (d of week.days; track d.name; let i = $index) {
+                                            <button
+                                                class="s-week__day"
+                                                [class.is-on]="i === shownDay"
+                                                [attr.aria-pressed]="i === shownDay"
+                                                [attr.aria-label]="d.name + ', ' + d.value"
+                                                (click)="pickedDay = i"
+                                            >
+                                                <span class="s-week__val">{{ i === shownDay ? d.value : '' }}</span>
                                                 <span class="s-week__bar" [style.height.px]="d.px"></span>
-                                                <span class="s-week__name">{{ d.name }}</span>
-                                            </div>
+                                                <span class="s-week__name">{{ d.name.slice(0, 3) }}</span>
+                                            </button>
                                         }
                                     </div>
-                                </div>
+                                </section>
+                            }
+
+                            @if (clock.max > 0) {
+                                <section class="s-card">
+                                    <h3 class="s-head">{{ dayParts[clock.top].name }}s are your music time</h3>
+                                    <div class="s-card__note" aria-live="polite">
+                                        {{ clock.parts[shownPart].percent }}% of your listening, from {{ dayParts[shownPart].when }}
+                                    </div>
+                                    <div class="s-clock">
+                                        <div class="s-clock__face" role="img" [attr.aria-label]="clock.label">
+                                            @for (h of clock.hours; track $index) {
+                                                <span class="s-clock__hour" [style.transform]="'rotate(' + ($index + 0.5) * 15 + 'deg)'">
+                                                    <span [class.is-on]="h.part === shownPart" [style.height.px]="h.px"></span>
+                                                </span>
+                                            }
+                                            <span class="s-clock__mid">
+                                                <b>{{ clock.parts[shownPart].peak }}</b>
+                                                <span>busiest</span>
+                                            </span>
+                                            <span class="s-clock__n is-0">0</span>
+                                            <span class="s-clock__n is-6">6</span>
+                                            <span class="s-clock__n is-12">12</span>
+                                            <span class="s-clock__n is-18">18</span>
+                                        </div>
+                                        <div class="s-clock__parts" role="group" aria-label="Part of the day">
+                                            @for (p of partOrder; track p) {
+                                                <button
+                                                    [class.is-on]="p === shownPart"
+                                                    [attr.aria-pressed]="p === shownPart"
+                                                    (click)="pickedPart = p"
+                                                >
+                                                    <span>{{ dayParts[p].name }}</span>
+                                                    <b>{{ clock.parts[p].percent }}%</b>
+                                                </button>
+                                            }
+                                        </div>
+                                    </div>
+                                </section>
                             }
 
                             <div class="s-card">
@@ -256,7 +336,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                                     <h3>Top artists</h3>
                                     <button class="s-card__all" (click)="openList('artists')">See all</button>
                                 </div>
-                                @for (a of topArtists; track a.key; let i = $index) {
+                                @for (a of topArtists; track $index; let i = $index) {
                                     <button class="s-bar-row" (click)="openArtist(a)">
                                         <span class="s-bar-row__n">{{ i + 1 }}</span>
                                         <span class="s-bar-row__thumb is-round">
@@ -283,24 +363,27 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                                 }
                             </div>
 
-                            @if (topGenres.length > 0) {
-                                <div class="s-card">
+                            @if (genreSplit.length > 0) {
+                                <section class="s-card">
                                     <div class="s-card__h">
                                         <h3>Top genres</h3>
                                         <button class="s-card__all" (click)="openList('genres')">See all</button>
                                     </div>
-                                    <div class="s-genres">
-                                        @for (g of topGenres; track g.genre) {
-                                            <button class="s-genre" (click)="openList('genres')">
-                                                <span class="s-genre__name">{{ g.genre }}</span>
-                                                <span class="s-track s-track--thick"
-                                                    ><span [style.width.%]="share(g.playtimeMs, topGenres[0].playtimeMs)"></span
-                                                ></span>
-                                                <span class="s-genre__pct">{{ percent(g.playtimeMs) }}</span>
+                                    <div class="s-split" aria-hidden="true">
+                                        @for (g of genreSplit; track $index) {
+                                            <span [style.flex-grow]="g.ms" [style.background]="g.color"></span>
+                                        }
+                                    </div>
+                                    <div class="s-split-names">
+                                        @for (g of genreSplit; track $index) {
+                                            <button (click)="openList('genres')">
+                                                <i [style.background]="g.color"></i>
+                                                <span>{{ g.name }}</span>
+                                                <b>{{ percent(g.ms) }}</b>
                                             </button>
                                         }
                                     </div>
-                                </div>
+                                </section>
                             }
 
                             <div class="s-card">
@@ -308,9 +391,26 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                                     <h3>Top songs</h3>
                                     <button class="s-card__all" (click)="openList('songs')">See all</button>
                                 </div>
-                                @for (t of topSongs.slice(0, 3); track t.path; let i = $index) {
-                                    <button class="s-bar-row" (click)="playSongs(topSongs, i)">
-                                        <span class="s-bar-row__n">{{ i + 1 }}</span>
+                                @if (topSongs[0]; as s) {
+                                    <button class="s-first" (click)="playSongs(topSongs, 0)">
+                                        <span class="s-first__art">
+                                            <app-mobile-album-art
+                                                [track]="trackFor(s.path)"
+                                                [label]="s.album"
+                                                [size]="400"
+                                            ></app-mobile-album-art>
+                                        </span>
+                                        <span class="s-first__text">
+                                            <span class="s-first__n">1</span>
+                                            <span class="s-first__title">{{ s.song }}</span>
+                                            <span class="s-first__sub">{{ s.artist }}</span>
+                                            <span class="s-first__sub">{{ s.plays }} {{ s.plays === 1 ? 'play' : 'plays' }}</span>
+                                        </span>
+                                    </button>
+                                }
+                                @for (t of topSongs.slice(1, 3); track t.path; let i = $index) {
+                                    <button class="s-bar-row" (click)="playSongs(topSongs, i + 1)">
+                                        <span class="s-bar-row__n">{{ i + 2 }}</span>
                                         <span class="s-bar-row__thumb">
                                             <app-mobile-album-art
                                                 [track]="trackFor(t.path)"
@@ -370,9 +470,15 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                     <div class="m-tabs m-tabs--fit" role="group" aria-label="List">
                         <div class="m-tabs__row">
                             @for (k of kinds; track k) {
-                                <button class="m-tabs__tab" [class.is-on]="tab === k" [attr.aria-pressed]="tab === k" (click)="setTab(k)">{{ k }}</button>
+                                <button class="m-tabs__tab" [class.is-on]="tab === k" [attr.aria-pressed]="tab === k" (click)="setTab(k)">
+                                    {{ k }}
+                                </button>
                             }
-                            <span class="m-tabs__line" [style.width.%]="25" [style.transform]="'translateX(' + kinds.indexOf(tab) * 100 + '%)'"></span>
+                            <span
+                                class="m-tabs__line"
+                                [style.width.%]="25"
+                                [style.transform]="'translateX(' + kinds.indexOf(tab) * 100 + '%)'"
+                            ></span>
                         </div>
                     </div>
                     @if (rows.length === 0) {
@@ -401,7 +507,8 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                         Skip ratios start from {{ logStartText }}.
                     }
                     A song counts as played after a minute of listening; songs shorter than a minute count when played start to end.
-                    Compilation songs count toward the song's own artist. Listening older than 12 months is kept as yearly totals per song.
+                    Compilation songs count toward the song's own artist. A song with several genres counts in each of them. Listening older
+                    than 12 months is kept as yearly totals per song.
                 </div>
                 <div class="m-list-spacer"></div>
             </div>
@@ -417,7 +524,9 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                             (click)="setSort(sort === 'playtime' ? 'plays' : 'playtime')"
                         >
                             {{ sortLabel }}
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16M8 20l-4-4M8 20l4-4M16 20V4M16 4l-4 4M16 4l4 4" /></svg>
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M8 4v16M8 20l-4-4M8 20l4-4M16 20V4M16 4l-4 4M16 4l4 4" />
+                            </svg>
                         </button>
                     </div>
                 }
@@ -508,8 +617,12 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 font-size: 13px;
             }
 
-            /* Summary: six tiles, then grouped cards (week chart, top artists, genres, songs) */
+            /* Summary: the big card, two picture tiles, then cards (weekdays, clock, artists, genres, songs) */
             .s-sum {
+                /* Bars slide to their new size when the period changes. */
+                --s-move: 0.5s cubic-bezier(0.3, 1, 0.4, 1);
+                /* Bars that aren't the picked one. */
+                --s-quiet: color-mix(in srgb, var(--m-text) 31%, var(--m-card));
                 display: flex;
                 flex-direction: column;
                 gap: 12px;
@@ -519,7 +632,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 text-align: left;
                 color: inherit;
             }
-            /* Four equal tiles: the summary, then the genre, artist and song pictures. */
+            /* Two equal picture tiles: genre and song. */
             .s-kpis {
                 display: grid;
                 grid-template-columns: 1fr 1fr;
@@ -544,8 +657,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 padding: 14px 14px 16px;
             }
             .s-kpi:active,
-            .s-bar-row:active,
-            .s-genre:active {
+            .s-bar-row:active {
                 background: var(--m-card-hi);
             }
             .s-kpi__top {
@@ -564,7 +676,6 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 flex-direction: column;
                 min-width: 0;
             }
-            .s-kpi__big,
             .s-kpi__name {
                 font-weight: 800;
                 line-height: 1.15;
@@ -572,10 +683,6 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 overflow: hidden;
                 text-overflow: ellipsis;
                 font-variant-numeric: tabular-nums;
-            }
-            .s-kpi__big {
-                font-size: 22px;
-                letter-spacing: -0.3px;
             }
             .s-kpi__name {
                 font-size: 18px;
@@ -588,32 +695,6 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
-            }
-            .s-kpi__sub.is-up {
-                color: #8fd0a6;
-            }
-            /* The summary tile: Listened, Artists and Songs in three equal parts. */
-            .s-kpi--sum {
-                display: grid;
-                grid-template-rows: 1fr 1fr 1fr;
-                gap: 0;
-                padding: 4px 14px;
-            }
-            .s-kpi__part {
-                display: flex;
-                flex-direction: column;
-                justify-content: center;
-                min-width: 0;
-                min-height: 0;
-            }
-            .s-kpi--sum:active {
-                background: var(--m-card);
-            }
-            .s-kpi__part + .s-kpi__part {
-                border-top: 1px solid var(--m-card-hi);
-            }
-            .s-kpi--sum .s-kpi__big {
-                font-size: 22px;
             }
             .s-kpi__chev {
                 font-size: 18px;
@@ -637,9 +718,6 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             .s-kpi__pic.is-cover {
                 border-radius: 8px;
                 box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
-            }
-            .s-kpi__pic.is-round {
-                border-radius: 50%;
             }
             .s-kpi__pic img,
             .s-kpi__pic app-mobile-album-art,
@@ -682,14 +760,118 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 font-size: 13px;
                 color: var(--m-text2);
             }
+            .s-head {
+                margin: 4px 0 0;
+                padding: 0 16px;
+                font-size: 19px;
+                font-weight: 700;
+                line-height: 1.3;
+            }
+            /* The big card */
+            .s-star {
+                --tint: color-mix(in srgb, var(--m-accent) 32%, #14181d);
+                position: relative;
+                overflow: hidden;
+                border-radius: 28px;
+                background: var(--tint);
+                color: #fff;
+            }
+            .s-star__pic {
+                position: relative;
+                height: 220px;
+                overflow: hidden;
+            }
+            .s-star__pic img,
+            .s-star__pic app-mobile-album-art {
+                display: block;
+                width: 100%;
+                height: 100%;
+                aspect-ratio: auto;
+                object-fit: cover;
+                object-position: 50% 25%;
+            }
+            /* The photo melts into the card's color. */
+            .s-star__pic::after {
+                content: '';
+                position: absolute;
+                inset: 0 0 -1px;
+                background: linear-gradient(
+                    180deg,
+                    transparent 40%,
+                    color-mix(in srgb, var(--tint) 90%, transparent) 70%,
+                    var(--tint) 100%
+                );
+            }
+            .s-star__in {
+                container-type: inline-size;
+                position: relative;
+                margin-top: -58px;
+                padding: 0 20px 12px;
+            }
+            .s-star__main {
+                display: flex;
+                flex-direction: column;
+                width: 100%;
+            }
+            .s-star__label {
+                font-size: 15px;
+                font-weight: 600;
+            }
+            .s-star__time {
+                margin-left: -3px;
+                /* 64px, or smaller when a long time wouldn't fit the card. */
+                font-size: min(64px, calc(100cqw / (var(--len) * 0.58)));
+                font-weight: 700;
+                line-height: 1.1;
+                letter-spacing: -0.04em;
+                white-space: nowrap;
+            }
+            .s-star__change {
+                font-size: 14px;
+                font-weight: 600;
+                color: rgba(255, 255, 255, 0.85);
+            }
+            .s-star__foot {
+                display: grid;
+                grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr);
+                column-gap: 14px;
+                margin-top: 16px;
+                padding-top: 12px;
+                border-top: 1px solid rgba(255, 255, 255, 0.2);
+            }
+            .s-star__foot button {
+                display: flex;
+                flex-direction: column;
+                min-width: 0;
+                min-height: 64px;
+            }
+            .s-star__foot span,
+            .s-star__foot b {
+                width: 100%;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .s-star__foot span {
+                font-size: 13px;
+                color: rgba(255, 255, 255, 0.85);
+            }
+            .s-star__foot b + span {
+                font-size: 12px;
+            }
+            .s-star__foot b {
+                font-size: 17px;
+                font-weight: 700;
+                line-height: 1.3;
+            }
+
+            /* Listening per weekday: each column is a button as tall as the chart. */
             .s-week {
                 display: flex;
-                align-items: stretch;
-                gap: 8px;
-                height: 150px;
-                padding: 10px 16px 4px;
+                height: 176px;
+                padding: 12px 10px 4px;
             }
-            .s-week__day {
+            .s-sum .s-week__day {
                 flex: 1;
                 display: flex;
                 flex-direction: column;
@@ -699,20 +881,23 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 min-width: 0;
             }
             .s-week__val {
-                min-height: 14px;
-                font-size: 11px;
+                min-height: 18px;
+                font-size: 13px;
                 font-weight: 700;
+                line-height: 18px;
                 white-space: nowrap;
             }
             .s-week__bar {
-                width: 100%;
-                max-width: 30px;
-                min-height: 3px;
-                max-height: 100px;
-                border-radius: 6px 6px 2px 2px;
-                background: color-mix(in srgb, var(--m-accent) 45%, var(--m-card));
+                width: 32px;
+                max-width: 80%;
+                border-radius: 8px 8px 3px 3px;
+                background: var(--s-quiet);
+                transition:
+                    height var(--s-move),
+                    background 0.2s;
             }
-            .s-week__day.is-top .s-week__bar {
+            .s-week__day.is-on .s-week__bar,
+            .s-clock__hour > .is-on {
                 background: var(--m-accent);
             }
             .s-week__name {
@@ -720,8 +905,204 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 font-weight: 600;
                 color: var(--m-text2);
             }
-            .s-week__day.is-top .s-week__name {
+            .s-week__day.is-on .s-week__name {
                 color: var(--m-text);
+            }
+
+            /* Listening clock: 24 bars around the middle, midnight at the top. */
+            .s-clock {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                padding: 16px 8px 8px 12px;
+            }
+            .s-clock__face {
+                position: relative;
+                flex: none;
+                width: 188px;
+                height: 188px;
+            }
+            .s-clock__hour {
+                position: absolute;
+                left: 50%;
+                top: 50%;
+                width: 0;
+                height: 0;
+            }
+            .s-clock__hour > span {
+                position: absolute;
+                left: -4px;
+                bottom: 36px;
+                width: 8px;
+                border-radius: 3px;
+                background: var(--s-quiet);
+                transition:
+                    height var(--s-move),
+                    background 0.2s;
+            }
+            .s-clock__mid {
+                position: absolute;
+                inset: 58px;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                font-size: 12px;
+                line-height: 1.3;
+                color: var(--m-text2);
+            }
+            .s-clock__mid b {
+                font-size: 19px;
+                line-height: 1.2;
+                color: var(--m-text);
+            }
+            .s-clock__n {
+                position: absolute;
+                font-size: 12px;
+                font-weight: 600;
+                line-height: 16px;
+                color: var(--m-text2);
+            }
+            .s-clock__n.is-0,
+            .s-clock__n.is-12 {
+                left: 0;
+                right: 0;
+                text-align: center;
+            }
+            .s-clock__n.is-0 {
+                top: 0;
+            }
+            .s-clock__n.is-12 {
+                bottom: 0;
+            }
+            .s-clock__n.is-6,
+            .s-clock__n.is-18 {
+                top: calc(50% - 8px);
+            }
+            .s-clock__n.is-6 {
+                right: 4px;
+            }
+            .s-clock__n.is-18 {
+                left: 0;
+            }
+            .s-clock__parts {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+            }
+            .s-clock__parts button {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                height: 46px;
+                padding: 0 8px;
+                border-radius: 12px;
+                font-size: 13px;
+                color: var(--m-text2);
+            }
+            .s-clock__parts button.is-on {
+                background: var(--m-card-hi);
+                color: var(--m-text);
+            }
+            .s-clock__parts b {
+                color: var(--m-text);
+            }
+
+            /* Genres: one bar split by share, then the names. */
+            .s-split {
+                display: flex;
+                gap: 2px;
+                height: 44px;
+                margin: 10px 16px 6px;
+                border-radius: 12px;
+                overflow: hidden;
+            }
+            .s-split span {
+                flex: 1 1 0;
+                min-width: 4px;
+                transition: flex-grow var(--s-move);
+            }
+            .s-split-names {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                column-gap: 28px;
+                padding: 0 16px;
+            }
+            .s-split-names button {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-width: 0;
+                height: 44px;
+                font-size: 14px;
+            }
+            .s-split-names i {
+                flex: none;
+                width: 12px;
+                height: 12px;
+                border-radius: 4px;
+            }
+            .s-split-names span {
+                flex: 1;
+                min-width: 0;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            /* The most played song, with a big cover. */
+            .s-first {
+                display: flex;
+                align-items: center;
+                gap: 16px;
+                width: 100%;
+                padding: 8px 16px 12px;
+            }
+            .s-first:active {
+                background: var(--m-card-hi);
+            }
+            .s-first__art {
+                flex: none;
+                width: 132px;
+                height: 132px;
+                border-radius: 12px;
+                overflow: hidden;
+                box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+            }
+            .s-first__text {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+            }
+            .s-first__n {
+                font-size: 15px;
+                font-weight: 700;
+                color: var(--m-text2);
+            }
+            .s-first__title {
+                display: -webkit-box;
+                -webkit-box-orient: vertical;
+                -webkit-line-clamp: 2;
+                overflow: hidden;
+                font-size: 21px;
+                font-weight: 700;
+                line-height: 1.25;
+                overflow-wrap: anywhere;
+            }
+            .s-first__sub {
+                font-size: 14px;
+                color: var(--m-text2);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            @media (prefers-reduced-motion: reduce) {
+                .s-sum {
+                    --s-move: 0s;
+                }
             }
             .s-bar-row {
                 display: flex;
@@ -794,40 +1175,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 height: 100%;
                 border-radius: inherit;
                 background: var(--m-accent);
-            }
-            .s-track--thick {
-                flex: 1;
-                height: 10px;
-                border-radius: 5px;
-            }
-            .s-genres {
-                display: flex;
-                flex-direction: column;
-                padding: 4px 0 2px;
-            }
-            .s-genre {
-                display: flex;
-                align-items: center;
-                gap: 10px;
-                width: 100%;
-                height: 30px;
-                padding: 0 16px;
-            }
-            .s-genre__name {
-                flex: none;
-                width: 96px;
-                font-size: 13px;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-            .s-genre__pct {
-                flex: none;
-                width: 36px;
-                text-align: right;
-                font-size: 13px;
-                color: var(--m-text2);
-                font-variant-numeric: tabular-nums;
+                transition: width var(--s-move, 0s);
             }
             .s-tiles {
                 display: grid;
@@ -1064,20 +1412,27 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
 
     public report: StatsReport = EMPTY;
     public extras: StatsExtras = NO_EXTRAS;
-    public week: WeekChart = { days: [], max: 0, note: '', label: '' };
-    /** The Listened tile's second line: the change since the stretch before, or the plays. */
-    public change: { text: string; up: boolean } = { text: '', up: false };
+    public week: WeekChart = { days: [], max: 0, top: -1, headline: '' };
+    public clock: ClockChart = { hours: [], parts: [], max: 0, top: 0, label: '' };
+    /** The day and part of the day tapped in the charts; until then, the ones with the most listening. */
+    public pickedDay?: number;
+    public pickedPart?: number;
+    public readonly dayParts = DAY_PARTS;
+    /** Morning first, night last. */
+    public readonly partOrder = [1, 2, 3, 0];
+    /** Under the listening time: the change since the stretch before, or the plays (short for the picture, long on screen). */
+    public change: { text: string; long: string; up: boolean } = { text: '', long: '', up: false };
     public genreShare: string = '';
-    public topGenres: GenreStat[] = [];
+    public genreSplit: GenrePiece[] = [];
+    private genreColors = new Map<string, string>();
     public topArtists: ArtistStat[] = [];
     public topSongs: SongStat[] = [];
     public topArtist?: ArtistStat;
     public topArtistPhoto: string = '';
     public topGenre: string = '–';
-    /** Tile colors taken from the top artist's photo and the top genre's icon ('' = period color). */
-    public artistTile = '';
-    public genreTile = '';
-    private artistTileFor = '';
+    /** The big card's color, from the top artist's photo or cover ('' = none read yet). */
+    public heroTint = '';
+    private heroTintFor = '';
     public overallSkip: string = '–';
     public logStartText: string = '';
 
@@ -1134,15 +1489,29 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         return { week: 'Week', month: 'Month', year: 'Past 12 months', all: 'All time' }[p];
     }
 
-    /** The weekday chart's title, following the period picked. */
-    public get weekTitle(): string {
-        if (typeof this.period === 'number') return `Listening in ${this.period}`;
+    public get listenedLabel(): string {
+        if (typeof this.period === 'number') return `You listened in ${this.period}`;
         return {
-            week: 'Listening this week',
-            month: 'Listening this month',
-            year: 'Listening this year',
-            all: 'Listening, all time',
+            week: 'You listened this week',
+            month: 'You listened this month',
+            year: 'You listened, past 12 months',
+            all: 'You listened, all time',
         }[this.period];
+    }
+
+    public get shownDay(): number {
+        return this.pickedDay ?? this.week.top;
+    }
+
+    public get shownPart(): number {
+        return this.pickedPart ?? this.clock.top;
+    }
+
+    /** "2h 10m on Friday", or the average for longer periods. */
+    public get dayText(): string {
+        const day = this.week.days[this.shownDay];
+        if (!day) return '';
+        return this.period === 'week' ? `${day.value} on ${day.name}` : `${day.value} on an average ${day.name}`;
     }
 
     private get periodFileLabel(): string {
@@ -1204,6 +1573,8 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     public setPeriod(p: StatsPeriod): void {
         this.periodMenuOpen = false;
         this.period = p;
+        this.pickedDay = undefined;
+        this.pickedPart = undefined;
         this.load();
     }
 
@@ -1304,45 +1675,65 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         this.topSongs = r.songs.slice(0, TOP);
         this.topArtist = r.artists[0];
         this.topGenre = r.genres[0]?.genre ?? '–';
-        this.topGenres = r.genres.slice(0, TOP);
+        this.genreSplit = this.splitGenres(r);
         this.genreShare = r.genres.length > 0 ? `${this.percent(r.genres[0].playtimeMs)} of listening` : '';
         this.change = this.changeLine();
         this.week = this.weekChart();
-        this.genreTile = r.genres[0] ? tileBackgroundHex(genreIcon(r.genres[0].genre).color) : '';
+        this.clock = this.clockChart();
         const totals = r.songs.reduce((t, s) => ({ skips: t.skips + s.skips, rated: t.rated + s.rated }), { skips: 0, rated: 0 });
         this.overallSkip = formatSkipRatio(totals);
 
         for (const a of this.topArtists.slice(1)) void this.requestPhoto(a.key, a.artist);
         this.topArtistPhoto = this.topArtist ? (this.photos.get(this.topArtist.key) ?? '') : '';
         const wanted = this.topArtist;
-        if (!wanted) {
-            this.tintArtistTile('');
-        } else if (this.topArtistPhoto) {
-            this.tintArtistTile(this.topArtistPhoto);
-        } else {
-            // Neutral until we know whether there is a photo, so the tile doesn't flash the
-            // period color first.
-            this.artistTileFor = '?';
-            this.artistTile = PENDING_TILE;
-            void this.requestPhoto(wanted.key, wanted.artist).then((url) => {
-                if (this.topArtist?.key !== wanted.key) return;
-                this.topArtistPhoto = url;
-                this.tintArtistTile(url);
-            });
+        if (!wanted) return;
+        if (this.topArtistPhoto) {
+            void this.tintHeroAsync(wanted, this.topArtistPhoto);
+            return;
         }
+        void this.requestPhoto(wanted.key, wanted.artist).then((url) => {
+            if (this.topArtist?.key !== wanted.key) return;
+            this.topArtistPhoto = url;
+            void this.tintHeroAsync(wanted, url);
+        });
     }
 
-    private changeLine(): { text: string; up: boolean } {
+    public onTopPhotoError(): void {
+        this.topArtistPhoto = '';
+        if (this.topArtist) void this.tintHeroAsync(this.topArtist, '');
+    }
+
+    private splitGenres(r: StatsReport): GenrePiece[] {
+        const top = r.genres.slice(0, TOP).filter((g) => g.playtimeMs > 0);
+        if (top.length === 0) return [];
+        const colors = splitColors(
+            top.map((g) => g.genre),
+            this.genreColors,
+        );
+        const pieces = top.map((g, i) => ({ name: g.genre, ms: g.playtimeMs, color: colors[i] }));
+        const other = r.playtimeMs - top.reduce((sum, g) => sum + g.playtimeMs, 0);
+        // Under half a percent it would read "0%".
+        if (other > r.playtimeMs / 200) pieces.push({ name: 'Other', ms: other, color: OTHER_COLOR });
+        return pieces;
+    }
+
+    private changeLine(): { text: string; long: string; up: boolean } {
         const before = this.extras.previousMs;
         const now = this.report.playtimeMs;
         if (before !== undefined && before > 0) {
             const pct = Math.round(((now - before) / before) * 100);
-            const since = this.period === 'week' ? 'last week' : 'prior 30 days';
-            if (pct === 0) return { text: `Same as ${since}`, up: false };
-            return { text: `${pct > 0 ? '+' : '−'}${Math.abs(pct)}% vs ${since}`, up: pct > 0 };
+            const week = this.period === 'week';
+            const since = week ? 'last week' : 'prior 30 days';
+            const sinceLong = week ? 'last week' : 'the 30 days before';
+            if (pct === 0) return { text: `Same as ${since}`, long: `Same as ${sinceLong}`, up: false };
+            return {
+                text: `${pct > 0 ? '+' : '−'}${Math.abs(pct)}% vs ${since}`,
+                long: `${Math.abs(pct)}% ${pct > 0 ? 'more' : 'less'} than ${sinceLong}`,
+                up: pct > 0,
+            };
         }
-        const plays = this.report.plays;
-        return { text: `${plays.toLocaleString()} ${plays === 1 ? 'play' : 'plays'}`, up: false };
+        const plays = this.playsText(this.report.plays);
+        return { text: plays, long: plays, up: false };
     }
 
     private weekChart(): WeekChart {
@@ -1351,20 +1742,37 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         const perDay = this.period !== 'week';
         const ms = this.extras.weekdayMs.map((m, i) => (perDay ? m / Math.max(1, this.extras.weekdayCount[i] ?? 0) : m));
         const max = Math.max(0, ...ms);
-        const topIndex = max > 0 ? ms.indexOf(max) : -1;
+        const top = max > 0 ? ms.indexOf(max) : -1;
         const days = ms.map((m, i) => ({
             name: WEEKDAYS[i],
-            ms: m,
-            value: formatPlaytime(m) + (perDay ? '/day' : ''),
+            value: formatPlaytime(m),
             px: max > 0 ? Math.max(3, Math.round((m / max) * WEEK_BAR_PX)) : 3,
-            top: i === topIndex,
         }));
-        let note = '';
-        if (topIndex >= 0) {
-            note = perDay ? `You listen most on ${WEEKDAY_NAMES[topIndex]}` : `Your top day was ${WEEKDAY_DAY[topIndex]}`;
-        }
-        const what = perDay ? 'Average listening time per day of the week: ' : 'Listening time by day of the week: ';
-        return { days, max, note, label: what + days.map((d) => `${d.name} ${d.value}`).join(', ') };
+        const over = typeof this.period === 'number' && this.period < new Date().getFullYear();
+        const headline =
+            top < 0 ? '' : perDay ? `${WEEKDAYS[top]}s ${over ? 'were' : 'are'} your biggest day` : `${WEEKDAYS[top]} was your biggest day`;
+        return { days, max, top, headline };
+    }
+
+    private clockChart(): ClockChart {
+        const ms = this.extras.hourMs;
+        const max = Math.max(0, ...ms);
+        const total = ms.reduce((a, b) => a + b, 0);
+        const hourName = (h: number): string => `${String(h).padStart(2, '0')}:00`;
+        const sums = DAY_PARTS.map((_, p) => ms.slice(p * 6, p * 6 + 6).reduce((a, b) => a + b, 0));
+        return {
+            hours: ms.map((m, h) => ({ px: max > 0 ? Math.max(3, Math.round((m / max) * CLOCK_BAR_PX)) : 3, part: Math.floor(h / 6) })),
+            parts: sums.map((sum, p) => {
+                const hours = ms.slice(p * 6, p * 6 + 6);
+                return {
+                    percent: total > 0 ? Math.round((sum / total) * 100) : 0,
+                    peak: sum > 0 ? hourName(p * 6 + hours.indexOf(Math.max(...hours))) : '–',
+                };
+            }),
+            max,
+            top: sums.indexOf(Math.max(...sums)),
+            label: 'Listening time by hour: ' + ms.map((m, h) => `${hourName(h)} ${formatPlaytime(m)}`).join(', '),
+        };
     }
 
     /** "58 new", or nothing when it isn't known (all time, or no older plays). */
@@ -1383,25 +1791,19 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         return total > 0 ? `${Math.round((ms / total) * 100)}%` : '–';
     }
 
-    /** Colors the top artist tile from the artist's photo (or the period color without one). */
-    private tintArtistTile(url: string): void {
-        if (url === this.artistTileFor) return;
-        this.artistTileFor = url;
-        if (!url) {
-            this.artistTile = '';
-            return;
+    /** Colors the big card from the top artist's photo, or from their cover without one. The old color stays until then. */
+    private async tintHeroAsync(artist: ArtistStat, photo: string): Promise<void> {
+        const key = photo || `cover:${artist.path}`;
+        if (key === this.heroTintFor) return;
+        this.heroTintFor = key;
+        let tint = tintCache.get(key);
+        if (tint === undefined) {
+            const url = photo || (await this.coverUrlAsync(artist.path, 200));
+            const color = url ? await imageMainColorAsync(url) : undefined;
+            tint = color ? heroTint(color) : '';
+            tintCache.set(key, tint);
         }
-        const known = tileCache.get(url);
-        if (known !== undefined) {
-            this.artistTile = known;
-            return;
-        }
-        this.artistTile = PENDING_TILE;
-        void imageMainColorAsync(url).then((color) => {
-            const tile = color ? tileBackground(color) : '';
-            tileCache.set(url, tile);
-            if (this.artistTileFor === url) this.artistTile = tile;
-        });
+        if (this.heroTintFor === key) this.heroTint = tint;
     }
 
     private rebuild(): void {
@@ -1677,18 +2079,23 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         return await loadImageAsync(url);
     }
 
-    /** The album cover of a song in the library, if it has one. */
-    private async loadCoverAsync(path: string | undefined, size: number): Promise<HTMLImageElement | undefined> {
+    /** Where the album cover of a song in the library is, or '' if it has none. */
+    private async coverUrlAsync(path: string | undefined, size: number): Promise<string> {
         const track = this.trackFor(path);
-        if (!track) return undefined;
+        if (!track) return '';
         try {
             const cached = this.metadata.getAlbumArtworkPath(track.albumKey);
-            let url = cached ? toFileUrl(cached) : '';
-            if (!url) url = await this.metadata.createAlbumImageUrlAsync(track, size);
-            return url && url !== Constants.emptyImage ? await loadImageAsync(url) : undefined;
+            const url = cached ? toFileUrl(cached) : await this.metadata.createAlbumImageUrlAsync(track, size);
+            return url === Constants.emptyImage ? '' : url;
         } catch {
-            return undefined;
+            return '';
         }
+    }
+
+    /** The album cover of a song in the library, if it has one. */
+    private async loadCoverAsync(path: string | undefined, size: number): Promise<HTMLImageElement | undefined> {
+        const url = await this.coverUrlAsync(path, size);
+        return url ? await loadImageAsync(url).catch(() => undefined) : undefined;
     }
 
     public async exportAsync(): Promise<void> {

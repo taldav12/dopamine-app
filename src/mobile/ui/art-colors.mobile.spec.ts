@@ -1,4 +1,4 @@
-import { artPalette, hslToHex, isLightColor, luminance, mainColor, rgbToHsl } from './art-colors';
+import { artPalette, hslToHex, isLightColor, luminance, mainColor, rgbToHsl, heroTint } from './art-colors';
 
 /** A picture's pixels: `n` pixels of each given color. */
 function pixels(...parts: Array<[number, number, number, number]>): number[] {
@@ -60,5 +60,12 @@ describe('art colors', () => {
         expect(isLightColor('rgb(250, 250, 250)')).toBe(true);
         expect(isLightColor('rgb(18, 18, 18)')).toBe(false);
         expect(isLightColor('transparent')).toBe(false);
+    });
+});
+
+describe('heroTint', () => {
+    it.each([0, 60, 120, 180, 240, 300])('is dark enough for white text at hue %i', (h) => {
+        const white = 1.05 / (luminance(heroTint({ h, s: 1, l: 0.6 })) + 0.05);
+        expect(white).toBeGreaterThanOrEqual(7);
     });
 });

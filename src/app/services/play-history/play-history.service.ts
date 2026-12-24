@@ -5,6 +5,7 @@ import { TrackModel } from '../track/track-model';
 import {
     buildStatsReport,
     countNew,
+    hourTotals,
     periodEnd,
     periodStart,
     ratedListenSql,
@@ -284,7 +285,7 @@ export class PlayHistoryService {
     }
 
     /**
-     * For the summary: listening per day of the week, the stretch just before (past 7 and 30
+     * For the summary: listening per day of the week and hour of the day, the stretch just before (past 7 and 30
      * days), and how many songs and artists are new in the period.
      */
     public getExtras(period: StatsPeriod, report: StatsReport, now: number = Date.now()): StatsExtras {
@@ -308,7 +309,11 @@ export class PlayHistoryService {
             .get() as { t: number | null };
         const coveredFrom = Math.max(from, first?.t ?? now);
         const coveredTo = Math.min(to - 1, now);
-        const extras: StatsExtras = { weekdayMs: weekdayTotals(hours), weekdayCount: weekdayCounts(coveredFrom, coveredTo) };
+        const extras: StatsExtras = {
+            weekdayMs: weekdayTotals(hours),
+            weekdayCount: weekdayCounts(coveredFrom, coveredTo),
+            hourMs: hourTotals(hours),
+        };
 
         if (period === 'week' || period === 'month') {
             const length = to - from - DAY_MS;

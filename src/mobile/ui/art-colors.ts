@@ -124,19 +124,10 @@ export function isLightColor(css: string): boolean {
     return rgbToHsl(+m[1], +m[2], +m[3]).l > 0.6;
 }
 
-/** Background for a stats tile in a given color: deep enough for white text, keeping the hue. */
-export function tileBackground(color: Hsl): string {
+/** The stats' big card: the photo's color, dark enough for white text, as the photo fades into it. */
+export function heroTint(color: Hsl): string {
     const s = color.s < 0.12 ? 0 : Math.min(color.s, 0.65);
-    const top = hslToHex({ h: color.h, s, l: 0.32 });
-    const bottom = hslToHex({ h: color.h, s, l: 0.17 });
-    return `linear-gradient(140deg, ${top}, ${bottom})`;
-}
-
-/** Same as tileBackground, from a "#rrggbb" color. */
-export function tileBackgroundHex(hex: string): string {
-    const m = hex.match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
-    if (!m) return '';
-    return tileBackground(rgbToHsl(parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)));
+    return fit(color.h, s, 0.25, (x) => luminance(x) <= 0.1, -0.01);
 }
 
 /** The main color of a picture at a url, or undefined if it can't be read. */

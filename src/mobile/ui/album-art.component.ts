@@ -102,6 +102,8 @@ export class MobileAlbumArtComponent implements OnChanges, AfterViewInit, OnDest
         } else {
             url = this.path ?? '';
         }
+        // Another song was set while this cover was being read.
+        if (key !== this.loadedFor) return;
         this.url = url === Constants.emptyImage ? '' : url;
         this.cd.markForCheck();
     }
