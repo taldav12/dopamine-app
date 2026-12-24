@@ -65,6 +65,34 @@ export interface MixSet {
     forgotten?: Mix;
 }
 
+/** The mixes as last shown, stored so Home can show them right away at the next start. */
+export interface SavedMixes {
+    /** The day and library the daily mixes were made for. */
+    dailyKey: string;
+    mixes: MixSet;
+    /** When the songs in Forgotten favorites were last played. */
+    lastPlayed: Array<[string, number]>;
+}
+
+export function mixesToSave(dailyKey: string, mixes: MixSet, lastPlayed: Map<string, number>): SavedMixes {
+    const forgotten = mixes.forgotten?.paths ?? [];
+    return { dailyKey, mixes, lastPlayed: forgotten.map((p) => [p, lastPlayed.get(p) ?? 0]) };
+}
+
+/** Reads stored mixes; undefined when there's nothing usable in the text. */
+export function parseSavedMixes(text: string): SavedMixes | undefined {
+    const isMix = (m: Mix | undefined): boolean =>
+        typeof m?.id === 'string' && typeof m.title === 'string' && Array.isArray(m.colors) && Array.isArray(m.paths);
+    try {
+        const saved = JSON.parse(text) as SavedMixes;
+        const { daily, onRepeat, forgotten } = saved.mixes;
+        const all = [...daily, ...[onRepeat, forgotten].filter((m) => m !== undefined)];
+        return typeof saved.dailyKey === 'string' && Array.isArray(saved.lastPlayed) && all.every(isMix) ? saved : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 const COLORS: Array<[string, string]> = [
     ['#dc2626', '#7c2d12'],
     ['#0ea5e9', '#1e3a8a'],

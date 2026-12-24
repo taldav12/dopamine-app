@@ -18,4 +18,11 @@ export class DatabaseFactory {
         const databaseFile: string = this.fileAccess.combinePath([this.desktop.getApplicationDataDirectory(), 'Dopamine.db']);
         return new Database(databaseFile);
     }
+
+    /** Every listen of one calendar year, once it's too old for the main database. Close it when done. */
+    public createListenArchive(year: number): any {
+        const folder: string = this.fileAccess.combinePath([this.desktop.getApplicationDataDirectory(), 'ListenArchive']);
+        this.fileAccess.createFullDirectoryPathIfDoesNotExist(folder);
+        return new Database(this.fileAccess.combinePath([folder, `${year}.db`]));
+    }
 }

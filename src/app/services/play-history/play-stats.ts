@@ -235,10 +235,12 @@ export function buildStatsReport(rows: SongTotalsRow[]): StatsReport {
 
 /** More about a period, for the summary: when you listened, and what was new. */
 export interface StatsExtras {
-    /** Listening time per day of the week, Monday first (from the detailed listens only). */
+    /** Listening time per day of the week, Monday first. */
     weekdayMs: number[];
-    /** How many of each weekday (Monday first) the listening covers: from the period's start, or the first listen kept if later, to today. */
+    /** How many of each weekday (Monday first) the listening covers: from the period's start, or the first listen with a known hour if later, to today. */
     weekdayCount: number[];
+    /** Listening time per hour of the day, midnight first. */
+    hourMs: number[];
     /** Listening time in the same stretch of time just before (past 7 and 30 days only). */
     previousMs?: number;
     /** Songs and artists heard for the first time in the period (not for all time, nor without older plays). */
@@ -246,17 +248,51 @@ export interface StatsExtras {
     newArtists?: number;
 }
 
-export const NO_EXTRAS: StatsExtras = { weekdayMs: [0, 0, 0, 0, 0, 0, 0], weekdayCount: [0, 0, 0, 0, 0, 0, 0] };
+export const NO_EXTRAS: StatsExtras = {
+    weekdayMs: [0, 0, 0, 0, 0, 0, 0],
+    weekdayCount: [0, 0, 0, 0, 0, 0, 0],
+    hourMs: new Array<number>(24).fill(0),
+};
 
-/** Adds up listening per hour (hours since 1970) into days of the week, Monday first, in the phone's time zone. */
-export function weekdayTotals(hours: Array<{ h: number; ms: number }>): number[] {
-    const days = [0, 0, 0, 0, 0, 0, 0];
-    for (const { h, ms } of hours) {
+/** Listening time in one hour, counted in hours since 1970: of the clock where the listen happened when `local`, else UTC. */
+export interface HourRow {
+    h: number;
+    local: number;
+    ms: number;
+}
+
+/** Listening time at an hour of the week: weekday 0 is Monday, hour 0 is midnight. */
+export interface HourOfWeek {
+    weekday: number;
+    hour: number;
+    ms: number;
+}
+
+/** Adds up listening per hour of the week. Hours in UTC (listens from before the time zone was kept) use the phone's time zone. */
+export function hoursOfWeek(rows: HourRow[]): HourOfWeek[] {
+    const totals = new Map<number, number>();
+    for (const { h, local, ms } of rows) {
         // The middle of the hour, so a time zone a half hour off still lands on the right day.
-        const day = new Date(h * 3_600_000 + 1_800_000).getDay();
-        days[(day + 6) % 7] += ms;
+        const date = new Date(h * 3_600_000 + 1_800_000);
+        const weekday = ((local ? date.getUTCDay() : date.getDay()) + 6) % 7;
+        const key = weekday * 24 + (local ? date.getUTCHours() : date.getHours());
+        totals.set(key, (totals.get(key) ?? 0) + ms);
     }
+    return [...totals].map(([key, ms]) => ({ weekday: Math.floor(key / 24), hour: key % 24, ms }));
+}
+
+/** Listening time per day of the week, Monday first. */
+export function weekdayTotals(hours: HourOfWeek[]): number[] {
+    const days = new Array<number>(7).fill(0);
+    for (const { weekday, ms } of hours) days[weekday] += ms;
     return days;
+}
+
+/** Listening time per hour of the day, midnight first. */
+export function hourTotals(hours: HourOfWeek[]): number[] {
+    const day = new Array<number>(24).fill(0);
+    for (const { hour, ms } of hours) day[hour] += ms;
+    return day;
 }
 
 /** How many Mondays, Tuesdays, ... (Monday first) there are from one day to another, both days included, in the phone's time zone. */
@@ -267,17 +303,19 @@ export function weekdayCounts(from: number, to: number): number[] {
     day.setHours(12, 0, 0, 0);
     const last = new Date(to);
     last.setHours(12, 0, 0, 0);
-    for (let i = 0; i < 4000 && day.getTime() <= last.getTime(); i++) {
+    for (let i = 0; i < 40_000 && day.getTime() <= last.getTime(); i++) {
         counts[(day.getDay() + 6) % 7] += 1;
         day.setDate(day.getDate() + 1);
     }
     return counts;
 }
 
-/** How many of the period's songs and artists weren't played before it. */
-export function countNew(report: StatsReport, before: StatsReport): { songs: number; artists: number } {
-    const songs = new Set(before.songs.map((s) => s.path));
-    const artists = new Set(before.artists.map((a) => a.key));
+export type PlayedSong = Pick<SongTotalsRow, 'path' | 'albumArtists' | 'artists'>;
+
+/** How many of the period's songs and artists aren't among the songs played before it. */
+export function countNew(report: StatsReport, before: PlayedSong[]): { songs: number; artists: number } {
+    const songs = new Set(before.map((s) => s.path));
+    const artists = new Set(before.map((s) => creditedArtist(s).toLowerCase()));
     return {
         songs: report.songs.filter((s) => !songs.has(s.path)).length,
         artists: report.artists.filter((a) => !artists.has(a.key)).length,

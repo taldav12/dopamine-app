@@ -1,11 +1,18 @@
-import { Injectable } from '@angular/core';
+import { Injectable, NgZone } from '@angular/core';
 import { FileAccessBase } from '../../app/common/io/file-access.base';
 import { PlayHistoryService } from '../../app/services/play-history/play-history.service';
 import { SongStat } from '../../app/services/play-history/play-stats';
 import { PlaylistServiceBase } from '../../app/services/playlist/playlist.service.base';
 import { TrackModel } from '../../app/services/track/track-model';
-import { agoLabel, buildMixes, dayKey, Mix, MixPlays, MixSet, MixSong } from './mixes';
+import { agoLabel, buildMixes, dayKey, Mix, mixesToSave, MixPlays, MixSet, MixSong, parseSavedMixes } from './mixes';
 import { MobileLibraryService } from './mobile-library.service';
+// eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
+const vfs = require('../shims/vfs');
+
+/** In the cache folder: they're remade from the play history, so backups leave them out. */
+const SAVED_FILE = '/dopamine/Cache/mixes.json';
+/** How long the first screen gets to settle before the mixes are remade, at most. */
+const REMAKE_WITHIN_MS = 2000;
 
 /** .NET ticks (how the library stores "date added") at the Unix epoch, and per millisecond. */
 const EPOCH_TICKS = 621355968000000000;
@@ -16,6 +23,8 @@ const TICKS_PER_MS = 10000;
  * day or the library changes, or until Home is opened again after songs were played.
  * Songs played while Home is on screen don't remake them: that took about 400 ms on every
  * song change, before the next song could start.
+ * When the app starts, the mixes from last time are shown right away and remade once the first
+ * screen is up, because making them held up that screen.
  */
 @Injectable({ providedIn: 'root' })
 export class MixesService {
@@ -25,12 +34,16 @@ export class MixesService {
     private historyVersion: number = 0;
     /** The play history the mixes on screen were made from. */
     private shownHistoryVersion: number = 0;
+    /** The mixes from last time are on screen, and new ones are about to be made. */
+    private showsSaved: boolean = false;
+    private savedText: string = '';
 
     public constructor(
         private library: MobileLibraryService,
         private playHistory: PlayHistoryService,
         private playlistService: PlaylistServiceBase,
         private fileAccess: FileAccessBase,
+        private zone: NgZone,
     ) {
         this.playHistory.changed$.subscribe(() => this.historyVersion++);
     }
@@ -44,16 +57,47 @@ export class MixesService {
         const now = Date.now();
         const dailyKey = `${dayKey(now)}|${this.library.tracks.length}`;
         const key = `${dailyKey}|${this.library.version}|${this.shownHistoryVersion}`;
-        if (this.cache?.key === key) return this.cache.mixes;
+        if (this.cache && (this.cache.key === key || this.showsSaved)) return this.cache.mixes;
+        if (!this.cache && this.showSaved()) return this.cache!.mixes;
         try {
             const built = this.build(now);
-            if (this.daily?.key !== dailyKey) this.daily = { key: dailyKey, mixes: built.mixes.daily };
+            // No daily mixes yet: look again next time, there may be enough listening by then.
+            if (this.daily?.key !== dailyKey || this.daily.mixes.length === 0) this.daily = { key: dailyKey, mixes: built.mixes.daily };
             this.cache = { key, mixes: { ...built.mixes, daily: this.daily.mixes }, lastPlayed: built.lastPlayed };
+            this.save(dailyKey);
         } catch (e) {
             console.warn('Could not make the mixes', e);
             this.cache = { key, mixes: { daily: [] }, lastPlayed: new Map() };
         }
         return this.cache.mixes;
+    }
+
+    /** Shows the mixes from last time, if there are any, and has them remade when the phone has a moment. */
+    private showSaved(): boolean {
+        if (!vfs.exists(SAVED_FILE)) return false;
+        this.savedText = vfs.readFile(SAVED_FILE, 'utf-8') as string;
+        const saved = parseSavedMixes(this.savedText);
+        if (!saved) return false;
+        this.cache = { key: '', mixes: saved.mixes, lastPlayed: new Map(saved.lastPlayed) };
+        // Still the same day and library: today's daily mixes stay as they are.
+        this.daily = { key: saved.dailyKey, mixes: saved.mixes.daily };
+        this.showsSaved = true;
+        const remake = (): void =>
+            // Back in Angular's zone, so the screen picks up the new mixes.
+            this.zone.run(() => {
+                this.showsSaved = false;
+                void this.mixes;
+            });
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(remake, { timeout: REMAKE_WITHIN_MS });
+        else setTimeout(remake, REMAKE_WITHIN_MS);
+        return true;
+    }
+
+    private save(dailyKey: string): void {
+        const text = JSON.stringify(mixesToSave(dailyKey, this.cache!.mixes, this.cache!.lastPlayed));
+        if (text === this.savedText) return;
+        this.savedText = text;
+        vfs.writeFile(SAVED_FILE, text);
     }
 
     /** The mix's songs as library tracks, in the mix's order. */

@@ -85,7 +85,12 @@ function flush() {
             else store.delete(p);
         }
         tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
+        // Nothing of the batch was stored (the phone is full, say). It goes along with the next one,
+        // so files that belong together are never stored in part.
+        tx.onabort = () => {
+            for (const [p, entry] of batch) if (!pendingWrites.has(p)) pendingWrites.set(p, entry);
+            resolve();
+        };
     });
 }
 

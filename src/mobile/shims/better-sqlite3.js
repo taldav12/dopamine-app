@@ -122,7 +122,15 @@ class Database {
             }
         };
     }
-    close() {}
+    // Saves the database and lets go of its memory. The next `new Database(path)` reads the file again.
+    close() {
+        if (this._discarded) return;
+        this.save();
+        this._discarded = true;
+        this.open = false;
+        open.delete(this._path);
+        this._db.close();
+    }
 }
 Database.init = (sqlModule) => {
     SQL = sqlModule;
