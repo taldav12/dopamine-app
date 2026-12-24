@@ -2148,34 +2148,44 @@
         flex-direction: column;
     }
     // Switches between two views (Stats: Summary / Top lists). The track is 44px tall and each
-    // half is a full-height button; the selected half gets a raised pill.
+    // half is a full-height button; a raised pill slides to the selected half.
     .m-seg {
+        position: relative;
         display: flex;
         margin: 0 16px 6px;
         border-radius: 999px;
         background: var(--m-card);
         button {
             position: relative;
-            isolation: isolate;
             flex: 1;
             height: 44px;
             font-size: 14px;
             font-weight: 600;
             color: var(--m-text2);
-            &::before {
-                content: '';
-                position: absolute;
-                inset: 4px;
-                z-index: -1;
-                border-radius: 999px;
-            }
+            transition: color 0.2s;
             &.is-on {
                 color: var(--m-text);
                 font-weight: 700;
-                &::before {
-                    background: var(--m-card-hi);
-                }
             }
+        }
+    }
+    .m-seg__pill {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 50%;
+        transition: transform 0.38s cubic-bezier(0.3, 1.2, 0.4, 1);
+        will-change: transform;
+        &::before {
+            content: '';
+            position: absolute;
+            inset: 4px;
+            border-radius: 999px;
+            background: var(--m-card-hi);
+        }
+        @media (prefers-reduced-motion: reduce) {
+            transition: none;
         }
     }
     .m-chips {

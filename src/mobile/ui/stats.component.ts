@@ -87,6 +87,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
     template: `
         <div class="m-stats">
             <div class="m-seg s-views" role="group" aria-label="View">
+                <span class="m-seg__pill" [style.transform]="screen === 'summary' ? 'none' : 'translateX(100%)'"></span>
                 <button [class.is-on]="screen === 'summary'" [attr.aria-pressed]="screen === 'summary'" (click)="setScreen('summary')">Summary</button>
                 <button [class.is-on]="screen === 'details'" [attr.aria-pressed]="screen === 'details'" (click)="setScreen('details')">Top lists</button>
             </div>
