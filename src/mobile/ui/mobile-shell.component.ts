@@ -556,8 +556,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     // The lists are rebuilt only when the library changes, not on every
     // screen update (progress updates arrive twice a second).
     private memo = new Map<string, { key: string; value: unknown }>();
-    private cached<T>(name: string, build: () => T): T {
-        const key = String(this.library.version);
+    private cached<T>(name: string, build: () => T, key: string = String(this.library.version)): T {
         const hit = this.memo.get(name);
         if (hit && hit.key === key) return hit.value as T;
         const value = build();
@@ -590,8 +589,12 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.mainArea.nativeElement.querySelector('.m-layer.is-on .m-tracklist-scroll')?.scrollTo({ top: 0 });
     }
 
+    private get favoritesKey(): string {
+        return `${this.library.version}|${this.library.loveVersion}`;
+    }
+
     public get favorites(): TrackModel[] {
-        return this.cached('favorites', () => this.library.favorites);
+        return this.cached('favorites', () => this.library.favorites, this.favoritesKey);
     }
 
     /** Mixes for Home (worked out only while it's showing). */
@@ -824,7 +827,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 title: 'Favorites',
                 kind: 'favorites',
                 count: this.favorites.length,
-                covers: this.cached('favoriteCovers', () => mosaicTracks(this.favorites)),
+                covers: this.cached('favoriteCovers', () => mosaicTracks(this.favorites), this.favoritesKey),
             },
         ];
         const onRepeat = this.mixes?.onRepeat;

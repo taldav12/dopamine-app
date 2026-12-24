@@ -9,6 +9,7 @@ import { songMainArtist } from '../../app/common/utils/artist-names';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { SongVolumeService } from './song-volume.service';
 import { MobileLibraryService } from './mobile-library.service';
+import { afterPaint } from './after-paint';
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
 const vfs = require('../shims/vfs');
 
@@ -145,7 +146,8 @@ export class MobileBridgeService {
     public toggleLove(track: TrackModel | undefined): void {
         if (track == undefined) return;
         track.love = track.love === 1 ? 0 : 1;
-        this.metadata.saveTrackLove(track);
+        // The heart changes first; saving it (database, backup, widgets) takes a moment.
+        afterPaint(() => this.metadata.saveTrackLove(track));
     }
 
     public async updateWidgetsAsync(): Promise<void> {

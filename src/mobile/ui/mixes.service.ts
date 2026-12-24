@@ -34,6 +34,8 @@ export class MixesService {
     private historyVersion: number = 0;
     /** The play history the mixes on screen were made from. */
     private shownHistoryVersion: number = 0;
+    /** The hearts the mixes on screen know about. Remaking them for each new heart would hold up the tap. */
+    private shownLoveVersion: number = 0;
     /** The mixes from last time are on screen, and new ones are about to be made. */
     private showsSaved: boolean = false;
     private savedText: string = '';
@@ -48,15 +50,16 @@ export class MixesService {
         this.playHistory.changed$.subscribe(() => this.historyVersion++);
     }
 
-    /** Home was opened: the next look at the mixes takes in the songs played since. */
+    /** Home was opened: the next look at the mixes takes in the songs played and hearted since. */
     public refresh(): void {
         this.shownHistoryVersion = this.historyVersion;
+        this.shownLoveVersion = this.library.loveVersion;
     }
 
     public get mixes(): MixSet {
         const now = Date.now();
         const dailyKey = `${dayKey(now)}|${this.library.tracks.length}`;
-        const key = `${dailyKey}|${this.library.version}|${this.shownHistoryVersion}`;
+        const key = `${dailyKey}|${this.library.version}|${this.shownHistoryVersion}|${this.shownLoveVersion}`;
         if (this.cache && (this.cache.key === key || this.showsSaved)) return this.cache.mixes;
         if (!this.cache && this.showSaved()) return this.cache!.mixes;
         try {

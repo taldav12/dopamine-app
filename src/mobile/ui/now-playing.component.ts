@@ -124,7 +124,7 @@ type Panel = 'cover' | 'lyrics' | 'queue';
                                             [appSwipeAway]="i !== current"
                                             (swipedAway)="removeFromQueue(q)"
                                             (click)="playQueued(q)"
-                                            (contextmenu)="$event.preventDefault(); menu.emit({ track: q, index: i })"
+                                            (contextmenu)="openQueueMenu($event, q, i)"
                                         >
                                             <div class="m-swipe__behind" aria-hidden="true"><i icon="delete"></i></div>
                                             <div class="m-swipe__front">
@@ -350,6 +350,13 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
     public startDrag(): void {
         this.dragging = true;
         haptic('pick');
+    }
+
+    /** Holding a song opens its menu, but not by the handle: that hold is the start of moving it. */
+    public openQueueMenu(e: Event, track: TrackModel, index: number): void {
+        e.preventDefault();
+        if (this.dragging || (e.target as Element).closest('.m-np__grip')) return;
+        this.menu.emit({ track, index });
     }
 
     public toggleLove(t: TrackModel): void {
