@@ -62,6 +62,8 @@ const mediaIndex = require('../shims/media-index');
 const PLAYLIST_SUMMARIES_FILE = '/dopamine/playlist-summaries.json';
 
 type Tab = 'home' | 'library' | 'stats' | 'settings';
+/** The bottom bar's tabs, left to right as in the template. */
+const NAV_ORDER: Tab[] = ['home', 'library', 'stats', 'settings'];
 type LibraryTab = 'playlists' | 'albums' | 'artists' | 'songs' | 'genres' | 'folders';
 
 /** A tile in the grid at the top of Home. */
@@ -299,6 +301,11 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     public get canGoBack(): boolean {
         return this.stacks[this.tab].length > 1;
+    }
+
+    /** Where the open tab sits in the bottom bar, for the pill behind it. */
+    public get tabIndex(): number {
+        return NAV_ORDER.indexOf(this.tab);
     }
 
     public selectTab(tab: Tab): void {

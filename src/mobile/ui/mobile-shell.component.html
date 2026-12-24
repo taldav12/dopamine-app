@@ -1,4 +1,4 @@
-<div class="m-app" [class.m-app--tinted]="!!pageTint" [class.m-app--cover]="isCoverPage" [style.--page-tint]="pageTint || null">
+<div class="m-app" [class.m-app--mini]="!!playback.currentTrack" [class.m-app--tinted]="!!pageTint" [class.m-app--cover]="isCoverPage" [style.--page-tint]="pageTint || null">
     <!-- Header -->
     <header class="m-header">
         @if (canGoBack) {
@@ -625,63 +625,85 @@
         }
     </main>
 
-    <!-- Mini player -->
-    @if (playback.currentTrack; as t) {
-        <div
-            class="m-mini"
-            [style.background]="miniTint || null"
-            role="button"
-            aria-label="Open now playing"
-            (click)="miniClick()"
-            (pointerdown)="miniDown($event)"
-            (pointermove)="miniMove($event)"
-            (pointerup)="miniUp($event)"
-            (pointercancel)="miniCancel()"
-        >
-            <div class="m-mini__progress"><div [style.width.%]="progressPercent"></div></div>
-            <div class="m-mini__swipe">
-                <div class="m-mini__slider" [class.is-settling]="miniSwipe.settling" [style.transform]="'translateX(' + miniSwipe.dx + 'px)'">
-                    @if (miniSwipe.previous; as p) {
-                        <div class="m-mini__song m-mini__song--prev" aria-hidden="true">
-                            <app-mobile-album-art class="m-mini__art" [track]="p"></app-mobile-album-art>
+    <!-- Mini player and tabs, floating over the bottom of the page. Lists scroll on behind them. -->
+    <div class="m-dock">
+        <!-- Mini player -->
+        @if (playback.currentTrack; as t) {
+            <div
+                class="m-mini"
+                [style.background]="miniTint || null"
+                role="button"
+                aria-label="Open now playing"
+                (click)="miniClick()"
+                (pointerdown)="miniDown($event)"
+                (pointermove)="miniMove($event)"
+                (pointerup)="miniUp($event)"
+                (pointercancel)="miniCancel()"
+            >
+                <div class="m-mini__progress"><div [style.width.%]="progressPercent"></div></div>
+                <div class="m-mini__swipe">
+                    <div class="m-mini__slider" [class.is-settling]="miniSwipe.settling" [style.transform]="'translateX(' + miniSwipe.dx + 'px)'">
+                        @if (miniSwipe.previous; as p) {
+                            <div class="m-mini__song m-mini__song--prev" aria-hidden="true">
+                                <app-mobile-album-art class="m-mini__art" [track]="p"></app-mobile-album-art>
+                                <div class="m-mini__text">
+                                    <div class="m-mini__title">{{ p.title }}</div>
+                                    <div class="m-mini__sub">{{ trackArtist(p) }}</div>
+                                </div>
+                            </div>
+                        }
+                        <div class="m-mini__song">
+                            <app-mobile-album-art class="m-mini__art" [track]="t"></app-mobile-album-art>
                             <div class="m-mini__text">
-                                <div class="m-mini__title">{{ p.title }}</div>
-                                <div class="m-mini__sub">{{ trackArtist(p) }}</div>
+                                <div class="m-mini__title">{{ t.title }}</div>
+                                <div class="m-mini__sub">{{ trackArtist(t) }}</div>
                             </div>
                         </div>
-                    }
-                    <div class="m-mini__song">
-                        <app-mobile-album-art class="m-mini__art" [track]="t"></app-mobile-album-art>
-                        <div class="m-mini__text">
-                            <div class="m-mini__title">{{ t.title }}</div>
-                            <div class="m-mini__sub">{{ trackArtist(t) }}</div>
-                        </div>
+                        @if (miniSwipe.next; as n) {
+                            <div class="m-mini__song m-mini__song--next" aria-hidden="true">
+                                <app-mobile-album-art class="m-mini__art" [track]="n"></app-mobile-album-art>
+                                <div class="m-mini__text">
+                                    <div class="m-mini__title">{{ n.title }}</div>
+                                    <div class="m-mini__sub">{{ trackArtist(n) }}</div>
+                                </div>
+                            </div>
+                        }
                     </div>
-                    @if (miniSwipe.next; as n) {
-                        <div class="m-mini__song m-mini__song--next" aria-hidden="true">
-                            <app-mobile-album-art class="m-mini__art" [track]="n"></app-mobile-album-art>
-                            <div class="m-mini__text">
-                                <div class="m-mini__title">{{ n.title }}</div>
-                                <div class="m-mini__sub">{{ trackArtist(n) }}</div>
-                            </div>
-                        </div>
-                    }
                 </div>
+                <button class="m-iconbtn m-iconbtn--big" [attr.aria-label]="playback.canPause ? 'Pause' : 'Play'" (click)="$event.stopPropagation(); togglePlayAsync()">
+                    @if (playback.canPause) {
+                        <svg class="m-mini__icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2" /><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2" /></svg>
+                    } @else {
+                        <svg class="m-mini__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a.8.8 0 0 0 1.2.7l12-7.5a.8.8 0 0 0 0-1.4l-12-7.5A.8.8 0 0 0 7 4.5z" /></svg>
+                    }
+                </button>
+                <button class="m-iconbtn m-mini__next" aria-label="Next" (click)="$event.stopPropagation(); playback.playNextAsync()">
+                    <svg class="m-mini__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.3v13.4a.8.8 0 0 0 1.2.7l9.8-6.7a.8.8 0 0 0 0-1.4L6.2 4.6A.8.8 0 0 0 5 5.3z" /><rect x="17.5" y="4.5" width="2.4" height="15" rx="1" /></svg>
+                </button>
             </div>
-            <button class="m-iconbtn m-iconbtn--big" [attr.aria-label]="playback.canPause ? 'Pause' : 'Play'" (click)="$event.stopPropagation(); togglePlayAsync()">
-                <i class="las" [class.la-pause]="playback.canPause" [class.la-play]="!playback.canPause"></i>
-            </button>
-            <button class="m-iconbtn" aria-label="Next" (click)="$event.stopPropagation(); playback.playNextAsync()"><i class="las la-step-forward"></i></button>
-        </div>
-    }
+        }
 
-    <!-- Bottom navigation -->
-    <nav class="m-nav">
-        <button [class.is-on]="tab === 'home'" (click)="selectTab('home')" aria-label="Home"><i class="las la-home"></i><span>Home</span></button>
-        <button [class.is-on]="tab === 'library'" (click)="selectTab('library')" aria-label="Your library"><i class="las la-book"></i><span>Your library</span></button>
-        <button [class.is-on]="tab === 'stats'" (click)="selectTab('stats')" aria-label="Your stats"><i class="las la-chart-bar"></i><span>Stats</span></button>
-        <button [class.is-on]="tab === 'settings'" (click)="selectTab('settings')" aria-label="Settings"><i class="las la-cog"></i><span>Settings</span></button>
-    </nav>
+        <!-- Bottom navigation: the grey pill slides to the open tab. -->
+        <nav class="m-nav">
+            <span class="m-nav__pill" [style.transform]="'translateX(' + tabIndex * 100 + '%)'"></span>
+            <button [class.is-on]="tab === 'home'" [attr.aria-current]="tab === 'home' ? 'page' : null" (click)="selectTab('home')" aria-label="Home">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.8 12 4l8 6.8V19a1.6 1.6 0 0 1-1.6 1.6H15v-6H9v6H5.6A1.6 1.6 0 0 1 4 19z" /></svg>
+                <span>Home</span>
+            </button>
+            <button [class.is-on]="tab === 'library'" [attr.aria-current]="tab === 'library' ? 'page' : null" (click)="selectTab('library')" aria-label="Your library">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.6" y="4" width="4.2" height="16" rx="1.3" /><rect x="9.8" y="4" width="4.2" height="16" rx="1.3" /><rect x="15.8" y="4.3" width="4" height="15.8" rx="1.3" transform="rotate(-12 17.8 12.2)" /></svg>
+                <span>Your library</span>
+            </button>
+            <button [class.is-on]="tab === 'stats'" [attr.aria-current]="tab === 'stats' ? 'page' : null" (click)="selectTab('stats')" aria-label="Your stats">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="12.5" width="4.2" height="7.5" rx="1.3" /><rect x="9.9" y="4" width="4.2" height="16" rx="1.3" /><rect x="15.8" y="8.5" width="4.2" height="11.5" rx="1.3" /></svg>
+                <span>Stats</span>
+            </button>
+            <button [class.is-on]="tab === 'settings'" [attr.aria-current]="tab === 'settings' ? 'page' : null" (click)="selectTab('settings')" aria-label="Settings">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
+                <span>Settings</span>
+            </button>
+        </nav>
+    </div>
 
     <!-- Overlays -->
     @if (nowPlayingOpen) {
