@@ -124,6 +124,19 @@ adb shell dumpsys media_session | grep -E "description=" | head -3 > $OUT/backgr
 adb shell am start -n $PKG/.MainActivity; sleep 4
 shot 08b-reopened-after-background
 
+# Sideways, then with Android's largest text
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1; sleep 4
+shot 13-sideways
+tapText "Library" 3
+shot 13b-sideways-library
+adb shell settings put system user_rotation 0; sleep 3
+adb shell settings put system font_scale 2.0; sleep 12
+shot 14-largest-text
+tapText "Settings" 3
+shot 14b-largest-text-settings
+adb shell settings put system font_scale 1.0; sleep 2
+
 adb shell content query --uri content://media/external/audio/media --projection title:year > $OUT/mediastore-years.txt || true
 adb logcat -d > $OUT/logcat-full.txt
 grep -E "DopamineScan" $OUT/logcat-full.txt > $OUT/scan-fallback.txt || true

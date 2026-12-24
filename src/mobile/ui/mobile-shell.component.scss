@@ -27,10 +27,11 @@
     --m-accent-text: color-mix(in srgb, var(--m-accent) 75%, #ffffff);
     // Text on solid accent buttons: dark, because white on the blue is only 3 : 1.
     --m-on-accent: #0b1420;
-    --m-safe-top: env(safe-area-inset-top, 0px);
-    --m-safe-bottom: env(safe-area-inset-bottom, 0px);
-    --m-safe-left: env(safe-area-inset-left, 0px);
-    --m-safe-right: env(safe-area-inset-right, 0px);
+    // The native app sets --safe-area-inset-* where the WebView has no env() for them (EdgeToEdgePage.java).
+    --m-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    --m-safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+    --m-safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+    --m-safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
     // How things settle after a tap or a swipe.
     --m-press: transform 0.16s cubic-bezier(0.2, 0, 0, 1);
     font-family: Rubik, opensans, Roboto, sans-serif;
@@ -918,7 +919,11 @@
         &:active:not(:has(button:active)) {
             transform: scale(0.98);
         }
+        // As tall as the bar, corners included: a tap just off the icon must not open the player.
         .m-iconbtn {
+            align-self: stretch;
+            height: auto;
+            border-radius: 0;
             font-size: 30px;
         }
     }
@@ -1016,7 +1021,7 @@
         backdrop-filter: blur(24px) saturate(1.5);
         box-shadow:
             0 10px 30px rgba(0, 0, 0, 0.4),
-            inset 0 0 0 1px color-mix(in srgb, var(--m-text) 10%, transparent);
+            inset 0 0 0 1px rgba(255, 255, 255, 0.1); // color-mix() here draws solid white on older WebViews
         button {
             position: relative;
             flex: 1;
