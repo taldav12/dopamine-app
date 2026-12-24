@@ -84,22 +84,23 @@
                     <div class="m-scroll m-home">
                         <div class="m-shortcuts">
                             @for (s of shortcuts; track s.key) {
-                                <button class="m-shortcut" (click)="openShortcut(s)">
-                                    @switch (s.kind) {
-                                        @case ('favorites') {
-                                            <span class="m-shortcut__art m-shortcut__art--favorites"><i class="las la-heart"></i></span>
+                                <button class="m-shortcut" [class.m-shortcut--mix]="s.kind === 'mix'" (click)="openShortcut(s)">
+                                    <svg class="m-shortcut__icon" viewBox="0 0 24 24" aria-hidden="true">
+                                        @if (s.kind === 'favorites') {
+                                            <path fill="currentColor" stroke="none" d="M12 20.3s-8-4.9-8-10.6A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.7c0 5.7-8 10.6-8 10.6z" />
+                                        } @else {
+                                            <path d="M17 2.8l3.2 3.2L17 9.2M20 6H8a4 4 0 0 0-4 4v1.5M7 21.2L3.8 18 7 14.8M4 18h12a4 4 0 0 0 4-4v-1.5" />
                                         }
-                                        @case ('mix') {
-                                            <span class="m-shortcut__art" [style.background]="mixBackground(s.mix!)">
-                                                @if (s.mix!.kind === 'daily') {
-                                                    <b>{{ s.mix!.number }}</b>
-                                                } @else {
-                                                    <i class="las la-redo-alt"></i>
-                                                }
-                                            </span>
-                                        }
+                                    </svg>
+                                    <!-- The first two covers inside; the front one comes last so it sits on top. -->
+                                    @if (s.covers[1]; as back) {
+                                        <app-mobile-album-art class="m-shortcut__cover m-shortcut__cover--back" [track]="back" [size]="160"></app-mobile-album-art>
+                                    }
+                                    @if (s.covers[0]; as front) {
+                                        <app-mobile-album-art class="m-shortcut__cover" [track]="front" [size]="180"></app-mobile-album-art>
                                     }
                                     <span class="m-shortcut__title">{{ s.title }}</span>
+                                    <span class="m-shortcut__sub">{{ trackCountLabel(s.count) }}</span>
                                 </button>
                             }
                         </div>

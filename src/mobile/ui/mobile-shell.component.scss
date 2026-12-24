@@ -2501,45 +2501,68 @@
         padding: 4px 16px 8px;
     }
     .m-shortcut {
+        position: relative;
         display: flex;
-        align-items: center;
-        gap: 10px;
-        height: 56px;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: flex-end;
+        height: 92px;
         min-width: 0;
-        border-radius: 12px;
-        overflow: hidden;
-        background: var(--m-card) !important;
-        text-align: left;
-    }
-    .m-shortcut__art {
-        width: 56px;
-        height: 56px;
-        flex-shrink: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
+        padding: 0 14px 10px;
+        border-radius: 18px;
         overflow: hidden;
         color: #fff;
-        font-size: 24px;
-        b {
-            font-size: 24px;
-            font-weight: 800;
-        }
-        &--favorites {
-            background: linear-gradient(135deg, #2f5bff, #8fb8ff);
+        background: #2a62a8 !important;
+        text-align: left;
+        &--mix {
+            background: #5a4aa0 !important;
         }
     }
+    .m-shortcut__icon {
+        position: absolute;
+        top: -9px;
+        left: 8px;
+        width: 60px;
+        height: 60px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        opacity: 0.26;
+        transform: rotate(-12deg);
+    }
+    .m-shortcut__cover {
+        position: absolute;
+        top: 20px;
+        right: -8px;
+        width: 58px;
+        border-radius: 9px;
+        transform: rotate(12deg);
+        box-shadow: -4px 4px 14px rgba(0, 0, 0, 0.4);
+        &--back {
+            top: 14px;
+            right: 16px;
+            width: 48px;
+            border-radius: 8px;
+            transform: rotate(-10deg);
+            box-shadow: none;
+        }
+    }
+    .m-shortcut__title,
+    .m-shortcut__sub {
+        position: relative;
+        white-space: nowrap;
+    }
     .m-shortcut__title {
-        flex: 1;
-        min-width: 0;
-        padding-right: 8px;
-        font-size: 13px;
+        font-size: 14px;
         font-weight: 700;
-        line-height: 1.25;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
+        line-height: 1.35;
+    }
+    .m-shortcut__sub {
+        font-size: 13px;
+        line-height: 1.4;
+        color: #e6ecf4;
     }
     .m-shelf__head {
         display: flex;

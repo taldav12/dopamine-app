@@ -72,6 +72,9 @@ interface Shortcut {
     title: string;
     kind: 'favorites' | 'mix';
     mix?: Mix;
+    count: number;
+    /** Songs whose covers show on the tile, front one first. */
+    covers: TrackModel[];
 }
 
 type View =
@@ -719,9 +722,25 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     /** The two tiles at the top of Home: Favorites and On Repeat. */
     public get shortcuts(): Shortcut[] {
-        const out: Shortcut[] = [{ key: 'favorites', title: 'Favorites', kind: 'favorites' }];
+        const out: Shortcut[] = [
+            {
+                key: 'favorites',
+                title: 'Favorites',
+                kind: 'favorites',
+                count: this.favorites.length,
+                covers: this.cached('favoriteCovers', () => mosaicTracks(this.favorites)),
+            },
+        ];
         const onRepeat = this.mixes?.onRepeat;
-        if (onRepeat) out.push({ key: onRepeat.id, title: 'On Repeat', kind: 'mix', mix: onRepeat });
+        if (onRepeat)
+            out.push({
+                key: onRepeat.id,
+                title: 'On Repeat',
+                kind: 'mix',
+                mix: onRepeat,
+                count: onRepeat.paths.length,
+                covers: this.mixCoverTracks(onRepeat),
+            });
         return out;
     }
 
