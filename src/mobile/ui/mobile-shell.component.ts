@@ -26,7 +26,7 @@ import { SongVolumeService } from './song-volume.service';
 import { MobileSettingsComponent } from './settings.component';
 import { MobileAddToPlaylistComponent } from './add-to-playlist.component';
 import { MobileNowPlayingComponent } from './now-playing.component';
-import { slidePageAway } from './page-away';
+import { slidePages } from './page-slide';
 import { MobileAlbumArtComponent } from './album-art.component';
 import { MetadataLookupService } from './metadata-lookup.service';
 import { MetadataService } from '../../app/services/metadata/metadata.service';
@@ -370,6 +370,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     }
 
     public push(view: View): void {
+        slidePages(this.zone, 'open');
         this.stacks[this.tab] = [...this.stacks[this.tab], view];
         this.showSearch = false;
     }
@@ -415,7 +416,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             return true;
         }
         if (this.canGoBack) {
-            slidePageAway(this.zone);
+            slidePages(this.zone, 'back');
             this.stacks[this.tab] = this.stacks[this.tab].slice(0, -1);
             this.trendingPreviews.stop();
             return true;

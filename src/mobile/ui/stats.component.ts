@@ -26,7 +26,7 @@ import {
 } from '../../app/services/play-history/play-stats';
 import { TrackModel } from '../../app/services/track/track-model';
 import { DopamineNative } from '../native';
-import { slidePageAway } from './page-away';
+import { slidePages } from './page-slide';
 import { MobileAlbumArtComponent } from './album-art.component';
 import { ArtistPhotoService } from './artist-photo.service';
 import { MobileLibraryService } from './mobile-library.service';
@@ -1230,6 +1230,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     }
 
     public openArtist(artist: ArtistStat): void {
+        slidePages(this.zone, 'open');
         this.screen = 'details';
         if (this.tab === 'genres') this.tab = 'artists';
         this.drill = { kind: 'artist', artist };
@@ -1237,6 +1238,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     }
 
     public openAlbum(album: AlbumStat): void {
+        slidePages(this.zone, 'open');
         this.screen = 'details';
         if (this.tab === 'genres') this.tab = 'albums';
         this.drill = { kind: 'album', album };
@@ -1244,7 +1246,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     }
 
     public closeDrill(): void {
-        slidePageAway(this.zone);
+        slidePages(this.zone, 'back');
         this.drill = undefined;
         this.rebuild();
     }
