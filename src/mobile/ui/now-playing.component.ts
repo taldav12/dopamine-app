@@ -1,4 +1,4 @@
-import { Component, ElementRef, EventEmitter, NgZone, OnDestroy, OnInit, Output } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, EventEmitter, NgZone, OnDestroy, OnInit, Output } from '@angular/core';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import { Subscription } from 'rxjs';
 import { PlaybackService } from '../../app/services/playback/playback.service';
@@ -16,7 +16,10 @@ import { SleepTimerService } from './sleep-timer.service';
 import { MetadataService } from '../../app/services/metadata/metadata.service';
 import { Constants } from '../../app/common/application/constants';
 import { toFileUrl } from '../../app/common/utils/file-url';
+import { Glide, glide, Look, prefersLessMotion } from './glide';
 import { ArtPalette, artPalette, isLightColor, mainColor } from './art-colors';
+
+type Panel = 'cover' | 'lyrics' | 'queue';
 
 /** Full-screen player: cover, progress, controls, lyrics and the queue. */
 @Component({
@@ -26,7 +29,7 @@ import { ArtPalette, artPalette, isLightColor, mainColor } from './art-colors';
     template: `
         <div class="m-np" [class.m-np--art]="!!art" [style]="artStyle">
             <div class="m-np__top">
-                <button class="m-iconbtn" aria-label="Close" (click)="close.emit()"><i class="las la-angle-down"></i></button>
+                <button class="m-iconbtn" aria-label="Close" (click)="slideClosed()"><i class="las la-angle-down"></i></button>
                 <div class="m-np__heading">
                     @if (panel === 'cover') {
                         <span class="m-np__label">Now playing</span>
@@ -43,97 +46,96 @@ import { ArtPalette, artPalette, isLightColor, mainColor } from './art-colors';
 
             @if (track; as t) {
                 <div class="m-np__body">
-                    @switch (panel) {
-                        @case ('cover') {
-                            <app-mobile-album-art class="m-np__art" [track]="t" [size]="800"></app-mobile-album-art>
-                        }
-                        @case ('lyrics') {
-                            <div
-                                class="m-np__lyrics"
-                                [class.is-synced]="lyricsSynced"
-                                (touchstart)="lyricsTouched()"
-                                (wheel)="lyricsTouched()"
-                                (pointerdown)="lyricsTouched()"
-                            >
-                                @if (lyricsNeedAccess && !mobileLyrics.promptDismissed) {
-                                    <div class="m-lyrics__access">
-                                        <i class="las la-folder-open"></i>
-                                        <div>
-                                            <div>Synced lyrics from the .lrc files beside your songs need access to your Music folder.</div>
-                                            <div class="m-lyrics__access-buttons">
-                                                <button class="m-lyrics__allow" (click)="allowLyricsFolderAsync()">Allow access</button>
-                                                <button (click)="mobileLyrics.promptDismissed = true">Not now</button>
+                    <app-mobile-album-art class="m-np__art" [class.is-covered]="panelSettled" [track]="t" [size]="800"></app-mobile-album-art>
+                    @if (shownPanel !== 'cover') {
+                        <div class="m-np__panel">
+                            @if (shownPanel === 'lyrics') {
+                                <div
+                                    class="m-np__lyrics"
+                                    [class.is-synced]="lyricsSynced"
+                                    (touchstart)="lyricsTouched()"
+                                    (wheel)="lyricsTouched()"
+                                    (pointerdown)="lyricsTouched()"
+                                >
+                                    @if (lyricsNeedAccess && !mobileLyrics.promptDismissed) {
+                                        <div class="m-lyrics__access">
+                                            <i class="las la-folder-open"></i>
+                                            <div>
+                                                <div>Synced lyrics from the .lrc files beside your songs need access to your Music folder.</div>
+                                                <div class="m-lyrics__access-buttons">
+                                                    <button class="m-lyrics__allow" (click)="allowLyricsFolderAsync()">Allow access</button>
+                                                    <button (click)="mobileLyrics.promptDismissed = true">Not now</button>
+                                                </div>
                                             </div>
                                         </div>
-                                    </div>
-                                }
-                                @if (lyricsLoading) {
-                                    <div class="m-empty">Looking for lyrics…</div>
-                                } @else if (lyricLines.length > 0) {
-                                    @if (lyricsSynced) {
-                                        <div class="m-lyrics">
-                                            @for (l of lyricLines; track $index) {
-                                                <p
-                                                    class="m-lyrics__line"
-                                                    [class.is-now]="$index === lyricIndex"
-                                                    [class.is-past]="$index < lyricIndex"
-                                                    [class.is-gap]="!l.text"
-                                                    (click)="seekToLyricAsync($index)"
-                                                >
-                                                    {{ l.text || '♪' }}
-                                                </p>
-                                            }
-                                        </div>
-                                    } @else {
-                                        <pre>{{ lyrics }}</pre>
                                     }
-                                } @else {
-                                    @if (lyricsWaitingForWifi) {
-                                        <div class="m-empty">No lyrics in this song's file. Online lyrics load on Wi-Fi (see Settings).</div>
-                                    } @else {
-                                        <div class="m-empty">No lyrics found for this song.</div>
-                                    }
-                                }
-                            </div>
-                        }
-                        @case ('queue') {
-                            <div
-                                class="m-np__queue"
-                                cdkDropList
-                                cdkDropListLockAxis="y"
-                                [class.is-dragging]="dragging"
-                                (cdkDropListDropped)="moveInQueue($event)"
-                            >
-                                @for (q of playback.playbackQueue.tracks; track q.path + $index; let i = $index) {
-                                    <div
-                                        class="m-track"
-                                        cdkDrag
-                                        cdkDragPreviewContainer="parent"
-                                        cdkDragBoundary=".m-np__queue"
-                                        (cdkDragStarted)="dragging = true"
-                                        [class.m-track--playing]="q.path === t.path"
-                                        (click)="playQueued(q)"
-                                    >
-                                        <div class="m-track__lead">{{ i + 1 }}</div>
-                                        <div class="m-track__text">
-                                            <div class="m-track__title">{{ q.title }}</div>
-                                            <div class="m-track__sub">
-                                                @if (volumeBadge(q); as b) {
-                                                    <span class="m-volbadge"><i class="las la-volume-up"></i>{{ b }}</span>
+                                    @if (lyricsLoading) {
+                                        <div class="m-empty">Looking for lyrics…</div>
+                                    } @else if (lyricLines.length > 0) {
+                                        @if (lyricsSynced) {
+                                            <div class="m-lyrics">
+                                                @for (l of lyricLines; track $index) {
+                                                    <p
+                                                        class="m-lyrics__line"
+                                                        [class.is-now]="$index === lyricIndex"
+                                                        [class.is-past]="$index < lyricIndex"
+                                                        [class.is-gap]="!l.text"
+                                                        (click)="seekToLyricAsync($index)"
+                                                    >
+                                                        {{ l.text || '♪' }}
+                                                    </p>
                                                 }
-                                                {{ library.performerOf(q) }}
+                                            </div>
+                                        } @else {
+                                            <pre>{{ lyrics }}</pre>
+                                        }
+                                    } @else {
+                                        @if (lyricsWaitingForWifi) {
+                                            <div class="m-empty">No lyrics in this song's file. Online lyrics load on Wi-Fi (see Settings).</div>
+                                        } @else {
+                                            <div class="m-empty">No lyrics found for this song.</div>
+                                        }
+                                    }
+                                </div>
+                            } @else {
+                                <div
+                                    class="m-np__queue"
+                                    cdkDropList
+                                    cdkDropListLockAxis="y"
+                                    [class.is-dragging]="dragging"
+                                    (cdkDropListDropped)="moveInQueue($event)"
+                                >
+                                    @for (q of playback.playbackQueue.tracks; track q.path + $index; let i = $index) {
+                                        <div
+                                            class="m-track"
+                                            cdkDrag
+                                            cdkDragPreviewContainer="parent"
+                                            cdkDragBoundary=".m-np__queue"
+                                            (cdkDragStarted)="dragging = true"
+                                            [class.m-track--playing]="q.path === t.path"
+                                            (click)="playQueued(q)"
+                                        >
+                                            <div class="m-track__lead">{{ i + 1 }}</div>
+                                            <div class="m-track__text">
+                                                <div class="m-track__title">{{ q.title }}</div>
+                                                <div class="m-track__sub">
+                                                    @if (volumeBadge(q); as b) {
+                                                        <span class="m-volbadge"><i class="las la-volume-up"></i>{{ b }}</span>
+                                                    }
+                                                    {{ library.performerOf(q) }}
+                                                </div>
+                                            </div>
+                                            <button class="m-iconbtn" aria-label="Remove from queue" (click)="$event.stopPropagation(); playback.removeFromQueue([q])">
+                                                <i class="las la-times"></i>
+                                            </button>
+                                            <div class="m-np__grip" cdkDragHandle aria-label="Drag to move" (click)="$event.stopPropagation()">
+                                                <i class="las la-grip-lines"></i>
                                             </div>
                                         </div>
-                                        <button class="m-iconbtn" aria-label="Remove from queue" (click)="$event.stopPropagation(); playback.removeFromQueue([q])">
-                                            <i class="las la-times"></i>
-                                        </button>
-                                        <div class="m-np__grip" cdkDragHandle aria-label="Drag to move" (click)="$event.stopPropagation()">
-                                            <i class="las la-grip-lines"></i>
-                                        </div>
-                                    </div>
-                                }
-                            </div>
-                        }
+                                    }
+                                </div>
+                            }
+                        </div>
                     }
                 </div>
 
@@ -201,7 +203,14 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     /** Open the sleep timer sheet. */
     @Output() public sleepTimer: EventEmitter<void> = new EventEmitter();
 
-    public panel: 'cover' | 'lyrics' | 'queue' = 'cover';
+    public panel: Panel = 'cover';
+    /** The panel on screen: behind `panel` while the old one is still sliding down. */
+    public shownPanel: Panel = 'cover';
+    /** Lyrics or queue are all the way up, so the cover behind them is hidden. */
+    public panelSettled: boolean = false;
+    /** The panel on its way up (to 1) or down (to 0). */
+    private panelGlide?: Glide;
+    private closing?: Glide;
     public progress: PlaybackProgress = new PlaybackProgress(0, 0);
     public seeking?: number;
     // Where the slider was let go, held until playback reports the new position.
@@ -243,6 +252,7 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         private mobileSettings: MobileSettingsStore,
         public sleep: SleepTimerService,
         private metadata: MetadataService,
+        private changes: ChangeDetectorRef,
     ) {}
 
     /** Colors taken from the cover (undefined: the theme's own). */
@@ -336,8 +346,7 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         void this.updateArtColorsAsync();
         this.removeBack = this.bridge.pushBackHandler(() => {
             if (this.panel !== 'cover') {
-                this.panel = 'cover';
-                this.stopLyricsClock();
+                this.showPanel('cover');
                 return true;
             }
             return false;
@@ -348,6 +357,29 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         this.subscriptions.unsubscribe();
         this.removeBack?.();
         this.stopLyricsClock();
+        this.panelGlide?.stop();
+        this.closing?.stop();
+    }
+
+    /** Slides the whole screen down, then closes it. */
+    public slideClosed(): void {
+        if (this.closing) return;
+        const el = this.host.nativeElement.querySelector<HTMLElement>('.m-np');
+        if (!el) {
+            this.close.emit();
+            return;
+        }
+        const height = el.offsetHeight;
+        const fade = prefersLessMotion();
+        this.zone.runOutsideAngular(() => {
+            this.closing = glide(
+                [[el, (p) => (fade ? { opacity: 1 - p } : { transform: `translate3d(0, ${height * p}px, 0)` })]],
+                0,
+                1,
+                fade ? 180 : 380,
+                () => this.zone.run(() => this.close.emit()),
+            );
+        });
     }
 
     public playQueued(q: TrackModel): void {
@@ -363,16 +395,65 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     }
 
     public togglePanel(p: 'lyrics' | 'queue'): void {
-        this.panel = this.panel === p ? 'cover' : p;
+        this.showPanel(this.panel === p ? 'cover' : p);
+    }
+
+    /** Slides lyrics or the queue up over the cover, or back down. One makes way before the other comes up. */
+    private showPanel(p: Panel): void {
+        this.panel = p;
         this.stopLyricsClock();
-        if (this.panel === 'lyrics') {
-            if (this.lyricsFor === this.track?.path && this.lyricsSynced) {
-                this.userScrolledAt = 0;
-                setTimeout(() => this.startLyricsClock(true));
-            }
-            void this.loadLyricsAsync();
+        this.panelSettled = false;
+        if (p === 'lyrics') void this.loadLyricsAsync();
+        if (p === 'cover' || (this.shownPanel !== 'cover' && this.shownPanel !== p)) {
+            this.slidePanel(0, () => {
+                this.shownPanel = p;
+                this.changes.detectChanges();
+                this.panelGlide = undefined;
+                if (p !== 'cover') this.raisePanel(0);
+            });
+        } else {
+            const from = this.panelGlide?.position() ?? 0;
+            this.shownPanel = p;
+            this.changes.detectChanges();
+            this.raisePanel(from);
         }
-        if (this.panel === 'queue') this.scrollQueueToCurrent(false);
+    }
+
+    private raisePanel(from: number): void {
+        if (this.shownPanel === 'queue') this.scrollQueueToCurrent(false);
+        if (this.shownPanel === 'lyrics') setTimeout(() => this.followLyrics());
+        this.slidePanel(1, () => {
+            this.panelSettled = true;
+            this.changes.detectChanges();
+            this.panelGlide = undefined;
+        }, from);
+    }
+
+    /** Moves the panel from wherever it is now, so a quick second tap turns it around mid-way. */
+    private slidePanel(to: 0 | 1, done: () => void, from: number = this.panelGlide?.position() ?? 1): void {
+        this.panelGlide?.stop();
+        const host = this.host.nativeElement;
+        const panel = host.querySelector<HTMLElement>('.m-np__panel')?.firstElementChild as HTMLElement | null | undefined;
+        const cover = host.querySelector<HTMLElement>('.m-np__art');
+        const fade = prefersLessMotion();
+        const height = panel?.offsetHeight ?? 0;
+        const parts: Array<[HTMLElement, Look]> = [];
+        if (panel) {
+            parts.push([
+                panel,
+                (up) => (fade ? { opacity: up } : { transform: `translate3d(0, ${height * (1 - up)}px, 0)`, opacity: Math.min(1, up * 2) }),
+            ]);
+        }
+        if (cover) {
+            // The cover is gone before the panel's text reaches most of it.
+            parts.push([
+                cover,
+                (up) => ({ opacity: Math.max(0, 1 - up * 1.6), ...(fade ? {} : { transform: `scale(${1 - 0.08 * up})` }) }),
+            ]);
+        }
+        this.zone.runOutsideAngular(() => {
+            this.panelGlide = glide(parts, from, to, to === 1 ? 380 : 260, () => this.zone.run(done));
+        });
     }
 
     /**
@@ -418,10 +499,14 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         } finally {
             this.lyricsLoading = false;
         }
-        if (this.lyricsSynced && this.panel === 'lyrics') {
-            this.userScrolledAt = 0;
-            this.startLyricsClock(true);
-        }
+        this.followLyrics();
+    }
+
+    /** Starts following the song, once the synced lyrics are both loaded and on screen. */
+    private followLyrics(): void {
+        if (!this.lyricsSynced || this.panel !== 'lyrics' || this.shownPanel !== 'lyrics' || this.lyricsFor !== this.track?.path) return;
+        this.userScrolledAt = 0;
+        this.startLyricsClock(true);
     }
 
     /**

@@ -26,6 +26,7 @@ import { SongVolumeService } from './song-volume.service';
 import { MobileSettingsComponent } from './settings.component';
 import { MobileAddToPlaylistComponent } from './add-to-playlist.component';
 import { MobileNowPlayingComponent } from './now-playing.component';
+import { slidePages } from './page-slide';
 import { MobileAlbumArtComponent } from './album-art.component';
 import { MetadataLookupService } from './metadata-lookup.service';
 import { MetadataService } from '../../app/services/metadata/metadata.service';
@@ -174,6 +175,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     private subscriptions: Subscription = new Subscription();
     private removeBack?: () => void;
     @ViewChild(MobileStatsComponent) private stats?: MobileStatsComponent;
+    @ViewChild(MobileNowPlayingComponent) private nowPlaying?: MobileNowPlayingComponent;
     private lastResumeScan: number = Date.now();
     private scanRefresh?: ReturnType<typeof setInterval>;
 
@@ -368,6 +370,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     }
 
     public push(view: View): void {
+        slidePages(this.zone, 'open');
         this.stacks[this.tab] = [...this.stacks[this.tab], view];
         this.showSearch = false;
     }
@@ -403,7 +406,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             return true;
         }
         if (this.nowPlayingOpen) {
-            this.nowPlayingOpen = false;
+            if (this.nowPlaying) this.nowPlaying.slideClosed();
+            else this.nowPlayingOpen = false;
             return true;
         }
         if (this.showSearch) {
@@ -412,6 +416,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             return true;
         }
         if (this.canGoBack) {
+            slidePages(this.zone, 'back');
             this.stacks[this.tab] = this.stacks[this.tab].slice(0, -1);
             this.trendingPreviews.stop();
             return true;

@@ -306,6 +306,21 @@
         display: flex;
         flex-direction: column;
     }
+    // Blurring the moving page behind the bottom bar costs frames on a phone, and it's barely
+    // visible through the fade there: left out for the moment a page slides.
+    .m-app.is-sliding .m-nav {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+    // A copy of the page being left, sliding out as the next one slides in (page-slide.ts).
+    .m-page-leaving {
+        position: absolute;
+        inset: 0;
+        height: auto;
+        // Under the bottom bar and mini player (10).
+        z-index: 8;
+        will-change: transform;
+    }
     .m-pane {
         flex: 1;
         min-height: 0;
@@ -1946,6 +1961,7 @@
         }
     }
     .m-np__body {
+        position: relative;
         flex: 1;
         min-height: 0;
         display: flex;
@@ -1958,14 +1974,21 @@
         border-radius: 12px;
         overflow: hidden;
         box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+        &.is-covered {
+            visibility: hidden;
+        }
+    }
+    // Lyrics or the queue, over the cover. They slide up and down inside it, cut off at its edges.
+    .m-np__panel {
+        position: absolute;
+        inset: 8px 0;
+        overflow: hidden;
     }
     .m-np__lyrics,
     .m-np__queue {
-        align-self: stretch;
         width: 100%;
+        height: 100%;
         overflow-y: auto;
-        margin: 0 -28px;
-        width: calc(100% + 56px);
     }
     .m-np__lyrics pre {
         white-space: pre-wrap;
