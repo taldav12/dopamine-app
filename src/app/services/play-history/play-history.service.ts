@@ -5,9 +5,13 @@ import { TrackModel } from '../track/track-model';
 import {
     buildStatsReport,
     countNew,
+    HourOfWeek,
+    HourRow,
+    hoursOfWeek,
     hourTotals,
     periodEnd,
     periodStart,
+    PlayedSong,
     ratedListenSql,
     skippedListenSql,
     SongTotalsRow,
@@ -29,8 +33,10 @@ export interface ListenInfo {
     counted: boolean;
 }
 
-/** Listens and plays older than this are rolled up into one row per song per calendar year. */
+/** Listens and plays older than this move to the archive, and are added up per calendar year. */
 export const DETAIL_KEPT_MS = 365 * 24 * 60 * 60 * 1000;
+/** They move about a month's worth at a time, because each move writes a whole archive file. */
+const ROLL_UP_BATCH_MS = 30 * 24 * 60 * 60 * 1000;
 const ROLL_UP_EVERY_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -43,9 +49,12 @@ type SongTags = { title: string; fileName: string; album: string; albumArtists: 
  *    was skipped, whether it counted as a play;
  *  - OldPlay: plays from the first version, which kept only the time of each play;
  *  - YearTotal: anything older than 12 months, added up per song and calendar year
- *    (listening time, plays, skips, listens that count toward the skip ratio).
+ *    (listening time, plays, skips, listens that count toward the skip ratio);
+ *  - HourTotal: the same listening, added up per calendar year, weekday and hour of the day.
  * Week, month and past 12 months come from the detailed rows; a calendar year or all time
  * also add the yearly totals.
+ * The listens older than 12 months are all kept too, in one archive database per calendar year.
+ * No screen reads those, so they don't slow anything down.
  */
 @Injectable({ providedIn: 'root' })
 export class PlayHistoryService {
@@ -96,8 +105,16 @@ export class PlayHistoryService {
                                Rated       INTEGER,
                                LastPlayed  INTEGER,
                                PRIMARY KEY (SongID, Year));`);
+            // Weekday: Monday is 0. Hour: midnight is 0.
+            database.exec(`CREATE TABLE IF NOT EXISTS HourTotal (
+                               Year        INTEGER,
+                               Weekday     INTEGER,
+                               Hour        INTEGER,
+                               PlaytimeMs  INTEGER,
+                               PRIMARY KEY (Year, Weekday, Hour));`);
             database.exec('CREATE TABLE IF NOT EXISTS StatsInfo (Key TEXT PRIMARY KEY, Value INTEGER);');
             this.convertOldHistory(database);
+            this.addNewerColumns(database);
         }
         return database;
     }
@@ -119,6 +136,27 @@ export class PlayHistoryService {
             // From here on listening time and skips are logged; the stats screen mentions it.
             database.prepare("INSERT OR IGNORE INTO StatsInfo (Key, Value) VALUES ('ListensSince', ?);").run(Date.now());
         })();
+    }
+
+    /** Columns that came after the first release of these tables. */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    private addNewerColumns(database: any): void {
+        const has = (table: string, column: string): boolean =>
+            (database.prepare(`PRAGMA table_info(${table});`).all() as Array<{ name: string }>).some((c) => c.name === column);
+        // Minutes ahead of UTC where the listen happened (empty for listens from before this column).
+        if (!has('Listen', 'OffsetMin')) database.exec('ALTER TABLE Listen ADD COLUMN OffsetMin INTEGER;');
+        if (!has('StatSong', 'FirstPlayed')) database.exec('ALTER TABLE StatSong ADD COLUMN FirstPlayed INTEGER;');
+        // Songs without a first play come from before this column, or from an older version of the app
+        // installed over a newer one. Yearly totals only know a song's last play, which is in the
+        // right year at least.
+        if (!database.prepare('SELECT 1 AS yes FROM StatSong WHERE FirstPlayed IS NULL LIMIT 1;').get()) return;
+        database.exec(`UPDATE StatSong SET FirstPlayed = x.t FROM (
+                           SELECT SongID, MIN(t) AS t FROM (
+                               SELECT SongID, StartedAt AS t FROM Listen
+                               UNION ALL SELECT SongID, PlayedAt FROM OldPlay
+                               UNION ALL SELECT SongID, LastPlayed FROM YearTotal
+                           ) GROUP BY SongID
+                       ) x WHERE x.SongID = StatSong.SongID AND StatSong.FirstPlayed IS NULL;`);
     }
 
     private tagsOf(track: TrackModel): SongTags {
@@ -160,25 +198,34 @@ export class PlayHistoryService {
         if (!(listen.listenedMs > 0)) return;
         const database = this.db();
         const id = this.songId(database, track);
+        const startedAt = Math.round(listen.startedAt);
         database
             .prepare(
-                'INSERT INTO Listen (SongID, StartedAt, ListenedMs, DurationMs, EndPositionMs, Completed, Counted) VALUES (?, ?, ?, ?, ?, ?, ?);',
+                `INSERT INTO Listen (SongID, StartedAt, ListenedMs, DurationMs, EndPositionMs, Completed, Counted, OffsetMin)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?);`,
             )
             .run(
                 id,
-                Math.round(listen.startedAt),
+                startedAt,
                 Math.round(listen.listenedMs),
                 Math.round(listen.durationMs),
                 Math.round(listen.endPositionMs),
                 listen.completed ? 1 : 0,
                 listen.counted ? 1 : 0,
+                -new Date(startedAt).getTimezoneOffset(),
             );
+        database
+            .prepare(
+                'UPDATE StatSong SET FirstPlayed = @startedAt WHERE SongID = @id AND (FirstPlayed IS NULL OR FirstPlayed > @startedAt);',
+            )
+            .run({ id, startedAt });
         this.changed.next();
     }
 
     /**
-     * Adds up listens and plays older than 12 months into one row per song per calendar year,
-     * and removes the detailed rows. Runs at most once an hour; nothing to do most of the time.
+     * Copies listens and plays older than 12 months to the archive, adds them up per song and
+     * per hour of the week for their calendar year, and removes the detailed rows. Looks at most
+     * once an hour, and has something to do about once a month.
      */
     public rollUp(now: number = Date.now()): void {
         if (now - this.lastRollUp < ROLL_UP_EVERY_MS) return;
@@ -188,7 +235,7 @@ export class PlayHistoryService {
         const oldest = database
             .prepare('SELECT MIN(t) AS t FROM (SELECT MIN(StartedAt) AS t FROM Listen UNION ALL SELECT MIN(PlayedAt) FROM OldPlay);')
             .get() as { t: number | null };
-        if (oldest?.t == undefined || oldest.t >= cutoff) return;
+        if (oldest?.t == undefined || oldest.t >= cutoff - ROLL_UP_BATCH_MS) return;
 
         const insert = database.prepare(
             `INSERT INTO YearTotal (SongID, Year, PlaytimeMs, Plays, Skips, Rated, LastPlayed)
@@ -204,16 +251,91 @@ export class PlayHistoryService {
                  PlaytimeMs = PlaytimeMs + excluded.PlaytimeMs, Plays = Plays + excluded.Plays, Skips = Skips + excluded.Skips,
                  Rated = Rated + excluded.Rated, LastPlayed = MAX(LastPlayed, excluded.LastPlayed);`,
         );
-        database.transaction(() => {
-            const lastYear = new Date(cutoff).getFullYear();
-            for (let year = new Date(oldest.t!).getFullYear(); year <= lastYear; year++) {
-                const from = new Date(year, 0, 1).getTime();
-                const to = Math.min(new Date(year + 1, 0, 1).getTime(), cutoff);
-                insert.run({ year, from, to });
-            }
-            database.prepare('DELETE FROM Listen WHERE StartedAt < ?;').run(cutoff);
-            database.prepare('DELETE FROM OldPlay WHERE PlayedAt < ?;').run(cutoff);
-        })();
+        const insertHour = database.prepare(
+            `INSERT INTO HourTotal (Year, Weekday, Hour, PlaytimeMs) VALUES (@year, @weekday, @hour, @ms)
+             ON CONFLICT(Year, Weekday, Hour) DO UPDATE SET PlaytimeMs = PlaytimeMs + excluded.PlaytimeMs;`,
+        );
+        const years: Array<{ year: number; from: number; to: number }> = [];
+        const lastYear = new Date(cutoff).getFullYear();
+        for (let year = new Date(oldest.t).getFullYear(); year <= lastYear; year++) {
+            const from = new Date(year, 0, 1).getTime();
+            const to = Math.min(new Date(year + 1, 0, 1).getTime(), cutoff);
+            years.push({ year, from, to });
+        }
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const archives: any[] = [];
+        try {
+            // The archive comes first: if anything goes wrong there, the listens stay where they are.
+            for (const { year, from, to } of years) this.archive(database, year, from, to, archives);
+            database.transaction(() => {
+                for (const { year, from, to } of years) {
+                    insert.run({ year, from, to });
+                    for (const h of hoursOfWeek(this.hourRows(database, from, to))) insertHour.run({ year, ...h });
+                }
+                // The first day the hour totals cover (years added up before they existed have none).
+                database.prepare("INSERT OR IGNORE INTO StatsInfo (Key, Value) VALUES ('HoursSince', ?);").run(oldest.t);
+                database.prepare('DELETE FROM Listen WHERE StartedAt < ?;').run(cutoff);
+                database.prepare('DELETE FROM OldPlay WHERE PlayedAt < ?;').run(cutoff);
+            })();
+        } finally {
+            for (const archive of archives) archive.close();
+        }
+        // On the phone a database is written out a little after it changes. Written right after the
+        // archive, both reach storage in one go, so a listen is never missing from both.
+        database.save?.();
+    }
+
+    /** Copies the listens and plays in [from, to) to the year's archive. Ones already there are left alone. */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    private archive(database: any, year: number, from: number, to: number, opened: any[]): void {
+        const row = database
+            .prepare(
+                `SELECT COUNT(*) AS n, json_group_array(json_array(StartedAt, SongID, Estimated, ListenedMs, DurationMs, EndPositionMs, Completed, Counted, OffsetMin)) AS list
+                 FROM (
+                     SELECT StartedAt, SongID, 0 AS Estimated, ListenedMs, DurationMs, EndPositionMs, Completed, Counted, OffsetMin
+                     FROM Listen WHERE StartedAt >= @from AND StartedAt < @to
+                     UNION ALL
+                     SELECT PlayedAt, SongID, 1, EstimatedMs, NULL, NULL, NULL, 1, NULL FROM OldPlay WHERE PlayedAt >= @from AND PlayedAt < @to
+                 );`,
+            )
+            .get({ from, to }) as { n: number; list: string };
+        if (row.n === 0) return;
+        const archive = this.databaseFactory.createListenArchive(year);
+        opened.push(archive);
+        // SongID is StatSong's in the main database. Estimated: from OldPlay, see there.
+        archive.exec(`CREATE TABLE IF NOT EXISTS Listen (
+                          StartedAt      INTEGER,
+                          SongID         INTEGER,
+                          Estimated      INTEGER,
+                          ListenedMs     INTEGER,
+                          DurationMs     INTEGER,
+                          EndPositionMs  INTEGER,
+                          Completed      INTEGER,
+                          Counted        INTEGER,
+                          OffsetMin      INTEGER,
+                          PRIMARY KEY (StartedAt, SongID, Estimated)) WITHOUT ROWID;`);
+        archive
+            .prepare(
+                `INSERT OR IGNORE INTO Listen (StartedAt, SongID, Estimated, ListenedMs, DurationMs, EndPositionMs, Completed, Counted, OffsetMin)
+                 SELECT ${[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => `json_extract(value, '$[${i}]')`).join(', ')} FROM json_each(?);`,
+            )
+            .run(row.list);
+    }
+
+    /** Listening time per hour, for the listens and plays in [from, to) that are kept in detail. */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    private hourRows(database: any, from: number, to: number): HourRow[] {
+        return database
+            .prepare(
+                `SELECT h, local, SUM(ms) AS ms FROM (
+                     SELECT (StartedAt + COALESCE(OffsetMin, 0) * 60000) / 3600000 AS h, OffsetMin IS NOT NULL AS local, ListenedMs AS ms
+                     FROM Listen WHERE StartedAt >= @from AND StartedAt < @to
+                     UNION ALL
+                     SELECT PlayedAt / 3600000, 0, EstimatedMs FROM OldPlay WHERE PlayedAt >= @from AND PlayedAt < @to
+                 ) GROUP BY h, local;`,
+            )
+            .all({ from, to }) as HourRow[];
     }
 
     /**
@@ -293,21 +415,25 @@ export class PlayHistoryService {
         const database = this.db();
         const from = periodStart(period, now);
         const to = periodEnd(period, now);
-        const hours = database
-            .prepare(
-                `SELECT h, SUM(ms) AS ms FROM (
-                     SELECT StartedAt / 3600000 AS h, ListenedMs AS ms FROM Listen WHERE StartedAt >= @from AND StartedAt < @to
-                     UNION ALL
-                     SELECT PlayedAt / 3600000, EstimatedMs FROM OldPlay WHERE PlayedAt >= @from AND PlayedAt < @to
-                 ) GROUP BY h;`,
-            )
-            .all({ from, to }) as Array<{ h: number; ms: number }>;
-        // The days the listening covers: from the period's start (or the first listen kept, if
-        // later: older listening has no dates) to today.
+        const hours = hoursOfWeek(this.hourRows(database, from, to));
+        let hoursSince: number | undefined;
+        if (period === 'all' || typeof period === 'number') {
+            hours.push(
+                ...(database
+                    .prepare(
+                        'SELECT Weekday AS weekday, Hour AS hour, PlaytimeMs AS ms FROM HourTotal WHERE @year IS NULL OR Year = @year;',
+                    )
+                    .all({ year: period === 'all' ? null : period }) as HourOfWeek[]),
+            );
+            hoursSince = (database.prepare("SELECT Value AS t FROM StatsInfo WHERE Key = 'HoursSince';").get() as { t: number } | undefined)
+                ?.t;
+        }
+        // The days the listening covers: from the period's start (or the first listen with a known
+        // hour, if later) to today.
         const first = database
             .prepare('SELECT MIN(t) AS t FROM (SELECT MIN(StartedAt) AS t FROM Listen UNION ALL SELECT MIN(PlayedAt) FROM OldPlay);')
             .get() as { t: number | null };
-        const coveredFrom = Math.max(from, first?.t ?? now);
+        const coveredFrom = Math.max(from, hoursSince ?? first?.t ?? now);
         const coveredTo = Math.min(to - 1, now);
         const extras: StatsExtras = {
             weekdayMs: weekdayTotals(hours),
@@ -330,11 +456,17 @@ export class PlayHistoryService {
         }
 
         if (period !== 'all') {
-            // Everything played before the period: older listens, and the yearly totals before it.
-            const yearTo = typeof period === 'number' ? period - 1 : 1_000_000;
-            const before = this.totalsBetween(-1, from, -1, yearTo);
+            const before = database
+                .prepare(
+                    `SELECT s.Path AS path,
+                            COALESCE(NULLIF(t.AlbumArtists, ''), s.AlbumArtists) AS albumArtists,
+                            COALESCE(NULLIF(t.Artists, ''), s.Artists) AS artists
+                     FROM StatSong s LEFT JOIN Track t ON t.Path = s.Path
+                     WHERE s.FirstPlayed < ?;`,
+                )
+                .all(from) as PlayedSong[];
             if (before.length > 0) {
-                const counts = countNew(report, buildStatsReport(before));
+                const counts = countNew(report, before);
                 extras.newSongs = counts.songs;
                 extras.newArtists = counts.artists;
             }
@@ -349,12 +481,12 @@ export class PlayHistoryService {
         const years = new Set(
             (database.prepare('SELECT DISTINCT Year AS y FROM YearTotal;').all() as Array<{ y: number }>).map((r) => r.y),
         );
-        // The detailed rows cover at most the last two calendar years.
+        // The detailed rows go back 13 months at most, which can reach into the year before last.
         const has = database.prepare(
             'SELECT EXISTS (SELECT 1 FROM Listen WHERE StartedAt >= @from AND StartedAt < @to) OR EXISTS (SELECT 1 FROM OldPlay WHERE PlayedAt >= @from AND PlayedAt < @to) AS yes;',
         );
         const thisYear = new Date(now).getFullYear();
-        for (const year of [thisYear - 1, thisYear]) {
+        for (const year of [thisYear - 2, thisYear - 1, thisYear]) {
             const r = has.get({ from: new Date(year, 0, 1).getTime(), to: new Date(year + 1, 0, 1).getTime() }) as { yes: number };
             if (r.yes) years.add(year);
         }

@@ -2,10 +2,15 @@
 
 jest.mock('@angular/core', () => ({ Injectable: () => () => undefined }));
 jest.mock('../../data/database-factory', () => ({ DatabaseFactory: class {} }));
+// The stored files. A null: storing files fails.
+let mockFiles: Map<string, Uint8Array> | null = new Map();
 jest.mock('../../../mobile/shims/vfs', () => ({
     norm: (p: string) => p,
-    getFileBytes: () => undefined,
-    writeFile: () => undefined,
+    getFileBytes: (p: string) => mockFiles?.get(p),
+    writeFile: (p: string, data: Uint8Array) => {
+        if (!mockFiles) throw new Error('No room');
+        mockFiles.set(p, data);
+    },
 }));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -41,6 +46,7 @@ describe('PlayHistoryService', () => {
     });
 
     beforeEach(() => {
+        mockFiles = new Map();
         db = new Database(`/test-${dbIndex++}.db`);
         db.exec(
             `CREATE TABLE Track (Path TEXT, TrackTitle TEXT, FileName TEXT, AlbumTitle TEXT, AlbumArtists TEXT, Artists TEXT, Genres TEXT, Duration INTEGER);`,
@@ -49,7 +55,16 @@ describe('PlayHistoryService', () => {
 
     afterEach(() => clearTimeout(db._timer));
 
-    const service = (): PlayHistoryService => new PlayHistoryService({ create: () => db } as any);
+    const createListenArchive = (year: number): any => new Database(`/archive-${year}.db`);
+    const service = (): PlayHistoryService => new PlayHistoryService({ create: () => db, createListenArchive } as any);
+
+    function archived(year: number): any[] {
+        if (!mockFiles?.has(`/archive-${year}.db`)) return [];
+        const archive = createListenArchive(year);
+        const rows = archive.prepare('SELECT * FROM Listen ORDER BY StartedAt;').all();
+        archive.close();
+        return rows;
+    }
 
     function addToLibrary(t: any): void {
         db.prepare('INSERT INTO Track VALUES (?, ?, ?, ?, ?, ?, ?, ?);').run(
@@ -195,5 +210,158 @@ describe('PlayHistoryService', () => {
         expect(all.weekdayMs[5]).toBe(7 * MIN);
         // From the first listen (Sat 5 Dec) to today (Tue 15 Dec): two of each weekend day, Monday and Tuesday.
         expect(all.weekdayCount).toEqual([2, 2, 1, 1, 1, 2, 2]);
+    });
+
+    describe('the archive of listens older than 12 months', () => {
+        const a = song('/m/a.mp3', 'Alpha', 'Ara', ';Indie;', 4 * MIN);
+        const b = song('/m/b.mp3', 'Beta', 'Bo', ';Rock;', 4 * MIN);
+        const now = at(2026, 7, 1);
+
+        beforeEach(() => [a, b].forEach(addToLibrary));
+
+        it('keeps every listen, in a file per year', () => {
+            const s = service();
+            s.recordListen(a, heard(at(2024, 3, 10), 50_000, { endPositionMs: 70_000 }));
+            s.recordListen(b, heard(at(2024, 12, 31), 4 * MIN, { completed: true, counted: true }));
+            s.recordListen(a, heard(at(2025, 2, 1), 3 * MIN));
+            s.recordListen(a, heard(at(2026, 5, 1), 2 * MIN));
+            s.rollUp(now);
+            expect(archived(2024)).toMatchObject([
+                {
+                    SongID: 1,
+                    StartedAt: at(2024, 3, 10),
+                    ListenedMs: 50_000,
+                    DurationMs: 4 * MIN,
+                    EndPositionMs: 70_000,
+                    Completed: 0,
+                    Counted: 0,
+                    Estimated: 0,
+                },
+                { SongID: 2, StartedAt: at(2024, 12, 31), ListenedMs: 4 * MIN, Completed: 1, Counted: 1 },
+            ]);
+            expect(archived(2024)[0].OffsetMin).toBe(-new Date(at(2024, 3, 10)).getTimezoneOffset() + 0);
+            expect(archived(2025)).toHaveLength(1);
+            expect(archived(2026)).toHaveLength(0);
+            // The main database was stored along with it, already without them.
+            const stored = new (Object.getPrototypeOf(db._db).constructor)(mockFiles!.get(db._path));
+            expect(stored.exec('SELECT COUNT(*) FROM Listen;')[0].values[0][0]).toBe(1);
+
+            // The next move adds to the same year's file.
+            const later = at(2026, 9, 1);
+            s.recordListen(b, heard(at(2025, 7, 20), 1 * MIN));
+            s.rollUp(later);
+            expect(archived(2025).map((r) => r.ListenedMs)).toEqual([3 * MIN, 1 * MIN]);
+        });
+
+        it('waits until there is about a month to move', () => {
+            const s = service();
+            s.recordListen(a, heard(now - 380 * DAY, 2 * MIN));
+            expect(s.getReport('all', now).playtimeMs).toBe(2 * MIN);
+            expect(archived(2025)).toHaveLength(0);
+            expect(service().getReport('all', now + 20 * DAY).playtimeMs).toBe(2 * MIN);
+            expect(archived(2025)).toHaveLength(1);
+            expect(db.prepare('SELECT COUNT(*) AS n FROM Listen;').get().n).toBe(0);
+        });
+
+        it('leaves the listens where they are when the archive fails', () => {
+            const s = new PlayHistoryService({
+                create: () => db,
+                createListenArchive: () => {
+                    throw new Error('No room');
+                },
+            } as any);
+            s.recordListen(a, heard(at(2024, 3, 10), 2 * MIN));
+            expect(() => s.rollUp(now)).toThrow('No room');
+            expect(db.prepare('SELECT COUNT(*) AS n FROM Listen;').get().n).toBe(1);
+            expect(db.prepare('SELECT COUNT(*) AS n FROM YearTotal;').get().n).toBe(0);
+        });
+
+        it('has no doubles when the app closed after storing only the archive', () => {
+            const s = service();
+            s.recordListen(a, heard(at(2024, 3, 10), 2 * MIN));
+            s.recordListen(b, heard(at(2024, 3, 11), 3 * MIN));
+            // As stored before the move.
+            const before = db._db.export();
+            s.rollUp(now);
+            clearTimeout(db._timer);
+            mockFiles!.set('/before.db', before);
+            db = new Database('/before.db');
+            const again = service();
+            expect(again.getReport('all', now).playtimeMs).toBe(5 * MIN);
+            expect(archived(2024)).toHaveLength(2);
+            expect(db.prepare('SELECT COUNT(*) AS n FROM Listen;').get().n).toBe(0);
+        });
+
+        it('keeps the weekday and hour of older years', () => {
+            const s = service();
+            const local = (y: number, m: number, d: number, h: number): number => new Date(y, m - 1, d, h, 10).getTime();
+            s.recordListen(a, heard(local(2024, 3, 11, 8), 2 * MIN)); // a Monday
+            s.recordListen(b, heard(local(2024, 3, 12, 21), 3 * MIN)); // a Tuesday
+            s.recordListen(b, heard(local(2025, 3, 10, 21), 4 * MIN)); // a Monday
+            s.recordListen(a, heard(local(2026, 6, 30, 8), 5 * MIN)); // a Tuesday
+            const extras = (p: any): any => s.getExtras(p, s.getReport(p, now), now);
+            expect(extras('all').weekdayMs).toEqual([6 * MIN, 8 * MIN, 0, 0, 0, 0, 0]);
+            expect(extras('all').hourMs[8]).toBe(7 * MIN);
+            expect(extras('all').hourMs[21]).toBe(7 * MIN);
+            expect(extras(2024).weekdayMs).toEqual([2 * MIN, 3 * MIN, 0, 0, 0, 0, 0]);
+            // From the first listen (Mon 11 Mar 2024) to the end of the year: 296 days.
+            expect(extras(2024).weekdayCount.reduce((x: number, y: number) => x + y, 0)).toBe(296);
+            expect(extras('year').weekdayMs).toEqual([0, 5 * MIN, 0, 0, 0, 0, 0]);
+        });
+
+        it('puts a listen at the hour it was where you were', () => {
+            const s = service();
+            // 23:30 UTC on a Sunday: Monday 08:30 in Tokyo.
+            s.recordListen(a, heard(Date.UTC(2026, 5, 28, 23, 30), 2 * MIN));
+            db.exec('UPDATE Listen SET OffsetMin = 540;');
+            const extras = s.getExtras('week', s.getReport('week', now), now);
+            expect(extras.weekdayMs[0]).toBe(2 * MIN);
+            expect(extras.hourMs[8]).toBe(2 * MIN);
+        });
+
+        it('knows what was new in a period from when each song was first played', () => {
+            const s = service();
+            s.recordListen(a, heard(at(2024, 3, 10), 2 * MIN));
+            s.recordListen(a, heard(at(2026, 6, 28), 2 * MIN));
+            s.recordListen(b, heard(at(2026, 6, 29), 2 * MIN));
+            const news = (p: any): any => {
+                const { newSongs, newArtists } = s.getExtras(p, s.getReport(p, now), now);
+                return [newSongs, newArtists];
+            };
+            expect(news('week')).toEqual([1, 1]);
+            expect(news('year')).toEqual([1, 1]);
+            expect(news(2026)).toEqual([1, 1]);
+            // Nothing was played before 2024, so "new" says nothing there.
+            expect(news(2024)).toEqual([undefined, undefined]);
+        });
+    });
+
+    it('updates a history from before the time zone and first plays were kept', () => {
+        db.exec(`CREATE TABLE StatSong (SongID INTEGER PRIMARY KEY AUTOINCREMENT, Path TEXT UNIQUE, Title TEXT, FileName TEXT, Album TEXT,
+                     AlbumArtists TEXT, Artists TEXT, Genres TEXT);
+                 CREATE TABLE Listen (SongID INTEGER, StartedAt INTEGER, ListenedMs INTEGER, DurationMs INTEGER, EndPositionMs INTEGER,
+                     Completed INTEGER, Counted INTEGER);
+                 CREATE TABLE YearTotal (SongID INTEGER, Year INTEGER, PlaytimeMs INTEGER, Plays INTEGER, Skips INTEGER, Rated INTEGER,
+                     LastPlayed INTEGER, PRIMARY KEY (SongID, Year));
+                 INSERT INTO StatSong (Path, Title, Artists) VALUES ('/m/a.mp3', 'Alpha', ';Ara;'), ('/m/b.mp3', 'Beta', ';Bo;'), ('/m/c.mp3', 'Gamma', ';Cy;');`);
+        const now = at(2026, 12, 15);
+        const listen = db.prepare('INSERT INTO Listen VALUES (?, ?, ?, 240000, -1, 1, 1);');
+        listen.run(1, now - DAY, 4 * MIN);
+        listen.run(2, now - 2 * DAY, 4 * MIN);
+        listen.run(2, now - 40 * DAY, 4 * MIN);
+        db.prepare('INSERT INTO YearTotal VALUES (1, 2024, 60000, 1, 0, 1, ?);').run(at(2024, 5, 1));
+
+        const s = service();
+        const report = s.getReport('month', now);
+        expect(report.playtimeMs).toBe(8 * MIN);
+        expect(s.getExtras('month', report, now)).toMatchObject({ newSongs: 0, newArtists: 0 });
+        expect(db.prepare('SELECT FirstPlayed AS t FROM StatSong ORDER BY SongID;').all()).toEqual([
+            { t: at(2024, 5, 1) },
+            { t: now - 40 * DAY },
+            { t: null },
+        ]);
+        expect(s.getExtras('all', s.getReport('all', now), now).hourMs.reduce((x, y) => x + y, 0)).toBe(12 * MIN);
+        // A second start changes nothing.
+        expect(service().getReport('all', now).playtimeMs).toBe(13 * MIN);
     });
 });
