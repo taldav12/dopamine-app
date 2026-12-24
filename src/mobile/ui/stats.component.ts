@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, EventEmitter, OnDestroy, OnInit, Output } from '@angular/core';
+import { Component, EventEmitter, NgZone, OnDestroy, OnInit, Output } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { CapacitorHttp } from '@capacitor/core';
 import { Constants } from '../../app/common/application/constants';
@@ -26,6 +26,7 @@ import {
 } from '../../app/services/play-history/play-stats';
 import { TrackModel } from '../../app/services/track/track-model';
 import { DopamineNative } from '../native';
+import { slidePageAway } from './page-away';
 import { MobileAlbumArtComponent } from './album-art.component';
 import { ArtistPhotoService } from './artist-photo.service';
 import { MobileLibraryService } from './mobile-library.service';
@@ -1104,6 +1105,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         private library: MobileLibraryService,
         private artistPhotos: ArtistPhotoService,
         private metadata: MetadataService,
+        private zone: NgZone,
     ) {}
 
     public readonly fmtTime = formatPlaytime;
@@ -1242,6 +1244,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     }
 
     public closeDrill(): void {
+        slidePageAway(this.zone);
         this.drill = undefined;
         this.rebuild();
     }
