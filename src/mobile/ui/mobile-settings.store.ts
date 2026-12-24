@@ -29,7 +29,7 @@ interface MobileSettingsData {
     sleepTimerFade: boolean;
     // Android Auto: the tabs on the car screen, in order (up to four).
     carTabs: string[];
-    // Home's "Trending now" shelf: the worldwide or the Israel chart.
+    // Home's "Top charts" shelf: the worldwide or the Israel chart.
     trendingRegion: 'global' | 'il' | 'us';
     // ... and which chart: today's, this week's or the year's.
     trendingPeriod: 'day' | 'week' | 'year';

@@ -87,17 +87,15 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
     template: `
         <div class="m-stats">
             <div class="m-seg s-views" role="group" aria-label="View">
+                <span class="m-seg__pill" [style.transform]="screen === 'summary' ? 'none' : 'translateX(100%)'"></span>
                 <button [class.is-on]="screen === 'summary'" [attr.aria-pressed]="screen === 'summary'" (click)="setScreen('summary')">Summary</button>
                 <button [class.is-on]="screen === 'details'" [attr.aria-pressed]="screen === 'details'" (click)="setScreen('details')">Top lists</button>
             </div>
-            <div class="m-chips">
-                <button class="m-chip" [class.is-on]="period === 'week'" (click)="setPeriod('week')">Week</button>
-                <button class="m-chip" [class.is-on]="period === 'month'" (click)="setPeriod('month')">Month</button>
-                <button class="m-chip" [class.is-on]="isYearPeriod" (click)="toggleYearMenu()" aria-label="Choose a year">
-                    {{ yearChipLabel }} <i class="las la-angle-down m-chip__caret"></i>
+            <!-- Sits in the title row, to the right of "Your stats": the period and share/export. -->
+            <div class="s-top">
+                <button class="s-period" aria-haspopup="menu" [attr.aria-expanded]="periodMenuOpen" (click)="togglePeriodMenu()">
+                    {{ periodName(period) }} <i class="las la-angle-down"></i>
                 </button>
-                <button class="m-chip" [class.is-on]="period === 'all'" (click)="setPeriod('all')">All time</button>
-                <div class="m-header__spacer"></div>
                 @if (screen === 'summary') {
                     <button
                         class="m-iconbtn"
@@ -119,7 +117,7 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                 }
             </div>
             @if (exportMenuOpen) {
-                <div class="m-menu-backdrop" (click)="exportMenuOpen = false"></div>
+                <div class="m-menu-backdrop s-backdrop" (click)="exportMenuOpen = false"></div>
                 <div class="m-menu s-export-menu">
                     <button class="m-menu__item" [disabled]="!hasSummary" (click)="shareImageAsync()">
                         Share image
@@ -136,19 +134,13 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                     </button>
                 </div>
             }
-            @if (yearMenuOpen) {
-                <div class="m-menu-backdrop" (click)="yearMenuOpen = false"></div>
-                <div class="m-menu">
-                    <button class="m-menu__item" [class.is-on]="period === 'year'" (click)="setPeriod('year')">
-                        Past 12 months
-                        @if (period === 'year') {
-                            <i class="las la-check"></i>
-                        }
-                    </button>
-                    @for (y of years; track y) {
-                        <button class="m-menu__item" [class.is-on]="period === y" (click)="setPeriod(y)">
-                            {{ y }}
-                            @if (period === y) {
+            @if (periodMenuOpen) {
+                <div class="m-menu-backdrop s-backdrop" (click)="periodMenuOpen = false"></div>
+                <div class="m-menu s-period-menu">
+                    @for (p of periods; track p) {
+                        <button class="m-menu__item" [class.is-on]="period === p" (click)="setPeriod(p)">
+                            {{ periodName(p) }}
+                            @if (period === p) {
                                 <i class="las la-check"></i>
                             }
                         </button>
@@ -374,23 +366,18 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                     <h3 class="s-h">Songs</h3>
                     <ng-container *ngTemplateOutlet="list; context: { rows: drillSongRows }"></ng-container>
                 } @else {
-                    <div class="s-kinds">
-                        <button class="m-chip" [class.is-on]="tab === 'artists'" (click)="setTab('artists')">Artists</button>
-                        <button class="m-chip" [class.is-on]="tab === 'albums'" (click)="setTab('albums')">Albums</button>
-                        <button class="m-chip" [class.is-on]="tab === 'songs'" (click)="setTab('songs')">Songs</button>
-                        <button class="m-chip" [class.is-on]="tab === 'genres'" (click)="setTab('genres')">Genres</button>
-                    </div>
-                    @if (tab !== 'genres') {
-                        <div class="s-sort">
-                            <span>by</span>
-                            <button class="m-chip" [class.is-on]="sort === 'playtime'" (click)="setSort('playtime')">Listening time</button>
-                            <button class="m-chip" [class.is-on]="sort === 'plays'" (click)="setSort('plays')">Plays</button>
+                    <div class="m-tabs m-tabs--fit" role="group" aria-label="List">
+                        <div class="m-tabs__row">
+                            @for (k of kinds; track k) {
+                                <button class="m-tabs__tab" [class.is-on]="tab === k" [attr.aria-pressed]="tab === k" (click)="setTab(k)">{{ k }}</button>
+                            }
+                            <span class="m-tabs__line" [style.width.%]="25" [style.transform]="'translateX(' + kinds.indexOf(tab) * 100 + '%)'"></span>
                         </div>
-                    }
+                    </div>
                     @if (rows.length === 0) {
                         <div class="m-empty">{{ emptyText }}</div>
                     } @else {
-                        <ng-container *ngTemplateOutlet="list; context: { rows: shownRows }"></ng-container>
+                        <ng-container *ngTemplateOutlet="list; context: { rows: shownRows, ranked: tab !== 'genres' }"></ng-container>
                         @if (rows.length > top) {
                             <button class="s-more" (click)="toggleShowAll()">
                                 {{ showAll ? 'Show top ' + top : 'Show all ' + rows.length }}
@@ -419,8 +406,20 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             </div>
         </div>
 
-        <ng-template #list let-rows="rows">
+        <ng-template #list let-rows="rows" let-ranked="ranked">
             <div class="s-list">
+                @if (ranked) {
+                    <div class="s-ranked">
+                        <span>Ranked by</span>
+                        <button
+                            [attr.aria-label]="'Ranked by ' + sortLabel + ', tap to change'"
+                            (click)="setSort(sort === 'playtime' ? 'plays' : 'playtime')"
+                        >
+                            {{ sortLabel }}
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16M8 20l-4-4M8 20l4-4M16 20V4M16 4l-4 4M16 4l4 4" /></svg>
+                        </button>
+                    </div>
+                }
                 @for (r of rows; track r.id) {
                     <button class="s-row" (click)="r.open()">
                         <span class="s-rank">{{ r.rank }}</span>
@@ -438,8 +437,8 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
                             }
                         </span>
                         <span class="s-nums">
-                            <span class="s-time">{{ r.time }}</span>
-                            <span class="s-meta">{{ r.meta }}</span>
+                            <span class="s-time">{{ ranked && sort === 'plays' ? r.meta : r.time }}</span>
+                            <span class="s-meta">{{ ranked && sort === 'plays' ? r.time : r.meta }}</span>
                         </span>
                     </button>
                 }
@@ -451,19 +450,38 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             .m-seg--small {
                 margin-top: 2px;
             }
-            /* Period chips plus the share/export button must fit one row on a narrow phone. */
-            .m-stats > .m-chips {
+            .s-top {
+                position: absolute;
+                top: -48px;
+                right: 8px;
+                display: flex;
+                align-items: center;
+            }
+            .s-period {
+                display: flex;
+                align-items: center;
                 gap: 4px;
-                padding-right: 4px;
+                height: 44px;
+                padding: 0 8px;
+                font-size: 14px;
+                font-weight: 600;
+                white-space: nowrap;
+                color: var(--m-accent-text);
             }
-            .m-stats > .m-chips .m-chip {
-                padding: 0 12px;
-                font-size: 13px;
+            /* Also covers the title row above, so a tap there closes the menu. */
+            .s-backdrop {
+                top: -56px;
             }
-            .m-stats > .m-chips .m-iconbtn {
-                width: 40px;
+            .m-menu.s-period-menu {
+                top: -4px;
+                left: auto;
+                right: 16px;
+                min-width: 200px;
+                max-height: 340px;
+                overflow-y: auto;
             }
             .m-menu.s-export-menu {
+                top: -4px;
                 left: auto;
                 right: 12px;
                 min-width: 230px;
@@ -840,13 +858,6 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             }
 
             /* Summary / Top lists, and the kind of list: pills like the library's */
-            .s-kinds {
-                display: flex;
-                gap: 6px;
-                padding: 0 16px 4px;
-                overflow-x: auto;
-                scrollbar-width: none;
-            }
             .s-how {
                 display: flex;
                 align-items: center;
@@ -857,14 +868,32 @@ const EMPTY: StatsReport = { songs: [], albums: [], artists: [], genres: [], pla
             }
 
             /* Lists */
-            .s-sort {
+            .s-ranked {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                height: 40px;
+                padding: 0 6px 0 16px;
+                font-size: 13px;
+                color: var(--m-text2);
+            }
+            .s-ranked button {
                 display: flex;
                 align-items: center;
                 gap: 6px;
-                padding: 0 16px 6px;
-                font-size: 13px;
-                color: var(--m-text2);
-                overflow-x: auto;
+                height: 44px;
+                padding: 0 10px;
+                font-weight: 600;
+                color: var(--m-text);
+            }
+            .s-ranked svg {
+                width: 16px;
+                height: 16px;
+                fill: none;
+                stroke: currentColor;
+                stroke-width: 2;
+                stroke-linecap: round;
+                stroke-linejoin: round;
             }
             .s-list {
                 padding: 4px 0;
@@ -1028,7 +1057,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     public drill?: Drill;
     public period: StatsPeriod = 'all';
     public years: number[] = [];
-    public yearMenuOpen: boolean = false;
+    public periodMenuOpen: boolean = false;
     public exportMenuOpen: boolean = false;
     public makingImage: boolean = false;
 
@@ -1085,16 +1114,22 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
             : 'Nothing played in this period.';
     }
 
-    public get isYearPeriod(): boolean {
-        return this.period === 'year' || typeof this.period === 'number';
-    }
-
-    /** "year" until one is picked, then "12 months" or the year itself. */
     public showHow = false;
 
-    public get yearChipLabel(): string {
-        if (typeof this.period === 'number') return String(this.period);
-        return this.period === 'year' ? '12 months' : 'Year';
+    public readonly kinds: ListTab[] = ['artists', 'albums', 'songs', 'genres'];
+
+    public get sortLabel(): string {
+        return this.sort === 'playtime' ? 'Listening time' : 'Plays';
+    }
+
+    /** What the period menu offers. */
+    public get periods(): StatsPeriod[] {
+        return ['week', 'month', 'year', ...this.years, 'all'];
+    }
+
+    public periodName(p: StatsPeriod): string {
+        if (typeof p === 'number') return String(p);
+        return { week: 'Week', month: 'Month', year: 'Past 12 months', all: 'All time' }[p];
     }
 
     /** The weekday chart's title, following the period picked. */
@@ -1137,8 +1172,8 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
             this.exportMenuOpen = false;
             return true;
         }
-        if (this.yearMenuOpen) {
-            this.yearMenuOpen = false;
+        if (this.periodMenuOpen) {
+            this.periodMenuOpen = false;
             return true;
         }
         if (this.screen === 'details' && this.drill) {
@@ -1152,10 +1187,10 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         return false;
     }
 
-    public toggleYearMenu(): void {
+    public togglePeriodMenu(): void {
         // Only years that actually have plays are offered.
         this.years = this.history.getYearsWithPlays();
-        this.yearMenuOpen = !this.yearMenuOpen;
+        this.periodMenuOpen = !this.periodMenuOpen;
     }
 
     public setScreen(screen: Screen): void {
@@ -1165,7 +1200,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     }
 
     public setPeriod(p: StatsPeriod): void {
-        this.yearMenuOpen = false;
+        this.periodMenuOpen = false;
         this.period = p;
         this.load();
     }

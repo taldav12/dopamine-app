@@ -1,5 +1,5 @@
 /**
- * "Trending now" on Home: the daily Spotify chart (as republished by kworb.net), minus the songs
+ * "Top charts" on Home: the daily Spotify chart (as republished by kworb.net), minus the songs
  * already in the library. Plain functions, so they can be tested without the app.
  */
 

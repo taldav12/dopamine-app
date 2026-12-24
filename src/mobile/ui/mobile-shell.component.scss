@@ -25,6 +25,10 @@
     --m-on-accent: #0b1420;
     --m-safe-top: env(safe-area-inset-top, 0px);
     --m-safe-bottom: env(safe-area-inset-bottom, 0px);
+    // The floating bottom bar, and the mini player above it.
+    --m-nav-h: 64px;
+    --m-mini-h: 64px;
+    --m-dock-gap: 10px;
     font-size: 15px;
     color: var(--m-text);
     background: var(--m-bg);
@@ -63,6 +67,11 @@
         overflow: hidden;
         padding-top: var(--m-safe-top);
         background: var(--m-bg);
+        // How much of the page's bottom the dock covers; everything that scrolls ends above it.
+        --m-dock-h: calc(var(--m-nav-h) + var(--m-dock-gap) + var(--m-safe-bottom));
+    }
+    .m-app--mini {
+        --m-dock-h: calc(var(--m-nav-h) + var(--m-mini-h) + 2 * var(--m-dock-gap) + var(--m-safe-bottom));
     }
 
     // Header
@@ -196,25 +205,68 @@
         }
     }
 
-    // Library tabs
+    // Plain tabs (Library, and the lists in Stats). All tabs in a row are equally wide, so the
+    // line under the open one slides with a transform alone.
     .m-tabs {
-        display: flex;
-        gap: 8px;
-        padding: 0 16px 7px;
+        margin-bottom: 8px;
+        padding: 0 16px;
         overflow-x: auto;
         scrollbar-width: none;
+        box-shadow: inset 0 -1px 0 var(--m-line);
         &::-webkit-scrollbar {
             display: none;
         }
-        // Keeps the right padding when the row scrolls.
-        &::after {
-            content: '';
-            flex: 0 0 8px;
+    }
+    .m-tabs__row {
+        position: relative;
+        display: grid;
+        grid-auto-flow: column;
+        // Six tabs don't fit a phone: the fifth peeks in at the edge to show the row scrolls.
+        grid-auto-columns: 76px;
+        width: max-content;
+    }
+    .m-tabs--fit {
+        margin: 0 16px 12px;
+        padding: 0;
+        .m-tabs__row {
+            grid-auto-columns: 1fr;
+            width: auto;
         }
     }
-    // Chips: every filter and tab row uses this one look. The coloured pill is 34px tall, but the
+    .m-tabs__tab {
+        height: 44px;
+        font-size: 15px;
+        font-weight: 500;
+        text-align: center;
+        text-transform: capitalize;
+        white-space: nowrap;
+        color: var(--m-text2);
+        transition: color 0.2s;
+        &.is-on {
+            font-weight: 700;
+            color: var(--m-text);
+        }
+    }
+    .m-tabs__line {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        height: 3px;
+        pointer-events: none;
+        transition: transform 0.38s cubic-bezier(0.3, 1.2, 0.4, 1);
+        &::before {
+            content: '';
+            position: absolute;
+            inset: 0 18px;
+            border-radius: 2px;
+            background: var(--m-accent);
+        }
+        @media (prefers-reduced-motion: reduce) {
+            transition: none;
+        }
+    }
+    // Chips: every filter row uses this one look. The coloured pill is 34px tall, but the
     // button is 44px so taps that land just above or below still count.
-    .m-tabs__tab,
     .m-chip,
     .m-xfer__chip {
         position: relative;
@@ -296,7 +348,13 @@
         overscroll-behavior: contain;
     }
     .m-list-spacer {
-        height: 24px;
+        height: calc(24px + var(--m-dock-h));
+    }
+    // These lists scroll by themselves: the list's full height is on the spacer, so the room for
+    // the dock is added to it.
+    .m-scroll > .cdk-virtual-scroll-spacer {
+        box-sizing: content-box;
+        padding-bottom: calc(16px + var(--m-dock-h));
     }
     .m-empty {
         padding: 32px 24px;
@@ -838,34 +896,61 @@
         padding-top: 8px;
     }
 
+    // The mini player and the tabs float over the page, which fades out behind them.
+    .m-dock {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        gap: var(--m-dock-gap);
+        padding: 0 16px calc(var(--m-dock-gap) + var(--m-safe-bottom));
+        &::before {
+            content: '';
+            position: absolute;
+            inset: -36px 0 0;
+            z-index: -1;
+            pointer-events: none;
+            background: linear-gradient(180deg, transparent 0, color-mix(in srgb, var(--m-bg) 96%, transparent) 90px, var(--m-bg) 100%);
+        }
+    }
+
     // Mini player
     .m-mini {
         position: relative;
         display: flex;
         align-items: center;
         gap: 10px;
-        margin: 0 16px 8px;
-        padding: 8px 4px 10px 8px;
+        height: var(--m-mini-h);
+        box-sizing: border-box;
+        padding: 0 4px 0 10px;
         border-radius: 20px;
         overflow: hidden;
-        background: var(--m-card);
-        border: 1px solid var(--m-line);
-        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+        background: var(--m-card-hi);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
         transition: background 0.3s;
+    }
+    .m-mini__icon {
+        width: 24px;
+        height: 24px;
+        fill: var(--m-text);
+    }
+    .m-mini__next {
+        margin-left: -6px;
     }
     .m-mini__progress {
         position: absolute;
-        left: 14px;
-        right: 14px;
-        bottom: 3px;
+        left: 0;
+        right: 0;
+        bottom: 0;
         height: 3px;
-        border-radius: 2px;
-        overflow: hidden;
-        background: var(--m-line);
+        background: color-mix(in srgb, var(--m-text) 14%, transparent);
         div {
             height: 100%;
-            border-radius: 2px;
-            background: var(--m-accent);
+            border-radius: 0 2px 2px 0;
+            background: var(--m-text);
         }
     }
     // Swiping the song left/right skips: the neighbouring song slides in beside it.
@@ -917,6 +1002,7 @@
         min-width: 0;
     }
     .m-mini__title {
+        font-weight: 600;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -929,50 +1015,84 @@
         text-overflow: ellipsis;
     }
 
-    // Bottom navigation. The open tab gets the accent color and a pill behind its icon.
+    // Bottom navigation: a see-through floating bar. The open tab's icon is filled in, and a
+    // lighter grey pill slides to it.
     .m-nav {
+        --m-nav-pad: 6px;
+        --m-nav-pill: color-mix(in srgb, var(--m-text) 30%, var(--m-bg));
+        position: relative;
         display: flex;
-        justify-content: space-around;
-        padding: 8px 0 calc(6px + var(--m-safe-bottom));
-        background: var(--m-raised);
-        border-top: 1px solid var(--m-line);
-        border-radius: 20px 20px 0 0;
+        height: var(--m-nav-h);
+        box-sizing: border-box;
+        padding: var(--m-nav-pad);
+        border-radius: 999px;
+        background: color-mix(in srgb, color-mix(in srgb, var(--m-text) 12%, var(--m-bg)) 76%, transparent);
+        -webkit-backdrop-filter: blur(24px) saturate(1.5);
+        backdrop-filter: blur(24px) saturate(1.5);
+        box-shadow:
+            0 10px 30px rgba(0, 0, 0, 0.4),
+            inset 0 0 0 1px color-mix(in srgb, var(--m-text) 10%, transparent);
         button {
+            position: relative;
             flex: 1;
+            min-width: 0;
             display: flex;
             flex-direction: column;
             align-items: center;
+            justify-content: center;
             gap: 3px;
-            padding: 0;
-            i,
+            border-radius: 999px;
+            color: color-mix(in srgb, var(--m-text) 74%, var(--m-bg));
+            transition: color 0.2s;
+        }
+        svg {
+            width: 24px;
+            height: 24px;
+            fill: transparent;
+            stroke: currentColor;
+            stroke-width: 1.8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            transition: fill 0.2s;
+        }
+        span {
+            font-size: 11px;
+            line-height: 1.3;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+        .is-on {
+            color: var(--m-text);
+            svg {
+                fill: currentColor;
+                stroke-width: 0.8;
+                animation: m-nav-pop 0.38s ease-out;
+                @media (prefers-reduced-motion: reduce) {
+                    animation: none;
+                }
+            }
+            // The hole in the filled gear.
+            circle {
+                fill: var(--m-nav-pill);
+            }
             span {
-                color: var(--m-text2);
-                transition: color 0.15s;
+                font-weight: 700;
             }
-            i {
-                font-size: 24px;
-                width: 56px;
-                height: 30px;
-                line-height: 30px;
-                text-align: center;
-                border-radius: 999px;
-                transition: background 0.15s;
-            }
-            span {
-                font-size: 11px;
-            }
-            &.is-on {
-                i,
-                span {
-                    color: var(--m-accent-text);
-                }
-                i {
-                    background: rgba(var(--theme-rgb-accent, 59, 155, 234), 0.18);
-                }
-                span {
-                    font-weight: 500;
-                }
-            }
+        }
+    }
+    // Moved with a transform only, so it stays smooth while the new tab's page is being drawn.
+    .m-nav__pill {
+        position: absolute;
+        top: var(--m-nav-pad);
+        bottom: var(--m-nav-pad);
+        left: var(--m-nav-pad);
+        width: calc((100% - 2 * var(--m-nav-pad)) / 4);
+        border-radius: 999px;
+        background: var(--m-nav-pill);
+        transition: transform 0.38s cubic-bezier(0.3, 1.2, 0.4, 1);
+        will-change: transform;
+        @media (prefers-reduced-motion: reduce) {
+            transition: none;
         }
     }
 
@@ -1757,7 +1877,7 @@
     .m-toast {
         position: absolute;
         left: 50%;
-        bottom: calc(140px + var(--m-safe-bottom));
+        bottom: calc(12px + var(--m-dock-h));
         transform: translateX(-50%);
         z-index: 40;
         background: var(--m-text);
@@ -2071,34 +2191,44 @@
         flex-direction: column;
     }
     // Switches between two views (Stats: Summary / Top lists). The track is 44px tall and each
-    // half is a full-height button; the selected half gets a raised pill.
+    // half is a full-height button; a raised pill slides to the selected half.
     .m-seg {
+        position: relative;
         display: flex;
         margin: 0 16px 6px;
         border-radius: 999px;
         background: var(--m-card);
         button {
             position: relative;
-            isolation: isolate;
             flex: 1;
             height: 44px;
             font-size: 14px;
             font-weight: 600;
             color: var(--m-text2);
-            &::before {
-                content: '';
-                position: absolute;
-                inset: 4px;
-                z-index: -1;
-                border-radius: 999px;
-            }
+            transition: color 0.2s;
             &.is-on {
                 color: var(--m-text);
                 font-weight: 700;
-                &::before {
-                    background: var(--m-card-hi);
-                }
             }
+        }
+    }
+    .m-seg__pill {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 50%;
+        transition: transform 0.38s cubic-bezier(0.3, 1.2, 0.4, 1);
+        will-change: transform;
+        &::before {
+            content: '';
+            position: absolute;
+            inset: 4px;
+            border-radius: 999px;
+            background: var(--m-card-hi);
+        }
+        @media (prefers-reduced-motion: reduce) {
+            transition: none;
         }
     }
     .m-chips {
@@ -2371,45 +2501,68 @@
         padding: 4px 16px 8px;
     }
     .m-shortcut {
+        position: relative;
         display: flex;
-        align-items: center;
-        gap: 10px;
-        height: 56px;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: flex-end;
+        height: 92px;
         min-width: 0;
-        border-radius: 12px;
-        overflow: hidden;
-        background: var(--m-card) !important;
-        text-align: left;
-    }
-    .m-shortcut__art {
-        width: 56px;
-        height: 56px;
-        flex-shrink: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
+        padding: 0 14px 10px;
+        border-radius: 18px;
         overflow: hidden;
         color: #fff;
-        font-size: 24px;
-        b {
-            font-size: 24px;
-            font-weight: 800;
-        }
-        &--favorites {
-            background: linear-gradient(135deg, #2f5bff, #8fb8ff);
+        background: #2a62a8 !important;
+        text-align: left;
+        &--mix {
+            background: #5a4aa0 !important;
         }
     }
+    .m-shortcut__icon {
+        position: absolute;
+        top: -9px;
+        left: 8px;
+        width: 60px;
+        height: 60px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        opacity: 0.26;
+        transform: rotate(-12deg);
+    }
+    .m-shortcut__cover {
+        position: absolute;
+        top: 20px;
+        right: -8px;
+        width: 58px;
+        border-radius: 9px;
+        transform: rotate(12deg);
+        box-shadow: -4px 4px 14px rgba(0, 0, 0, 0.4);
+        &--back {
+            top: 14px;
+            right: 16px;
+            width: 48px;
+            border-radius: 8px;
+            transform: rotate(-10deg);
+            box-shadow: none;
+        }
+    }
+    .m-shortcut__title,
+    .m-shortcut__sub {
+        position: relative;
+        white-space: nowrap;
+    }
     .m-shortcut__title {
-        flex: 1;
-        min-width: 0;
-        padding-right: 8px;
-        font-size: 13px;
+        font-size: 14px;
         font-weight: 700;
-        line-height: 1.25;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
+        line-height: 1.35;
+    }
+    .m-shortcut__sub {
+        font-size: 13px;
+        line-height: 1.4;
+        color: #e6ecf4;
     }
     .m-shelf__head {
         display: flex;
@@ -2441,14 +2594,15 @@
             display: none;
         }
     }
-    // Home's "Trending now": a ranked list, nothing to tap but the Global / Israel switch.
+    // Home's "Top charts": a ranked list, with the country in the title row and the periods as tabs.
     .m-trend__head {
         display: flex;
         flex-direction: column;
         gap: 2px;
-        padding: 18px 16px 10px;
+        padding: 18px 16px 12px;
     }
     .m-trend__top {
+        position: relative;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -2460,60 +2614,34 @@
             color: var(--m-text);
         }
     }
-    .m-trend__switch {
+    // Same look as the period button in Stats.
+    .m-trend__region {
         display: flex;
-        gap: 2px;
-        padding: 2px;
-        border-radius: 999px;
-        background: var(--m-card);
-        flex-shrink: 0;
-        button {
-            height: 28px;
-            padding: 0 12px;
-            border: 0;
-            border-radius: 999px;
-            background: transparent;
-            color: var(--m-text2);
-            font: inherit;
-            font-size: 12px;
-            font-weight: 600;
-            &.is-on {
-                background: var(--m-accent, #3b9bea);
-                color: #0b1a2a;
-                font-weight: 700;
-            }
-        }
-    }
-    .m-trend__periods {
-        display: flex;
-        gap: 6px;
-        margin-top: 10px;
-        // Only the pills: the year list's rows keep the stats tab's menu look.
-        > button {
-            flex: 1;
-            height: 34px;
-            border-radius: 999px;
-            border: 1px solid rgba(255, 255, 255, 0.16);
-            font-size: 13px;
-            font-weight: 600;
-            color: var(--m-text);
-            &.is-on {
-                background: var(--m-accent, #3b9bea);
-                border-color: var(--m-accent, #3b9bea);
-                color: #0b1a2a;
-            }
-        }
+        align-items: center;
+        gap: 4px;
+        height: 44px;
+        margin-right: -8px;
+        padding: 0 8px;
+        font-size: 14px;
+        font-weight: 600;
+        white-space: nowrap;
+        color: var(--m-accent-text);
     }
     .m-trend__periods {
         position: relative;
+        margin-top: 4px;
+        .m-tabs {
+            margin: 0;
+        }
     }
     .m-menu.m-trend__menu {
-        top: 40px;
+        top: 44px;
         left: auto;
         right: 0;
         min-width: 140px;
         max-height: 320px;
         overflow-y: auto;
+        scroll-margin-bottom: calc(var(--m-dock-h, 0px) + 8px);
     }
     .m-trend__note {
         font-size: 12px;
@@ -2835,6 +2963,14 @@
     to {
         transform: none;
         opacity: 1;
+    }
+}
+@keyframes m-nav-pop {
+    from {
+        transform: scale(0.78);
+    }
+    55% {
+        transform: scale(1.14);
     }
 }
 @keyframes m-fade {

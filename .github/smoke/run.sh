@@ -45,7 +45,7 @@ sleep 30
 adb shell dumpsys window | grep -E "mCurrentFocus" | tee $OUT/focus.txt
 shot 01-home
 
-# Your library, then the albums list
+# Library, then the albums list
 tap 154 786 2
 tapText "albums" 2 || tap 120 88 2
 shot 01-library

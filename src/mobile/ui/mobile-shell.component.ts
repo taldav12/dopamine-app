@@ -62,6 +62,8 @@ const mediaIndex = require('../shims/media-index');
 const PLAYLIST_SUMMARIES_FILE = '/dopamine/playlist-summaries.json';
 
 type Tab = 'home' | 'library' | 'stats' | 'settings';
+/** The bottom bar's tabs, left to right as in the template. */
+const NAV_ORDER: Tab[] = ['home', 'library', 'stats', 'settings'];
 type LibraryTab = 'playlists' | 'albums' | 'artists' | 'songs' | 'genres' | 'folders';
 
 /** A tile in the grid at the top of Home. */
@@ -70,6 +72,9 @@ interface Shortcut {
     title: string;
     kind: 'favorites' | 'mix';
     mix?: Mix;
+    count: number;
+    /** Songs whose covers show on the tile, front one first. */
+    covers: TrackModel[];
 }
 
 type View =
@@ -107,7 +112,7 @@ type View =
     styleUrls: ['./mobile-shell.component.scss'],
 })
 export class MobileShellComponent implements OnInit, OnDestroy {
-    public tab: Tab = 'home';
+    private openTab: Tab = 'home';
     public libraryTab: LibraryTab = 'playlists';
     public visitedTabs: Set<LibraryTab> = new Set(['playlists']);
     // Height of one row of album covers: two per row, square covers plus title and artist.
@@ -299,6 +304,32 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     public get canGoBack(): boolean {
         return this.stacks[this.tab].length > 1;
+    }
+
+    public get tab(): Tab {
+        return this.openTab;
+    }
+
+    public set tab(tab: Tab) {
+        if (tab === this.openTab) return;
+        const forward = NAV_ORDER.indexOf(tab) > NAV_ORDER.indexOf(this.openTab);
+        this.openTab = tab;
+        this.slidePageIn(forward);
+    }
+
+    /** The new tab's page glides in from the side its button is on, the same way the pill moves. */
+    private slidePageIn(forward: boolean): void {
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const from = { opacity: 0, transform: `translateX(${forward ? 36 : -36}px)` };
+        for (const el of document.querySelectorAll('.m-main, .m-header .m-title')) {
+            el.getAnimations().forEach((a) => a.cancel());
+            el.animate([from, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' });
+        }
+    }
+
+    /** Where the open tab sits in the bottom bar, for the pill behind it. */
+    public get tabIndex(): number {
+        return NAV_ORDER.indexOf(this.tab);
     }
 
     public selectTab(tab: Tab): void {
@@ -495,7 +526,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
     }
 
-    /** "Trending now": the day's chart without the songs you have. */
+    /** "Top charts": the day's chart without the songs you have. */
     public get trending(): TrendingView {
         return this.trendingService.view;
     }
@@ -607,6 +638,20 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         { id: 'year', label: 'Year' },
     ];
 
+    public readonly trendingRegions: { id: TrendingRegion; label: string }[] = [
+        { id: 'global', label: 'Global' },
+        { id: 'us', label: 'US' },
+        { id: 'il', label: 'Israel' },
+    ];
+
+    public get trendingRegionName(): string {
+        return this.trendingRegions.find((r) => r.id === this.trendingRegion)?.label ?? '';
+    }
+
+    public get trendingPeriodIndex(): number {
+        return this.trendingPeriods.findIndex((p) => p.id === this.trendingPeriod);
+    }
+
     public get trendingPeriod(): TrendingPeriod {
         return this.trendingService.period;
     }
@@ -626,33 +671,36 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return this.trendingService.region === 'us' ? this.usYears : this.worldYears;
     }
 
-    public trendingYearMenuOpen = false;
+    /** Which of the shelf's two lists is open. */
+    public trendingMenu?: 'region' | 'year';
 
-    /** On Global and US, the Year pill opens a year list (like the stats tab); Israel only has all-time. */
+    /** On Global and US, the Year tab opens a year list (like the stats tab); Israel only has all-time. */
     public get trendingYearMenu(): boolean {
         return this.trendingService.region !== 'il';
     }
 
-    /** The year pill's label once Year is on: the picked year. */
+    /** The Year tab's label once Year is on: the picked year. */
     public get trendingYearChip(): string {
         const y = this.trendingYear;
         return this.trendingYears.find((o) => o.year === y)?.label ?? String(y);
     }
 
-    public toggleTrendingYearMenu(): void {
-        this.trendingYearMenuOpen = !this.trendingYearMenuOpen;
+    public toggleTrendingMenu(menu: 'region' | 'year'): void {
+        this.trendingMenu = this.trendingMenu === menu ? undefined : menu;
+        // Low on the screen, the list would open behind the player and the bottom bar.
+        if (this.trendingMenu) setTimeout(() => document.querySelector('.m-trend__menu')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
     }
 
     /**
-     * A tap anywhere outside the year list closes it, and still does what it was for
+     * A tap anywhere outside an open list closes it, and still does what it was for
      * (no cover over the screen that swallows the tap).
      */
     @HostListener('document:pointerdown', ['$event'])
-    public onDocumentPointerDownForTrendingYear(e: Event): void {
-        if (!this.trendingYearMenuOpen) return;
+    public onDocumentPointerDownForTrendingMenu(e: Event): void {
+        if (!this.trendingMenu) return;
         const t = e.target as Element | null;
-        if (t?.closest?.('.m-trend__menu, .m-trend__year-btn')) return;
-        this.trendingYearMenuOpen = false;
+        if (t?.closest?.('.m-trend__menu, .m-trend__opener')) return;
+        this.trendingMenu = undefined;
     }
 
     /** The year that's picked; this year when none was. */
@@ -661,7 +709,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     }
 
     public setTrendingYear(y: number): void {
-        this.trendingYearMenuOpen = false;
+        this.trendingMenu = undefined;
         if (y === this.trendingYear && this.trendingService.period === 'year') return;
         this.trendingService.year = y;
         this.setTrendingPeriod('year');
@@ -670,7 +718,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     }
 
     public setTrendingRegion(r: TrendingRegion): void {
-        this.trendingYearMenuOpen = false;
+        this.trendingMenu = undefined;
         this.trendingService.region = r;
         this.trendingPage = 0;
     }
@@ -691,9 +739,25 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     /** The two tiles at the top of Home: Favorites and On Repeat. */
     public get shortcuts(): Shortcut[] {
-        const out: Shortcut[] = [{ key: 'favorites', title: 'Favorites', kind: 'favorites' }];
+        const out: Shortcut[] = [
+            {
+                key: 'favorites',
+                title: 'Favorites',
+                kind: 'favorites',
+                count: this.favorites.length,
+                covers: this.cached('favoriteCovers', () => mosaicTracks(this.favorites)),
+            },
+        ];
         const onRepeat = this.mixes?.onRepeat;
-        if (onRepeat) out.push({ key: onRepeat.id, title: 'On Repeat', kind: 'mix', mix: onRepeat });
+        if (onRepeat)
+            out.push({
+                key: onRepeat.id,
+                title: 'On Repeat',
+                kind: 'mix',
+                mix: onRepeat,
+                count: onRepeat.paths.length,
+                covers: this.mixCoverTracks(onRepeat),
+            });
         return out;
     }
 
@@ -1183,7 +1247,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.spotifyImport = { link };
     }
 
-    /** A link shared to Dopamine from Spotify opens the Spotify import on Your library. */
+    /** A link shared to Dopamine from Spotify opens the Spotify import on Library. */
     private async takeSharedLinkAsync(): Promise<void> {
         let text = '';
         try {
@@ -1278,7 +1342,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return this.spotifyMissingMemo.tracks;
     }
 
-    /** "Playlist · 12 songs" under each playlist in Your library. */
+    /** "Playlist · 12 songs" under each playlist in Library. */
     public playlistSub(p: PlaylistModel): string {
         if (p.name === this.justImported) return 'Just imported';
         const kind = p.isSmartPlaylist ? 'Smart playlist' : 'Playlist';
@@ -1306,8 +1370,22 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public trackArtistName = (_: number, a: MobileArtist): string => a.name;
     public trackGenre = (_: number, g: GenreModel): string => g.name;
 
+    /** The library's tab row scrolls; keeps the open tab in the middle of it. */
+    @ViewChild('libraryTabBar') private set libraryTabBar(bar: ElementRef<HTMLElement> | undefined) {
+        // Set each time the library is drawn again, which starts with the row scrolled to the left.
+        if (bar && bar !== this.tabBar) this.centerLibraryTab(bar.nativeElement, 'instant');
+        this.tabBar = bar;
+    }
+    private tabBar?: ElementRef<HTMLElement>;
+
+    private centerLibraryTab(bar: HTMLElement, behavior: ScrollBehavior): void {
+        const tab = bar.querySelectorAll<HTMLElement>('.m-tabs__tab')[this.libraryTabs.indexOf(this.libraryTab)];
+        if (tab) bar.scrollTo({ left: tab.offsetLeft + tab.offsetWidth / 2 - bar.clientWidth / 2 + 16, behavior });
+    }
+
     public selectLibraryTab(t: LibraryTab): void {
         this.libraryTab = t;
+        if (this.tabBar) this.centerLibraryTab(this.tabBar.nativeElement, 'smooth');
         // Covers may have been missing on start-up (library still loading); pick them up now.
         if (t === 'playlists') void this.loadPlaylistCoversAsync(this.playlists);
         this.visitedTabs.add(t);
