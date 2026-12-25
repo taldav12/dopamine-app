@@ -64,7 +64,7 @@ export interface QueueEnd {
  * Where the queue ends, seen from the playing song. `queue` is in playback order (shuffled if
  * shuffle is on). Undefined when the playing song isn't in the queue.
  */
-export function findQueueEnd<T extends QueueSong>(queue: T[], current: T | undefined, msLeftInSong: number): QueueEnd | undefined {
+export function findQueueEnd<T extends QueueSong>(queue: readonly T[], current: T | undefined, msLeftInSong: number): QueueEnd | undefined {
     if (!current || queue.length === 0) return undefined;
     let index = queue.indexOf(current);
     if (index < 0) index = queue.findIndex((t) => t.path === current.path);

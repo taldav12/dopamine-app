@@ -173,7 +173,7 @@ export class MobileBridgeService {
         try {
             if (track && this.artworkFor !== track.path) {
                 this.artworkFor = track.path;
-                this.artworkBase64 = await this.artworkBase64Async(track);
+                this.artworkBase64 = this.readArtworkBase64(track);
             }
             await DopamineNative.updateWidgets({
                 path: track?.path ?? '',
@@ -195,7 +195,7 @@ export class MobileBridgeService {
 
     // The Android side reads covers embedded in the file by itself. This sends the cover the
     // app has stored for the album (for example one downloaded from Last.fm), for files without one.
-    private async artworkBase64Async(track: TrackModel): Promise<string | undefined> {
+    private readArtworkBase64(track: TrackModel): string | undefined {
         const cached = this.metadata.getAlbumArtworkPath(track.albumKey);
         const bytes: Uint8Array | undefined = cached ? vfs.getFileBytes(cached) : undefined;
         return bytes ? this.bytesToBase64(bytes) : undefined;

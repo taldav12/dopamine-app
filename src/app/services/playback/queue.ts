@@ -7,6 +7,8 @@ import { TrackModel } from '../track/track-model';
 export class Queue {
     private _tracks: TrackModel[] = [];
     private playbackOrder: number[] = [];
+    // The songs in playback order, until the queue changes: the player's screen asks for them all the time.
+    private inPlaybackOrder?: readonly TrackModel[];
 
     public constructor(
         private shuffler: Shuffler,
@@ -17,14 +19,10 @@ export class Queue {
         return this._tracks;
     }
 
-    public get tracksInPlaybackOrder(): TrackModel[] {
-        const tracksInPlaybackOrder: TrackModel[] = [];
+    public get tracksInPlaybackOrder(): readonly TrackModel[] {
+        this.inPlaybackOrder ??= this.playbackOrder.map((trackIndex: number) => this._tracks[trackIndex]);
 
-        for (const trackIndex of this.playbackOrder) {
-            tracksInPlaybackOrder.push(this._tracks[trackIndex]);
-        }
-
-        return tracksInPlaybackOrder;
+        return this.inPlaybackOrder;
     }
 
     public get numberOfTracks(): number {
@@ -32,6 +30,7 @@ export class Queue {
     }
 
     public setTracks(tracksToSet: TrackModel[], shuffle: boolean): TrackModel[] {
+        this.inPlaybackOrder = undefined;
         this._tracks = tracksToSet.map((x) => x.clone());
 
         if (shuffle) {
@@ -46,6 +45,7 @@ export class Queue {
     }
 
     public addTracks(tracksToAdd: TrackModel[]): void {
+        this.inPlaybackOrder = undefined;
         for (const trackToAdd of tracksToAdd) {
             this._tracks.push(trackToAdd.clone());
             this.playbackOrder.push(this._tracks.length - 1);
@@ -59,6 +59,7 @@ export class Queue {
      * when nothing in the queue is playing), keeping their own order.
      */
     public insertTracksAfter(currentTrack: TrackModel | undefined, tracksToInsert: TrackModel[]): void {
+        this.inPlaybackOrder = undefined;
         const currentIndex: number = currentTrack == undefined ? -1 : this.getPlaybackOrderIndex(currentTrack);
         const newIndexes: number[] = [];
         for (const trackToInsert of tracksToInsert) {
@@ -71,6 +72,7 @@ export class Queue {
     }
 
     public restoreTracks(tracks: TrackModel[], playbackOrder: number[]): void {
+        this.inPlaybackOrder = undefined;
         this._tracks = tracks;
         this.playbackOrder = playbackOrder;
 
@@ -78,6 +80,7 @@ export class Queue {
     }
 
     public removeTracks(tracksToRemove: TrackModel[] | undefined): void {
+        this.inPlaybackOrder = undefined;
         if (tracksToRemove == undefined) {
             return;
         }
@@ -103,6 +106,7 @@ export class Queue {
 
     /** Puts a removed song back where it was (its place from getPlaceOf, taken before it was removed). */
     public putBack(track: TrackModel, place: { trackIndex: number; playbackOrderIndex: number }): void {
+        this.inPlaybackOrder = undefined;
         if (place.trackIndex < 0 || place.playbackOrderIndex < 0 || this._tracks.includes(track)) {
             return;
         }
@@ -115,6 +119,7 @@ export class Queue {
     }
 
     public moveTrackInPlaybackOrder(fromPlaybackOrderIndex: number, toPlaybackOrderIndex: number): void {
+        this.inPlaybackOrder = undefined;
         if (fromPlaybackOrderIndex === toPlaybackOrderIndex) {
             return;
         }
@@ -132,11 +137,13 @@ export class Queue {
     }
 
     public shuffle(): void {
+        this.inPlaybackOrder = undefined;
         this.populatePlayBackOrder();
         this.shufflePlaybackOrder();
     }
 
     public unShuffle(): void {
+        this.inPlaybackOrder = undefined;
         this.populatePlayBackOrder();
     }
 
@@ -246,6 +253,7 @@ export class Queue {
      * tracksInPlaybackOrder); otherwise nothing changes.
      */
     public setPlaybackOrder(tracks: TrackModel[]): boolean {
+        this.inPlaybackOrder = undefined;
         if (tracks.length !== this._tracks.length) {
             return false;
         }
@@ -273,6 +281,14 @@ export class Queue {
         const queuedTracksIndex: number = this._tracks.indexOf(track);
 
         return this.playbackOrder.indexOf(queuedTracksIndex);
+    }
+
+    /** For each song in `tracks`, its place in playback order. */
+    public getPlaybackOrderIndexes(): number[] {
+        const indexes: number[] = new Array<number>(this._tracks.length).fill(-1);
+        this.playbackOrder.forEach((trackIndex: number, playbackOrderIndex: number) => (indexes[trackIndex] = playbackOrderIndex));
+
+        return indexes;
     }
 
     private removeFromTracks(trackIndex: number): void {

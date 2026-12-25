@@ -1,6 +1,6 @@
 import { IAudioPlayer } from './i-audio-player';
 import { LegacyAudioPlayer } from './legacy-audio-player';
-import { Injectable } from '@angular/core';
+import { Injectable, NgZone } from '@angular/core';
 import { MathExtensions } from '../../../common/math-extensions';
 import { Logger } from '../../../common/logger';
 import { SettingsBase } from '../../../common/settings/settings.base';
@@ -17,12 +17,13 @@ export class AudioPlayerFactory {
         private settings: SettingsBase,
         private equalizerService: EqualizerServiceBase,
         private logger: Logger,
+        private zone: NgZone,
     ) {}
 
     public create(): IAudioPlayer {
         if (AppConfig.mobile) {
             this.logger.info('Creating NativeAudioPlayer for audio playback.', 'AudioPlayerFactory', 'create');
-            return new NativeAudioPlayer();
+            return new NativeAudioPlayer(this.zone);
         }
 
         if (this.settings.useCrossfade) {

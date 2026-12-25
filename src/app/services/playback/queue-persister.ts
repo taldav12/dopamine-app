@@ -27,19 +27,20 @@ export class QueuePersister {
         const queuedTracks: QueuedTrack[] = [];
 
         try {
-            for (const track of queue.tracks) {
-                const queuedTrack: QueuedTrack = new QueuedTrack(track.path);
-                queuedTrack.isPlaying = 0;
-                queuedTrack.progressSeconds = 0;
-                queuedTrack.orderId = queue.getPlaybackOrderIndex(track);
-
-                if (playingTrack && track.path === playingTrack.path) {
-                    queuedTrack.isPlaying = 1;
-                    queuedTrack.progressSeconds = progressSeconds;
-                }
-
-                queuedTracks.push(queuedTrack);
+            const playbackOrderIndexes: number[] = queue.getPlaybackOrderIndexes();
+            // The same song can be in the queue twice: only the one that's playing is marked.
+            let playingIndex: number = playingTrack ? queue.tracks.indexOf(playingTrack) : -1;
+            if (playingTrack && playingIndex < 0) {
+                playingIndex = queue.tracks.findIndex((x) => x.path === playingTrack.path);
             }
+
+            queue.tracks.forEach((track: TrackModel, index: number) => {
+                const queuedTrack: QueuedTrack = new QueuedTrack(track.path);
+                queuedTrack.isPlaying = index === playingIndex ? 1 : 0;
+                queuedTrack.progressSeconds = index === playingIndex ? progressSeconds : 0;
+                queuedTrack.orderId = playbackOrderIndexes[index];
+                queuedTracks.push(queuedTrack);
+            });
 
             this.queuedTrackRepository.saveQueuedTracks(queuedTracks);
 
@@ -65,7 +66,7 @@ export class QueuePersister {
             }
 
             const tracksModels: TrackModel[] = [];
-            const playbackOrder: number[] = new Array<number>(savedQueuedTracks.length).fill(0);
+            const savedOrder: { orderId: number; trackIndex: number }[] = [];
             let playingTrack: TrackModel | undefined = undefined;
             let progressSeconds: number = 0;
 
@@ -81,39 +82,33 @@ export class QueuePersister {
 
             const albumKeyIndex = this.settings.albumKeyIndex;
 
-            const trackMap = new Map(savedQueuedTracks.map((track) => [track.path, track]));
-            const orderedTracks = tracks
-                .sort((a, b) => {
-                    const orderA = trackMap.get(a.path)?.orderId ?? 0;
-                    const orderB = trackMap.get(b.path)?.orderId ?? 0;
-                    return orderA - orderB;
-                })
-                .map((track) => {
-                    const savedTrack = trackMap.get(track.path);
-                    return {
-                        ...track,
-                        isPlaying: savedTrack?.isPlaying ?? 0,
-                        orderId: savedTrack?.orderId ?? 0,
-                        progressSeconds: savedTrack?.progressSeconds ?? 0,
-                    };
-                });
+            const tracksByPath: Map<string, Track> = new Map(tracks.map((track: Track): [string, Track] => [track.path, track]));
 
-            for (const orderedTrack of orderedTracks) {
-                const trackModel: TrackModel = this.trackModelFactory.createFromTrack(orderedTrack, albumKeyIndex);
+            for (const savedQueuedTrack of savedQueuedTracks) {
+                const track: Track | undefined = tracksByPath.get(savedQueuedTrack.path);
+
+                // The song is no longer in the library.
+                if (track == undefined) {
+                    continue;
+                }
+
+                const trackModel: TrackModel = this.trackModelFactory.createFromTrack({ ...track }, albumKeyIndex);
 
                 tracksModels.push(trackModel);
-                playbackOrder[orderedTrack.orderId] = tracksModels.length - 1;
+                savedOrder.push({ orderId: savedQueuedTrack.orderId, trackIndex: tracksModels.length - 1 });
 
-                if (orderedTrack.isPlaying === 1) {
+                if (savedQueuedTrack.isPlaying === 1 && playingTrack == undefined) {
                     playingTrack = trackModel;
-                    progressSeconds = orderedTrack.progressSeconds;
+                    progressSeconds = savedQueuedTrack.progressSeconds;
                 }
             }
+
+            const playbackOrder: number[] = savedOrder.sort((a, b) => a.orderId - b.orderId).map((x) => x.trackIndex);
 
             timer.stop();
 
             this.logger.info(
-                `Restored queue of ${savedQueuedTracks.length} tracks. Time required: ${timer.elapsedMilliseconds} ms`,
+                `Restored queue of ${tracksModels.length} tracks. Time required: ${timer.elapsedMilliseconds} ms`,
                 'QueuePersister',
                 'restore',
             );

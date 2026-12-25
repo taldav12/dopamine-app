@@ -49,7 +49,6 @@ export class PlaybackService {
     private _canResume: boolean = true;
     private _volumeBeforeMute: number = 0;
     private _playbackSpeed: number = 1;
-    private _shouldReportProgress: boolean = false;
     private _progressInterval: number = 0;
     private subscription: Subscription = new Subscription();
     private _audioPlayer: IAudioPlayer;
@@ -81,6 +80,9 @@ export class PlaybackService {
         this.initializeSubscriptions();
         this.applyVolumeFromSettings();
         this._audioPlayer.setPlaybackRate(this._playbackSpeed);
+        if (AppConfig.mobile) {
+            this.followVisibility();
+        }
     }
 
     public get playbackQueue(): TrackModels {
@@ -94,6 +96,11 @@ export class PlaybackService {
         }
 
         return trackModels;
+    }
+
+    /** The queue in playback order. The same list until the queue changes. */
+    public get queuedTracks(): readonly TrackModel[] {
+        return this.queue.tracksInPlaybackOrder;
     }
 
     public get audioPlayer(): IAudioPlayer {
@@ -359,6 +366,8 @@ export class PlaybackService {
     }
 
     private postPause() {
+        // Counts the song now if it was due since the last tick.
+        this.tickPlayCounter();
         this.playCounter.setPlaying(false);
         this._canPause = false;
         this._canResume = true;
@@ -531,7 +540,7 @@ export class PlaybackService {
 
     /** The order of the next pass through the queue: reshuffled when shuffle is on. */
     private plannedNextRound(): TrackModel[] {
-        const order: TrackModel[] = this.queue.tracksInPlaybackOrder;
+        const order: TrackModel[] = [...this.queue.tracksInPlaybackOrder];
         const planned = this._nextRound;
         if (
             planned != undefined &&
@@ -1169,7 +1178,8 @@ export class PlaybackService {
         await this.audioPlayer.startPausedAsync(track, skipSeconds);
         this.postPlay(track, false);
         this.postPause();
-        this.startUpdatingProgress();
+        // Shows where the song was left.
+        this.reportProgress();
     }
 
     private async restoreQueueAsync(): Promise<void> {
@@ -1304,23 +1314,32 @@ export class PlaybackService {
     }
 
     private reportProgress(): void {
-        if (this._shouldReportProgress) {
-            this._progress = this.getCurrentProgress();
-            this.updateMediaSessionPlaybackState();
-            this.progressChanged.next(this._progress);
-        }
+        this._progress = this.getCurrentProgress();
+        this.updateMediaSessionPlaybackState();
+        this.progressChanged.next(this._progress);
     }
 
     private startUpdatingProgress(): void {
-        this._shouldReportProgress = true;
         this.reportProgress();
 
         if (this._progressInterval === 0) {
+            // On the phone nobody sees the progress while the app is in the background.
+            const milliseconds: number = AppConfig.mobile && document.hidden ? 5000 : 500;
             this._progressInterval = window.setInterval(() => {
                 this.tickPlayCounter();
                 this.reportProgress();
-            }, 500);
+            }, milliseconds);
         }
+    }
+
+    /** Phone app: it went to the background or came back. */
+    private followVisibility(): void {
+        document.addEventListener('visibilitychange', () => {
+            if (this._progressInterval !== 0) {
+                this.pauseUpdatingProgress();
+                this.startUpdatingProgress();
+            }
+        });
     }
 
     public stopUpdatingProgress(): void {
@@ -1330,14 +1349,15 @@ export class PlaybackService {
     }
 
     public pauseUpdatingProgress(): void {
-        this._shouldReportProgress = false;
+        window.clearInterval(this._progressInterval);
+        this._progressInterval = 0;
     }
 
     public updateQueueTracks(tracks: Track[]): void {
-        const tracksInQueue: TrackModel[] = this.queue.tracks.filter((qt) => tracks.map((t) => t.path).includes(qt.path));
+        const tracksByPath: Map<string, Track> = new Map(tracks.map((t: Track): [string, Track] => [t.path, t]));
 
-        for (const trackInQueue of tracksInQueue) {
-            const trackToSet = tracks.find((t) => t.path === trackInQueue.path);
+        for (const trackInQueue of this.queue.tracks) {
+            const trackToSet: Track | undefined = tracksByPath.get(trackInQueue.path);
 
             if (trackToSet) {
                 trackInQueue.setTrack(trackToSet);

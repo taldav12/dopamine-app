@@ -37,6 +37,9 @@ jest.mock('@angular/core', () => ({ Injectable: () => () => undefined }));
 import { Queue } from '../app/services/playback/queue';
 import { NativeAudioPlayer } from './native-audio-player';
 
+const zone: any = { run: (f: () => unknown) => f(), runOutsideAngular: (f: () => unknown) => f() };
+(global as any).document = { hidden: false };
+
 function track(path: string, love: number = 0): any {
     return {
         path,
@@ -92,7 +95,7 @@ describe('NativeAudioPlayer upcoming songs', () => {
 
     beforeEach(() => {
         calls.length = 0;
-        player = new NativeAudioPlayer();
+        player = new NativeAudioPlayer(zone);
     });
 
     afterEach(() => player.stop());
@@ -146,7 +149,7 @@ describe('NativeAudioPlayer upcoming songs', () => {
 
 describe('NativeAudioPlayer pauses from outside the app', () => {
     it('passes on when the player paused and resumed, with the times it reported', async () => {
-        const player = new NativeAudioPlayer();
+        const player = new NativeAudioPlayer(zone);
         await new Promise((r) => setTimeout(r, 0));
         const seen: any[] = [];
         player.playingChanged$.subscribe((e) => seen.push(e));

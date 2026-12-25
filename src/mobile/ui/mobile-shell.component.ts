@@ -533,18 +533,21 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     }
 
     public async openPlaylistAsync(playlist: PlaylistModel): Promise<void> {
-        this.spotifyMissingAll = false;
+        const from = this.view;
         const tracks = (await this.playlistService.getTracksAsync([playlist])).tracks;
+        // Tapped twice, or already gone somewhere else while the songs were read.
+        if (this.view !== from) return;
+        this.spotifyMissingAll = false;
         this.push({ kind: 'playlist', playlist, tracks });
     }
 
     private async refreshPlaylistViewAsync(): Promise<void> {
         for (const tab of Object.keys(this.stacks) as Tab[]) {
-            const stack = this.stacks[tab];
-            const top = stack[stack.length - 1];
+            const top = this.stacks[tab][this.stacks[tab].length - 1];
             if (top.kind === 'playlist') {
                 const tracks = (await this.playlistService.getTracksAsync([top.playlist])).tracks;
-                this.stacks[tab] = [...stack.slice(0, -1), { ...top, tracks }];
+                // Where the page is by now, if it wasn't closed while the songs were read.
+                this.stacks[tab] = this.stacks[tab].map((v) => (v === top ? { ...top, tracks } : v));
             }
         }
         await this.loadPlaylistsAsync();

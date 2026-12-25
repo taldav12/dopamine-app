@@ -96,10 +96,7 @@ public class PlaybackService extends MediaLibraryService {
         @Override
         public void run() {
             if (player == null || !player.isPlaying()) return;
-            if (WidgetUpdater.hasPlayerWidgets(PlaybackService.this)) {
-                WidgetState.setPlaying(PlaybackService.this, true, player.getCurrentPosition(), getDurationMs());
-                WidgetUpdater.updateAll(PlaybackService.this);
-            }
+            updateWidgetProgress();
             ticker.postDelayed(this, 3000);
         }
     };
@@ -169,8 +166,25 @@ public class PlaybackService extends MediaLibraryService {
         enhancer = null;
     }
 
-    static void setAppListener(@Nullable Listener l) {
+    static void setAppListener(@NonNull Listener l) {
         listener = l;
+    }
+
+    /** The app is closing. A newer copy of it may be listening already: that one stays. */
+    static void removeAppListener(@NonNull Listener l) {
+        if (listener == l) listener = null;
+    }
+
+    /** Only the bar and the times change between songs, and only the large player has them. */
+    private void updateWidgetProgress() {
+        long duration = getDurationMs();
+        if (duration > 0 && duration != WidgetState.load(this).durationMs) {
+            // The song's length wasn't known yet when it started.
+            WidgetState.setPlaying(this, true, player.getCurrentPosition(), duration);
+            WidgetUpdater.updateAll(this);
+        } else {
+            WidgetUpdater.updateProgress(this, player.getCurrentPosition(), duration);
+        }
     }
 
     @Nullable

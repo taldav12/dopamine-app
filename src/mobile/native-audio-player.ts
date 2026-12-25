@@ -1,3 +1,4 @@
+import type { NgZone } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
 import { PluginListenerHandle } from '@capacitor/core';
 import { IAudioPlayer } from '../app/services/playback/audio-player/i-audio-player';
@@ -49,7 +50,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
     private handles: PluginListenerHandle[] = [];
     private readonly _analyser: AnalyserNode;
 
-    public constructor() {
+    public constructor(private zone: NgZone) {
         // The spectrum visualizer expects an analyser. Native playback doesn't feed one, so this
         // stays silent and the visualizer simply shows nothing.
         const context = new AudioContext();
@@ -84,16 +85,21 @@ export class NativeAudioPlayer implements IAudioPlayer {
         return this.durationMs / 1000;
     }
 
+    /** Android's events arrive outside Angular's zone; the screen has to follow them right away. */
+    private inZone<T>(handle: (event: T) => void): (event: T) => void {
+        return (event: T) => this.zone.run(() => handle(event));
+    }
+
     private async listen(): Promise<void> {
         this.handles.push(
-            await DopamineNative.addListener('playerEnded', () => {
+            await DopamineNative.addListener('playerEnded', this.inZone(() => {
                 this.setPosition(0, false);
                 this._isPaused = false;
                 this.playbackFinished.next();
-            }),
+            })),
         );
         this.handles.push(
-            await DopamineNative.addListener('playerTransitioned', (e) => {
+            await DopamineNative.addListener('playerTransitioned', this.inZone((e) => {
                 // While the app was asleep the player may have moved through several songs; these
                 // events then arrive late but in order, and each one finds its song here.
                 // "previous" on the widget or lock screen goes back through the songs played before.
@@ -122,28 +128,28 @@ export class NativeAudioPlayer implements IAudioPlayer {
                 this.durationMs = started.durationInMilliseconds;
                 this.setPosition(0, true);
                 this.playingPreloadedTrack.next(started);
-            }),
+            })),
         );
         this.handles.push(
-            await DopamineNative.addListener('playerQueueReplaced', () => {
+            await DopamineNative.addListener('playerQueueReplaced', this.inZone(() => {
                 this.upcoming = [];
                 this.upcomingKnown = false;
                 this.queueReplaced.next();
-            }),
+            })),
         );
         this.handles.push(
-            await DopamineNative.addListener('playerError', (e) => {
+            await DopamineNative.addListener('playerError', this.inZone((e) => {
                 this.setPosition(0, false);
                 this.playbackFailed.next(e.path);
-            }),
+            })),
         );
         this.handles.push(
-            await DopamineNative.addListener('playerState', (e) => {
+            await DopamineNative.addListener('playerState', this.inZone((e) => {
                 if (this.acceptReported(e.positionMs)) this.setPosition(e.positionMs, e.isPlaying);
                 const playWhenReady = e.playWhenReady ?? e.isPlaying;
                 this._isPaused = !playWhenReady;
                 this.playingChanged.next({ isPlaying: e.isPlaying, playWhenReady, at: typeof e.at === 'number' ? e.at : Date.now() });
-            }),
+            })),
         );
     }
 
@@ -208,7 +214,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
     }
 
     /** What the native player is doing right now (it keeps playing while the app sleeps). */
-    public async getNativeStateAsync(): Promise<{ path: string; positionMs: number; isPlaying: boolean } | undefined> {
+    public async getNativeStateAsync(): Promise<{ path: string; positionMs: number; durationMs: number; isPlaying: boolean } | undefined> {
         try {
             return await DopamineNative.playerGetState();
         } catch {
@@ -230,18 +236,24 @@ export class NativeAudioPlayer implements IAudioPlayer {
         this.startPolling();
     }
 
-    // Re-sync with the native clock now and then, so the progress bar never drifts.
+    // Re-sync with the native clock now and then, so the progress bar never drifts. Outside
+    // Angular's zone: the screen shows it with the next progress report.
     private startPolling(): void {
         this.stopPolling();
-        this.pollTimer = setInterval(() => {
-            void DopamineNative.playerGetState().catch(() => undefined).then((s) => {
-                if (!s) return;
-                if (s.path === this.current?.path) {
-                    if (s.durationMs > 0) this.durationMs = s.durationMs;
-                    if (this.acceptReported(s.positionMs)) this.setPosition(s.positionMs, s.isPlaying);
-                }
-            });
-        }, 1000);
+        this.zone.runOutsideAngular(() => {
+            this.pollTimer = setInterval(() => {
+                // A paused song stands still, and nobody sees the bar in the background.
+                if (this._isPaused || document.hidden) return;
+                void this.resyncAsync();
+            }, 1000);
+        });
+    }
+
+    private async resyncAsync(): Promise<void> {
+        const s = await this.getNativeStateAsync();
+        if (!s || s.path !== this.current?.path) return;
+        if (s.durationMs > 0) this.durationMs = s.durationMs;
+        if (this.acceptReported(s.positionMs)) this.setPosition(s.positionMs, s.isPlaying);
     }
 
     private stopPolling(): void {

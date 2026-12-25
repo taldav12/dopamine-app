@@ -21,4 +21,11 @@ async function startAsync(): Promise<void> {
     });
 }
 
-startAsync().catch((err) => console.error(err));
+startAsync().catch((err) => {
+    console.error(err);
+    // Without its stored files the app doesn't start: say so instead of leaving the screen empty.
+    const message = document.createElement('p');
+    message.style.cssText = 'padding: 96px 32px; font: 16px/1.5 sans-serif; color: #888; text-align: center;';
+    message.textContent = "Dopamine couldn't start. Your music and history are still there. Close the app and open it again.";
+    document.body.append(message);
+});

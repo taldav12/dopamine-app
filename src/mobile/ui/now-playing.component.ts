@@ -331,8 +331,8 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
     }
 
     /** The queue in playing order, and where the playing song is in it (-1 when it isn't). */
-    public get queue(): TrackModel[] {
-        return this.playback.playbackQueue.tracks;
+    public get queue(): readonly TrackModel[] {
+        return this.playback.queuedTracks;
     }
 
     public get queueIndex(): number {

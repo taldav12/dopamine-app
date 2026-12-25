@@ -6,7 +6,8 @@ module.exports = {
     roots: ['<rootDir>/src', '<rootDir>/main'],
     modulePathIgnorePatterns: ['<rootDir>/release/', '<rootDir>/dist/'],
     testMatch: ['<rootDir>/src/**/*(*.)+(spec).+(ts)', '<rootDir>/main/**/*(*.)+(spec).+(js)'],
-    testPathIgnorePatterns: ['<rootDir>/src/app/data/repositories/'],
+    // The phone app's own tests have their own setup: jest.mobile.config.js.
+    testPathIgnorePatterns: ['<rootDir>/src/app/data/repositories/', '\\.mobile\\.spec\\.ts$'],
     setupFilesAfterEnv: ['<rootDir>/src/test.ts'],
     testEnvironmentOptions: {
         customExportConditions: ['node', 'node-addons'],

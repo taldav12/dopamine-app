@@ -1,5 +1,5 @@
 import { Observable, Subject, Subscription } from 'rxjs';
-import { ExpectedCallType, IMock, It, Mock, Times } from 'typemoq';
+import { IMock, It, Mock, Times } from 'typemoq';
 import { DateTime } from '../../common/date-time';
 import { Logger } from '../../common/logger';
 import { MathExtensions } from '../../common/math-extensions';
@@ -27,6 +27,7 @@ import { AudioPlayerFactory } from './audio-player/audio-player.factory';
 import { IAudioPlayer } from './audio-player/i-audio-player';
 import { MediaSessionService } from '../media-session/media-session.service';
 import { PlaybackProgress } from './playback-progress';
+import { PlayHistoryService } from '../play-history/play-history.service';
 import { DialogServiceBase } from '../dialog/dialog.service.base';
 import { FileAccessBase } from '../../common/io/file-access.base';
 
@@ -39,6 +40,7 @@ describe('PlaybackService', () => {
     let dialogServiceMock: IMock<DialogServiceBase>;
     let mediaSessionServiceMock: IMock<MediaSessionService>;
     let queuePersisterMock: IMock<QueuePersister>;
+    let playHistoryMock: IMock<PlayHistoryService>;
     let fileAccessMock: IMock<FileAccessBase>;
     let trackSorterMock: IMock<TrackSorter>;
     let loggerMock: IMock<Logger>;
@@ -91,6 +93,9 @@ describe('PlaybackService', () => {
         translatorServiceMock = Mock.ofType<TranslatorServiceBase>();
         fileAccessMock = Mock.ofType<FileAccessBase>();
         queuePersisterMock = Mock.ofType<QueuePersister>();
+        playHistoryMock = Mock.ofType<PlayHistoryService>();
+        notificationServiceMock.setup((x) => x.singleTrackAddedToPlaybackQueueAsync()).returns(() => Promise.resolve());
+        notificationServiceMock.setup((x) => x.multipleTracksAddedToPlaybackQueueAsync(It.isAny())).returns(() => Promise.resolve());
         trackSorterMock = Mock.ofType<TrackSorter>();
         loggerMock = Mock.ofType<Logger>();
         queueMock = Mock.ofType<Queue>();
@@ -110,6 +115,10 @@ describe('PlaybackService', () => {
         nextTrackEvent = new Subject();
 
         const playbackFinished$: Observable<void> = playbackFinished.asObservable();
+        // Only the phone's player has these.
+        audioPlayerMock.setup((x) => x.playingChanged$).returns(() => undefined);
+        audioPlayerMock.setup((x) => x.unknownTransition$).returns(() => undefined);
+        audioPlayerMock.setup((x) => x.queueReplaced$).returns(() => undefined);
         audioPlayerMock.setup((x) => x.playbackFinished$).returns(() => playbackFinished$);
         const playingPreloadedTrack$: Observable<TrackModel> = playingPreloadedTrack.asObservable();
         audioPlayerMock.setup((x) => x.playingPreloadedTrack$).returns(() => playingPreloadedTrack$);
@@ -179,11 +188,27 @@ describe('PlaybackService', () => {
     });
 
     afterEach(() => {
+        jest.restoreAllMocks();
         subscription.unsubscribe();
     });
 
     function createArtistModel(artistName: string): ArtistModel {
         return new ArtistModel(artistName, 'artist-artworkId', translatorServiceMock.object, applicationPathsMock.object);
+    }
+
+    /** A four-minute song. */
+    function createSongMock(): IMock<TrackModel> {
+        const songMock: IMock<TrackModel> = Mock.ofType<TrackModel>();
+        songMock.setup((x) => x.path).returns(() => 'Song');
+        songMock.setup((x) => x.durationInMilliseconds).returns(() => 240_000);
+
+        return songMock;
+    }
+
+    /** Lets time pass while a song plays: plays are counted by listening time. */
+    function listenFor(seconds: number): void {
+        const now: number = Date.now() + seconds * 1000;
+        jest.spyOn(Date, 'now').mockReturnValue(now);
     }
 
     function createService(): PlaybackService {
@@ -201,6 +226,7 @@ describe('PlaybackService', () => {
             mathExtensionsMock.object,
             settingsStub,
             loggerMock.object,
+            playHistoryMock.object,
         );
     }
 
@@ -603,13 +629,14 @@ describe('PlaybackService', () => {
             audioPlayerMock.verify((x) => x.playAsync(trackModel2), Times.exactly(1));
         });
 
-        it('should increase play count and date last played for the current track on playback finished', async () => {
+        it('should increase play count and date last played for the current track on playback finished after a minute of listening', async () => {
             // Arrange
             const service: PlaybackService = createService();
 
-            const trackModelMock: IMock<TrackModel> = Mock.ofType<TrackModel>();
+            const trackModelMock: IMock<TrackModel> = createSongMock();
             queueMock.setup((x) => x.getFirstTrack()).returns(() => trackModelMock.object);
             await service.enqueueAndPlayTracksAsync([trackModelMock.object]);
+            listenFor(61);
 
             // Act
             playbackFinished.next();
@@ -618,13 +645,14 @@ describe('PlaybackService', () => {
             trackModelMock.verify((x) => x.increasePlayCountAndDateLastPlayed(), Times.once());
         });
 
-        it('should save play count and date last played for the current track on playback finished', async () => {
+        it('should save play count and date last played for the current track on playback finished after a minute of listening', async () => {
             // Arrange
             const service: PlaybackService = createService();
 
-            const trackModelMock: IMock<TrackModel> = Mock.ofType<TrackModel>();
+            const trackModelMock: IMock<TrackModel> = createSongMock();
             queueMock.setup((x) => x.getFirstTrack()).returns(() => trackModelMock.object);
             await service.enqueueAndPlayTracksAsync([trackModelMock.object]);
+            listenFor(61);
 
             // Act
             playbackFinished.next();
@@ -886,15 +914,16 @@ describe('PlaybackService', () => {
 
             audioPlayerMock.reset();
             audioPlayerMock.setup((x) => x.isPaused).returns(() => false);
-            audioPlayerMock.setup((x) => x.stop()).verifiable(Times.once(), ExpectedCallType.InSequence);
-            audioPlayerMock.setup((x) => x.playAsync(trackModel1)).verifiable(Times.once(), ExpectedCallType.InSequence);
+            const calls: string[] = [];
+            audioPlayerMock.setup((x) => x.stop()).callback(() => calls.push('stop'));
+            audioPlayerMock.setup((x) => x.playAsync(trackModel1)).callback(() => calls.push('play'));
             queueMock.setup((x) => x.getFirstTrack()).returns(() => trackModel1);
 
             // Act
             await service.enqueueAndPlayTracksAsync(trackModels);
 
             // Assert
-            audioPlayerMock.verifyAll();
+            expect(calls).toEqual(['stop', 'play']);
             expect(service.currentTrack).toBe(trackModel1);
             expect(service.canPause).toBeTruthy();
             expect(service.canResume).toBeFalsy();
@@ -983,14 +1012,15 @@ describe('PlaybackService', () => {
 
             audioPlayerMock.reset();
             audioPlayerMock.setup((x) => x.isPaused).returns(() => false);
-            audioPlayerMock.setup((x) => x.stop()).verifiable(Times.once(), ExpectedCallType.InSequence);
-            audioPlayerMock.setup((x) => x.playAsync(trackModel1)).verifiable(Times.once(), ExpectedCallType.InSequence);
+            const calls: string[] = [];
+            audioPlayerMock.setup((x) => x.stop()).callback(() => calls.push('stop'));
+            audioPlayerMock.setup((x) => x.playAsync(trackModel1)).callback(() => calls.push('play'));
 
             // Act
             await service.enqueueAndPlayTracksStartingFromGivenTrackAsync(trackModels, trackModel1);
 
             // Assert
-            audioPlayerMock.verifyAll();
+            expect(calls).toEqual(['stop', 'play']);
             expect(service.currentTrack).toBe(trackModel1);
             expect(service.canPause).toBeTruthy();
             expect(service.canResume).toBeFalsy();
@@ -1070,15 +1100,16 @@ describe('PlaybackService', () => {
             const artistToPlay: ArtistModel = createArtistModel('artist1');
             audioPlayerMock.reset();
             audioPlayerMock.setup((x) => x.isPaused).returns(() => false);
-            audioPlayerMock.setup((x) => x.stop()).verifiable(Times.once(), ExpectedCallType.InSequence);
-            audioPlayerMock.setup((x) => x.playAsync(trackModel2)).verifiable(Times.once(), ExpectedCallType.InSequence);
+            const calls: string[] = [];
+            audioPlayerMock.setup((x) => x.stop()).callback(() => calls.push('stop'));
+            audioPlayerMock.setup((x) => x.playAsync(trackModel2)).callback(() => calls.push('play'));
             queueMock.setup((x) => x.getFirstTrack()).returns(() => trackModel2);
 
             // Act
             await service.enqueueAndPlayArtistAsync(artistToPlay, ArtistType.trackArtists);
 
             // Assert
-            audioPlayerMock.verifyAll();
+            expect(calls).toEqual(['stop', 'play']);
             expect(service.currentTrack).toBe(trackModel2);
             expect(service.canPause).toBeTruthy();
             expect(service.canResume).toBeFalsy();
@@ -1179,15 +1210,16 @@ describe('PlaybackService', () => {
 
             audioPlayerMock.reset();
             audioPlayerMock.setup((x) => x.isPaused).returns(() => false);
-            audioPlayerMock.setup((x) => x.stop()).verifiable(Times.once(), ExpectedCallType.InSequence);
-            audioPlayerMock.setup((x) => x.playAsync(trackModel2)).verifiable(Times.once(), ExpectedCallType.InSequence);
+            const calls: string[] = [];
+            audioPlayerMock.setup((x) => x.stop()).callback(() => calls.push('stop'));
+            audioPlayerMock.setup((x) => x.playAsync(trackModel2)).callback(() => calls.push('play'));
             queueMock.setup((x) => x.getFirstTrack()).returns(() => trackModel2);
 
             // Act
             await service.enqueueAndPlayGenreAsync(genreToPlay);
 
             // Assert
-            audioPlayerMock.verifyAll();
+            expect(calls).toEqual(['stop', 'play']);
             expect(service.currentTrack).toBe(trackModel2);
             expect(service.canPause).toBeTruthy();
             expect(service.canResume).toBeFalsy();
@@ -1266,15 +1298,16 @@ describe('PlaybackService', () => {
 
             audioPlayerMock.reset();
             audioPlayerMock.setup((x) => x.isPaused).returns(() => false);
-            audioPlayerMock.setup((x) => x.stop()).verifiable(Times.once(), ExpectedCallType.InSequence);
-            audioPlayerMock.setup((x) => x.playAsync(trackModel2)).verifiable(Times.once(), ExpectedCallType.InSequence);
+            const calls: string[] = [];
+            audioPlayerMock.setup((x) => x.stop()).callback(() => calls.push('stop'));
+            audioPlayerMock.setup((x) => x.playAsync(trackModel2)).callback(() => calls.push('play'));
             queueMock.setup((x) => x.getFirstTrack()).returns(() => trackModel2);
 
             // Act
             await service.enqueueAndPlayAlbumAsync(album1);
 
             // Assert
-            audioPlayerMock.verifyAll();
+            expect(calls).toEqual(['stop', 'play']);
             expect(service.currentTrack).toBe(trackModel2);
             expect(service.canPause).toBeTruthy();
             expect(service.canResume).toBeFalsy();
@@ -1407,6 +1440,7 @@ describe('PlaybackService', () => {
             await service.enqueueAndPlayTracksAsync(trackModels);
             audioPlayerMock.reset();
             audioPlayerMock.setup((x) => x.isPaused).returns(() => false);
+            service.pause();
             let playbackIsResumed: boolean = false;
 
             subscription.add(
@@ -1854,13 +1888,12 @@ describe('PlaybackService', () => {
             expect(isPlayingPreviousTrack).toBeFalsy();
         });
 
-        it('should increase play count and date last played for the current track if progress is more than 80%', async () => {
-            audioPlayerMock.setup((x) => x.progressSeconds).returns(() => 81);
-            audioPlayerMock.setup((x) => x.totalSeconds).returns(() => 100);
+        it('should increase play count and date last played for the current track after listening for a minute', async () => {
             const service: PlaybackService = createService();
-            const trackModelMock: IMock<TrackModel> = Mock.ofType<TrackModel>();
+            const trackModelMock: IMock<TrackModel> = createSongMock();
             queueMock.setup((x) => x.getFirstTrack()).returns(() => trackModelMock.object);
             await service.enqueueAndPlayTracksAsync([trackModelMock.object]);
+            listenFor(61);
 
             // Act
             await service.playNextAsync();
@@ -1869,14 +1902,12 @@ describe('PlaybackService', () => {
             trackModelMock.verify((x) => x.increasePlayCountAndDateLastPlayed(), Times.once());
         });
 
-        it('should save play count and date last played for the current track if progress is more than 80%', async () => {
-            audioPlayerMock.setup((x) => x.progressSeconds).returns(() => 81);
-            audioPlayerMock.setup((x) => x.totalSeconds).returns(() => 100);
+        it('should save play count and date last played for the current track after listening for a minute', async () => {
             const service: PlaybackService = createService();
-            const trackModelMock: IMock<TrackModel> = Mock.ofType<TrackModel>();
+            const trackModelMock: IMock<TrackModel> = createSongMock();
             queueMock.setup((x) => x.getFirstTrack()).returns(() => trackModelMock.object);
             await service.enqueueAndPlayTracksAsync([trackModelMock.object]);
-            service.getCurrentProgress();
+            listenFor(61);
 
             // Act
             await service.playNextAsync();
@@ -1885,13 +1916,12 @@ describe('PlaybackService', () => {
             trackServiceMock.verify((x) => x.savePlayCountAndDateLastPlayed(trackModelMock.object), Times.once());
         });
 
-        it('should increase skip count for the current track if progress is less than 80%', async () => {
-            audioPlayerMock.setup((x) => x.progressSeconds).returns(() => 79);
-            audioPlayerMock.setup((x) => x.totalSeconds).returns(() => 100);
+        it('should increase skip count for the current track after listening for less than a minute', async () => {
             const service: PlaybackService = createService();
-            const trackModelMock: IMock<TrackModel> = Mock.ofType<TrackModel>();
+            const trackModelMock: IMock<TrackModel> = createSongMock();
             queueMock.setup((x) => x.getFirstTrack()).returns(() => trackModelMock.object);
             await service.enqueueAndPlayTracksAsync([trackModelMock.object]);
+            listenFor(59);
 
             // Act
             await service.playNextAsync();
@@ -1900,13 +1930,12 @@ describe('PlaybackService', () => {
             trackModelMock.verify((x) => x.increaseSkipCount(), Times.once());
         });
 
-        it('should save skip count for the current track if progress is less than 80%', async () => {
-            audioPlayerMock.setup((x) => x.progressSeconds).returns(() => 79);
-            audioPlayerMock.setup((x) => x.totalSeconds).returns(() => 100);
+        it('should save skip count for the current track after listening for less than a minute', async () => {
             const service: PlaybackService = createService();
-            const trackModelMock: IMock<TrackModel> = Mock.ofType<TrackModel>();
+            const trackModelMock: IMock<TrackModel> = createSongMock();
             queueMock.setup((x) => x.getFirstTrack()).returns(() => trackModelMock.object);
             await service.enqueueAndPlayTracksAsync([trackModelMock.object]);
+            listenFor(59);
 
             // Act
             await service.playNextAsync();
@@ -2449,14 +2478,15 @@ describe('PlaybackService', () => {
 
             audioPlayerMock.reset();
             audioPlayerMock.setup((x) => x.isPaused).returns(() => false);
-            audioPlayerMock.setup((x) => x.stop()).verifiable(Times.once(), ExpectedCallType.InSequence);
-            audioPlayerMock.setup((x) => x.playAsync(trackModel2)).verifiable(Times.once(), ExpectedCallType.InSequence);
+            const calls: string[] = [];
+            audioPlayerMock.setup((x) => x.stop()).callback(() => calls.push('stop'));
+            audioPlayerMock.setup((x) => x.playAsync(trackModel2)).callback(() => calls.push('play'));
 
             // Act
             await service.playQueuedTrackAsync(trackModel2);
 
             // Assert
-            audioPlayerMock.verifyAll();
+            expect(calls).toEqual(['stop', 'play']);
             expect(service.currentTrack).toBe(trackModel2);
             expect(service.canPause).toBeTruthy();
             expect(service.canResume).toBeFalsy();

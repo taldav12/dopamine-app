@@ -12,6 +12,11 @@ concurrency:
     group: android-${{ github.ref }}
     cancel-in-progress: true
 
+# With pipefail (which the default shell doesn't have), so a failed step isn't hidden by "| tee".
+defaults:
+    run:
+        shell: bash
+
 jobs:
     build:
         runs-on: ubuntu-latest
