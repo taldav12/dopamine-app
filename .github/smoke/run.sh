@@ -1,154 +1,36 @@
 #!/bin/bash
-# Clicks through the app on the emulator. Taps are given in dp and converted to pixels.
 set -x
 PKG=io.github.taldav12.dopamine
-OUT=out
-mkdir -p $OUT
-
-SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
-W=${SIZE%x*}; H=${SIZE#*x}
-DENSITY=$(adb shell wm density | grep -oE '[0-9]+' | tail -1)
-echo "screen ${W}x${H} @ ${DENSITY}dpi" | tee $OUT/screen.txt
-px() { echo $(( $1 * DENSITY / 160 )); }
-# Positions measured from the app layout (dp); TOP is the status bar above the app.
-TOP=48
-tap() { adb shell input tap $(px $1) $(px $(( $2 + TOP ))); sleep ${3:-2}; }
-tapx() { adb shell input tap $1 $2; sleep ${3:-2}; }
-shot() { adb exec-out screencap -p > $OUT/$1.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml $OUT/$1.xml >/dev/null 2>&1; }
-# Tap the center of the first on-screen element whose text matches
-tapText() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
-  B=$(python3 - "$1" <<'PY'
-import re, sys
-x = open('/tmp/ui.xml', encoding='utf-8').read()
-for m in re.finditer(r'<node [^>]*?(?:text|content-desc)="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x):
-    if m.group(1).strip().lower() == sys.argv[1].lower():
-        a, b, c, d = map(int, m.groups()[1:]); print((a + c) // 2, (b + d) // 2); break
+mkdir -p out /tmp/perf
+(cd /tmp/perf && npm init -y >/dev/null && npm i ws >/dev/null 2>&1; node --version)
+python3 - <<'PY'
+import os
+os.makedirs('many', exist_ok=True)
+b = open('songs/Filler 1.mp3', 'rb').read()
+if b[:3] == b'ID3':
+    n = (b[6] << 21) | (b[7] << 14) | (b[8] << 7) | b[9]
+    b = b[10 + n:]
+b = b[:60000]
+def frame(i, t): 
+    d = b'\x01' + t.encode('utf-16'); return i.encode() + len(d).to_bytes(4, 'big') + b'\0\0' + d
+for i in range(1500):
+    al = i // 11; ar = al // 3
+    f = frame('TIT2', f'Song {i * 7919 % 100000}') + frame('TPE1', f'Artist {ar}') + frame('TPE2', f'Artist {ar}') + frame('TALB', f'Album {al}') + frame('TRCK', str(i % 11 + 1)) + frame('TCON', ['Pop', 'Rock', 'Folk', 'Jazz', 'Metal'][ar % 5]) + frame('TYER', str(1980 + al % 45))
+    n = len(f); s = bytes([(n >> 21) & 127, (n >> 14) & 127, (n >> 7) & 127, n & 127])
+    open(f'many/{i:04}.mp3', 'wb').write(b'ID3\x03\0\0' + s + f + b)
 PY
-)
-  if [ -n "$B" ]; then adb shell input tap $B; sleep ${2:-2}; echo "tapped '$1' at $B"; else echo "NOT FOUND: '$1'"; return 1; fi
-}
-
 adb install -r Dopamine.apk
 adb shell mkdir -p /sdcard/Music/Test
-for f in songs/*.mp3; do adb push "$f" /sdcard/Music/Test/ >/dev/null; done
+adb push many /sdcard/Music/Test/ | tail -1
+adb push "songs/Im a Believer.mp3" /sdcard/Music/Test/ | tail -1
 adb shell content call --uri content://media --method scan_volume --arg external_primary
-sleep 5
+sleep 20
 adb shell pm grant $PKG android.permission.READ_MEDIA_AUDIO
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
 adb logcat -c
-
-# Let the emulator finish its own start-up work first.
-sleep 30
 adb shell am start -n $PKG/.MainActivity
-sleep 30
-adb shell dumpsys window | grep -E "mCurrentFocus" | tee $OUT/focus.txt
-shot 01-home
-
-# Library, then the albums list
-tap 154 786 2
-tapText "albums" 2 || tap 120 88 2
-shot 01-library
-
-tap 303 302 3
-shot 02-album
-
-# The big play button at the top of the album page
-tapText "Play" 5 || tap 368 430 5
-shot 03-playing
-
-sleep 65
-tap 180 725 3
-shot 04-now-playing
-# Seek: tap the progress slider at 80% and check the time jumps there
-tap 312 626 4
-shot 04b-seeked
-# Skip quickly through songs, from now playing and then from the mini player
-rapid() { local cmd=""; for i in $(seq 1 12); do cmd="$cmd input tap $(px $1) $(px $(( $2 + TOP )));"; done; adb shell "$cmd"; sleep 4; }
-rapid 292 710
-shot 04c-rapid-now-playing
-adb shell input keyevent KEYCODE_BACK; sleep 2
-rapid 385 719
-shot 04d-rapid-mini
-
-adb shell cmd statusbar expand-notifications; sleep 3
-shot 05-notification
-adb shell cmd statusbar collapse; sleep 2
-
-tap 257 786 3
-shot 06-stats
-
-tapText "Top lists" 2 || tap 157 72 2
-shot 07-stats-top-lists
-
-# Settings is the last tab in the bottom bar
-tapText "Settings" 3 || tap 360 786 3
-shot 08-settings
-
-# Screen off and on: playback should keep going
-adb shell input keyevent KEYCODE_HOME; sleep 2
-adb shell input keyevent KEYCODE_POWER; sleep 20
-adb shell input keyevent KEYCODE_WAKEUP; sleep 3
-shot 09-lockscreen
-adb shell input keyevent KEYCODE_MENU; sleep 2
-adb shell dumpsys media_session | grep -E "state=|description=" | head -10 > $OUT/media-session.txt
-
-adb shell am start -n $PKG/.MainActivity; sleep 4
-tap 154 786 3
-tapText "folders" 3 || tap 380 88 3
-shot 10-folders
-tapText "songs" 2 || tap 230 88 2
-shot 11-songs
-tap 51 786 2
-shot 12-home-after-playing
-
-# Background playback: start near the end of a song, lock the screen, and check the app keeps
-# lining up the following songs (setNext/load) while it is not on screen.
-tap 180 725 3
-tap 371 626 2
-adb shell log -t SmokeTest "background test start"
-adb shell input keyevent KEYCODE_HOME; sleep 2
-adb shell input keyevent KEYCODE_POWER; sleep 30
-# Media "next" 25 times and "previous" once while locked, like the widget or lock screen buttons.
-# More than the queue holds, so it also checks the player starts over by itself.
-for i in $(seq 1 25); do adb shell cmd media_session dispatch next; sleep 1; done
-adb shell log -t SmokeTest "skipped 25 songs while locked"
-adb shell dumpsys media_session | grep -E "description=" | head -3 > $OUT/background-after-skips.txt || true
-adb shell cmd media_session dispatch previous; sleep 20
-adb shell dumpsys activity processes > $OUT/processes.txt 2>&1 || true
-adb shell ps -A -o PID,S,NAME > $OUT/ps.txt 2>&1 || true
-adb shell log -t SmokeTest "background test end"
-adb shell input keyevent KEYCODE_WAKEUP; sleep 2
-adb logcat -d -s SmokeTest:I DopaminePlayer:I > $OUT/background-player.txt || true
-adb shell dumpsys media_session | grep -E "description=" | head -3 > $OUT/background-session.txt || true
-adb shell am start -n $PKG/.MainActivity; sleep 4
-shot 08b-reopened-after-background
-
-# The queue: holding a song's handle must not open its menu, and holding then moving drags the song
-tap 377 783 3
-shot 15-queue
-ROW=$(px $(( 300 + TOP ))); GRIP=$(( W - $(px 26) ))
-adb shell input swipe $GRIP $ROW $GRIP $ROW 1500; sleep 2
-shot 15b-queue-handle-held
-adb shell input draganddrop $GRIP $ROW $GRIP $(( ROW + $(px 130) )) 1500; sleep 2
-shot 15c-queue-song-moved
-tap 377 783 2
-
-# Sideways, then with Android's largest text
-adb shell settings put system accelerometer_rotation 0
-adb shell settings put system user_rotation 1; sleep 4
-shot 13-sideways
-tapText "Library" 3
-shot 13b-sideways-library
-adb shell settings put system user_rotation 0; sleep 3
-adb shell settings put system font_scale 2.0; sleep 12
-shot 14-largest-text
-tapText "Settings" 3
-shot 14b-largest-text-settings
-adb shell settings put system font_scale 1.0; sleep 2
-
-adb shell content query --uri content://media/external/audio/media --projection title:year > $OUT/mediastore-years.txt || true
-adb logcat -d > $OUT/logcat-full.txt
-grep -E "DopamineScan" $OUT/logcat-full.txt > $OUT/scan-fallback.txt || true
-grep -iE "Capacitor|chromium|AndroidRuntime|FATAL|ExoPlayer|PlaybackService|MediaSession|Dopamine|console|Player command|went wrong" $OUT/logcat-full.txt | grep -v "OnlineAlbumArtworkGetter" | tail -400 > $OUT/logcat.txt
+sleep 75
+timeout 240 node .github/smoke/perf.js 2>&1 | tee out/heart-timing.txt
+adb exec-out screencap -p > out/heart-end.png
+adb logcat -d > out/logcat-heart.txt
 exit 0
