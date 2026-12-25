@@ -82,7 +82,7 @@ export class GenresPersister {
         }
 
         if (!StringUtils.isNullOrWhiteSpace(this.getSelectedGenreOrderFromSettings())) {
-            this.selectedGenreOrder = GenreOrder[this.getSelectedGenreOrderFromSettings()] as GenreOrder;
+            this.selectedGenreOrder = GenreOrder[this.getSelectedGenreOrderFromSettings() as keyof typeof GenreOrder];
         }
     }
 

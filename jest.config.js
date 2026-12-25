@@ -6,8 +6,14 @@ module.exports = {
     roots: ['<rootDir>/src', '<rootDir>/main'],
     modulePathIgnorePatterns: ['<rootDir>/release/', '<rootDir>/dist/'],
     testMatch: ['<rootDir>/src/**/*(*.)+(spec).+(ts)', '<rootDir>/main/**/*(*.)+(spec).+(js)'],
-    // The phone app's own tests have their own setup: jest.mobile.config.js.
-    testPathIgnorePatterns: ['<rootDir>/src/app/data/repositories/', '\\.mobile\\.spec\\.ts$'],
+    testPathIgnorePatterns: [
+        '<rootDir>/src/app/data/repositories/',
+        // The phone app's own tests have their own setup: jest.mobile.config.js.
+        '\\.mobile\\.spec\\.ts$',
+        // Jimp loads part of itself with import(), which Jest can't run here. Desktop only: the
+        // phone app has its own image processor.
+        '<rootDir>/src/app/common/image-processor\\.spec\\.ts$',
+    ],
     setupFilesAfterEnv: ['<rootDir>/src/test.ts'],
     testEnvironmentOptions: {
         customExportConditions: ['node', 'node-addons'],

@@ -8,6 +8,8 @@
  * The backup is one JSON file: { kind, version, createdAt, files: { path: base64 } }.
  */
 
+import { base64ToBytes, bytesToBase64 } from './base64';
+
 export const BACKUP_KIND = 'dopamine-android-backup';
 export const BACKUP_VERSION = 1;
 export const APP_ROOT = '/dopamine';
@@ -101,7 +103,7 @@ export function parseBackup(text: string): BackupFile {
         files[path] = content;
     }
     const db = files[DATABASE_FILE];
-    if (!db || !isSqlite(base64ToBytes(db))) throw new Error('This backup file is damaged: it has no library database.');
+    if (!db || !isSqlite(readBytes(db))) throw new Error('This backup file is damaged: it has no library database.');
     const createdAt = typeof b.createdAt === 'string' && !isNaN(Date.parse(b.createdAt)) ? b.createdAt : new Date(0).toISOString();
     return { kind: BACKUP_KIND, version: b.version, createdAt, files };
 }
@@ -126,7 +128,7 @@ export function applyBackup(store: FileStore, backup: BackupFile): void {
         if (!(path in backup.files)) store.unlink(path);
     }
     for (const [path, content] of Object.entries(backup.files)) {
-        if (isBackedUpPath(path)) store.writeFile(path, base64ToBytes(content));
+        if (isBackedUpPath(path)) store.writeFile(path, readBytes(content));
     }
 }
 
@@ -167,26 +169,13 @@ function isSqlite(bytes: Uint8Array): boolean {
     return true;
 }
 
-export function bytesToBase64(bytes: Uint8Array): string {
-    // In pieces: String.fromCharCode can't take millions of arguments at once.
-    let binary = '';
-    const chunk = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunk) {
-        binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-    }
-    return btoa(binary);
-}
-
-export function base64ToBytes(base64: string): Uint8Array {
-    let binary: string;
+/** A file's content in the backup. */
+function readBytes(base64: string): Uint8Array {
     try {
-        binary = atob(base64);
+        return base64ToBytes(base64);
     } catch {
         throw new Error('This backup file is damaged.');
     }
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return bytes;
 }
 
 /** "2.4 MB" */

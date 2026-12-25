@@ -7,12 +7,14 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ControlsVisibilityDirective, ControlTooltipDirective } from './controls-visibility.directive';
 
 @Component({
+    standalone: false,
     selector: 'app-test-controls',
     template: '<button matTooltip="Pause">Pause</button>',
 })
 class TestControlsComponent {}
 
 @Component({
+    standalone: false,
     template: `
         <app-test-controls [appControlsHidden]="hidden"></app-test-controls>
         <button matTooltip="Unrelated" [matTooltipDisabled]="true">Unrelated</button>

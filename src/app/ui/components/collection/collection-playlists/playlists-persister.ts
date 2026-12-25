@@ -103,7 +103,7 @@ export class PlaylistsPersister {
         }
 
         if (!StringUtils.isNullOrWhiteSpace(this.getSelectedPlaylistOrderFromSettings())) {
-            this.selectedPlaylistOrder = PlaylistOrder[this.getSelectedPlaylistOrderFromSettings()] as PlaylistOrder;
+            this.selectedPlaylistOrder = PlaylistOrder[this.getSelectedPlaylistOrderFromSettings() as keyof typeof PlaylistOrder];
         }
     }
 }

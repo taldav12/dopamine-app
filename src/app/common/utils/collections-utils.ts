@@ -1,7 +1,7 @@
 import { StringUtils } from './string-utils';
 
 export class CollectionUtils {
-    public static groupBy<S, T>(list: T[], keyGetter: (T) => S): Map<S, T[]> {
+    public static groupBy<S, T>(list: T[], keyGetter: (item: T) => S): Map<S, T[]> {
         const map: Map<S, T[]> = new Map();
 
         list.forEach((item: T) => {

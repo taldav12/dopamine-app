@@ -7,6 +7,7 @@ import { TrackModel } from '../../app/services/track/track-model';
 import { DopamineNative, MediaButton } from '../native';
 import { songMainArtist } from '../../app/common/utils/artist-names';
 import { MobileSettingsStore } from './mobile-settings.store';
+import { bytesToBase64 } from './base64';
 import { SongVolumeService } from './song-volume.service';
 import { MobileLibraryService } from './mobile-library.service';
 import { afterPaint } from './after-paint';
@@ -198,14 +199,6 @@ export class MobileBridgeService {
     private readArtworkBase64(track: TrackModel): string | undefined {
         const cached = this.metadata.getAlbumArtworkPath(track.albumKey);
         const bytes: Uint8Array | undefined = cached ? vfs.getFileBytes(cached) : undefined;
-        return bytes ? this.bytesToBase64(bytes) : undefined;
-    }
-
-    private bytesToBase64(bytes: Uint8Array): string {
-        let binary = '';
-        for (let i = 0; i < bytes.length; i += 0x8000) {
-            binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-        }
-        return btoa(binary);
+        return bytes ? bytesToBase64(bytes) : undefined;
     }
 }

@@ -88,7 +88,7 @@ export abstract class BaseAlbumsPersister {
         }
 
         if (!StringUtils.isNullOrWhiteSpace(this.getSelectedAlbumOrderFromSettings())) {
-            this.selectedAlbumOrder = AlbumOrder[this.getSelectedAlbumOrderFromSettings()] as AlbumOrder;
+            this.selectedAlbumOrder = AlbumOrder[this.getSelectedAlbumOrderFromSettings() as keyof typeof AlbumOrder];
         }
     }
 }

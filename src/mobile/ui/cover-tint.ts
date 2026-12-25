@@ -1,5 +1,5 @@
 import { TrackModel } from '../../app/services/track/track-model';
-import { ArtPalette, artPalette, mainColor, rgbToHsl } from './art-colors';
+import { ArtPalette, artPalette, imageMainColorAsync, rgbToHsl } from './art-colors';
 
 /**
  * Colors taken from a cover, for the colored tops of album and playlist pages and the mini
@@ -45,23 +45,7 @@ export class CoverTints {
     private async readTrackAsync(track: TrackModel, lightTheme: boolean): Promise<ArtPalette | undefined> {
         try {
             const url = await this.coverUrl(track);
-            return url ? await this.readAsync(url, lightTheme) : undefined;
-        } catch {
-            return undefined;
-        }
-    }
-
-    private async readAsync(url: string, lightTheme: boolean): Promise<ArtPalette | undefined> {
-        try {
-            const img = new Image();
-            img.src = url;
-            await img.decode();
-            const canvas = document.createElement('canvas');
-            canvas.width = canvas.height = 32;
-            const ctx = canvas.getContext('2d', { willReadFrequently: true });
-            if (!ctx) return undefined;
-            ctx.drawImage(img, 0, 0, 32, 32);
-            const color = mainColor(ctx.getImageData(0, 0, 32, 32).data);
+            const color = url ? await imageMainColorAsync(url) : undefined;
             return color ? artPalette(color, lightTheme) : undefined;
         } catch {
             return undefined;

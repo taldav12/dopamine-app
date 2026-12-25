@@ -39,7 +39,7 @@ export abstract class BaseTracksPersister {
 
     private initializeFromSettings(): void {
         if (!StringUtils.isNullOrWhiteSpace(this.getSelectedTrackOrderFromSettings())) {
-            this.selectedTrackOrder = TrackOrder[this.getSelectedTrackOrderFromSettings()] as TrackOrder;
+            this.selectedTrackOrder = TrackOrder[this.getSelectedTrackOrderFromSettings() as keyof typeof TrackOrder];
         }
     }
 }

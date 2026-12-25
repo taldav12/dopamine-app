@@ -40,7 +40,10 @@ jobs:
                   ELECTRON_SKIP_BINARY_DOWNLOAD: 1
 
             - name: Unit tests (Android features)
-              run: npx jest -c jest.mobile.config.js --passWithNoTests 2>&1 | tee test.log
+              run: npx jest -c jest.mobile.config.js 2>&1 | tee test.log
+
+            - name: Unit tests (shared engine)
+              run: npx jest 2>&1 | tee shared-test.log
 
             - name: Build web app
               run: npx ng build -c mobile 2>&1 | tee web.log
@@ -73,7 +76,7 @@ jobs:
               run: |
                   set +eo pipefail # a log without error lines isn't a problem here
                   # Make the error lines visible as annotations on the run.
-                  for f in test.log web.log gradle.log; do
+                  for f in test.log shared-test.log web.log gradle.log; do
                     [ -f "$f" ] || continue
                     msg=$(grep -E "error:|Error:|ERROR|e: |FAILED|What went wrong|Could not|Cannot|cannot find symbol|symbol:|location:|✕|●" "$f" | grep -v "For more info" | head -60 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
                     [ -n "$msg" ] && echo "::error title=$f::$msg"

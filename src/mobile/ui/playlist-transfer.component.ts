@@ -5,6 +5,7 @@ import { ImportMode, PlaylistImportPreview, PlaylistTransferService } from '../.
 import { PlaylistServiceBase } from '../../app/services/playlist/playlist.service.base';
 import { TrackModel } from '../../app/services/track/track-model';
 import { DopamineNative } from '../native';
+import { textToBase64 } from './base64';
 import { IconComponent } from './icon.component';
 import { SheetDirective } from './sheet.directive';
 
@@ -88,7 +89,7 @@ export class MobilePlaylistExportComponent implements OnInit {
     public async shareAsync(): Promise<void> {
         await this.runAsync(async () => {
             const file = await this.transfer.exportAsync(this.playlist, this.format);
-            await DopamineNative.shareFile({ fileName: file.fileName, mimeType: file.mimeType, base64: toBase64(file.text), title: this.playlist.name });
+            await DopamineNative.shareFile({ fileName: file.fileName, mimeType: file.mimeType, base64: textToBase64(file.text), title: this.playlist.name });
         });
     }
 
@@ -237,11 +238,4 @@ export class MobilePlaylistImportComponent implements OnInit {
             this.busy = false;
         }
     }
-}
-
-function toBase64(text: string): string {
-    const bytes = new TextEncoder().encode(text);
-    let binary = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return btoa(binary);
 }

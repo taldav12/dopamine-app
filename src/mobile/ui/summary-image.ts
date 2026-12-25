@@ -1,4 +1,4 @@
-import { hslToHex, mainColor } from './art-colors';
+import { hslToHex, pictureMainColor } from './art-colors';
 
 /**
  * The stats summary card as a picture: drawn on a canvas at 1080×1920 (the size of a phone
@@ -283,12 +283,7 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 /** The main color of a loaded picture as "#rrggbb", or undefined if it can't be read. */
 function pictureColor(img: CanvasImageSource): string | undefined {
     try {
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = 32;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) return undefined;
-        ctx.drawImage(img, 0, 0, 32, 32);
-        const hsl = mainColor(ctx.getImageData(0, 0, 32, 32).data);
+        const hsl = pictureMainColor(img);
         return hsl ? hslToHex({ h: hsl.h, s: Math.min(Math.max(hsl.s, 0.35), 0.8), l: 0.55 }) : undefined;
     } catch {
         return undefined;

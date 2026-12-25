@@ -5,9 +5,7 @@ const initSqlJs = require('sql.js');
 
 import {
     applyBackup,
-    base64ToBytes,
     BACKUP_KIND,
-    bytesToBase64,
     createBackup,
     DATABASE_FILE,
     dropMissingArtwork,
@@ -18,6 +16,7 @@ import {
     parseBackup,
     summarizeBackup,
 } from './backup';
+import { base64ToBytes, bytesToBase64 } from './base64';
 
 const text = (s: string): Uint8Array => new TextEncoder().encode(s);
 const str = (b: Uint8Array | undefined): string => new TextDecoder().decode(b);

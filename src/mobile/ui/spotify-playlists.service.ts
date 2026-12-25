@@ -152,10 +152,7 @@ export class SpotifyPlaylistsService {
                 linkedAt: now,
                 syncedAt: now,
                 autoSync: false,
-                tracks: playlist.tracks,
-                found: foundKeys(matches),
-                lastPaths: paths,
-                limited: playlist.tracks.length >= SPOTIFY_LINK_LIMIT,
+                ...syncedState(playlist, matches),
             };
             this.save();
         }
@@ -177,8 +174,7 @@ export class SpotifyPlaylistsService {
             const current = await this.currentPathsAsync(playlistPath);
             const result = syncPlaylist(link.tracks, link.found, matches, current, link.lastPaths);
             if (result.changed) {
-                if (result.paths.length > 0) await this.fileAccess.replaceMultiLineTextInFileAsync(playlistPath, result.paths);
-                else await this.fileAccess.replaceMultiLineTextInFileAsync(playlistPath, []);
+                await this.fileAccess.replaceMultiLineTextInFileAsync(playlistPath, result.paths);
                 this.playlistService.notifyPlaylistTracksChanged();
             }
             this.saved.links[key(playlistPath)] = {
@@ -186,13 +182,10 @@ export class SpotifyPlaylistsService {
                 name: playlist.name,
                 owner: playlist.owner,
                 syncedAt: Date.now(),
-                tracks: playlist.tracks,
-                found: foundKeys(matches),
-                lastPaths: playlistPaths(matches),
-                limited: playlist.tracks.length >= SPOTIFY_LINK_LIMIT,
+                ...syncedState(playlist, matches),
             };
             this.save();
-            return { ...result, limited: playlist.tracks.length >= SPOTIFY_LINK_LIMIT };
+            return { ...result, limited: isLimited(playlist) };
         } finally {
             this.syncing.delete(playlistPath);
             this.changedSubject.next();
@@ -303,4 +296,14 @@ export class SpotifyPlaylistsService {
             // Kept until the app closes.
         }
     }
+}
+
+/** A Spotify link only shows the first songs of a long playlist. */
+function isLimited(playlist: SpotifyPlaylist): boolean {
+    return playlist.tracks.length >= SPOTIFY_LINK_LIMIT;
+}
+
+/** What an import or sync leaves behind for the next sync to compare with. */
+function syncedState(playlist: SpotifyPlaylist, matches: SpotifyMatch<TrackModel>[]): Pick<SpotifyLink, 'tracks' | 'found' | 'lastPaths' | 'limited'> {
+    return { tracks: playlist.tracks, found: foundKeys(matches), lastPaths: playlistPaths(matches), limited: isLimited(playlist) };
 }
