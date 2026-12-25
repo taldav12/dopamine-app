@@ -1,7 +1,7 @@
 import type { NgZone } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
 import { PluginListenerHandle } from '@capacitor/core';
-import { IAudioPlayer } from '../app/services/playback/audio-player/i-audio-player';
+import { IAudioPlayer, TransitionReason } from '../app/services/playback/audio-player/i-audio-player';
 import { TrackModel } from '../app/services/track/track-model';
 import { DopamineNative, NowPlayingInfo } from './native';
 import { songMainArtist } from '../app/common/utils/artist-names';
@@ -36,7 +36,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
     // is, new songs are simply added at the end instead of sending the whole list again.
     private upcomingKnown: boolean = true;
     public lastTransitionAt?: number;
-    public lastTransitionReason?: 'auto' | 'next' | 'previous';
+    public lastTransitionReason?: TransitionReason;
     // Songs played before the current one, newest last: the native player can go back to them
     // on its own ("previous" on the widget or lock screen).
     private history: TrackModel[] = [];

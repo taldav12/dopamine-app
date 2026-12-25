@@ -1,6 +1,8 @@
 import { Observable } from 'rxjs';
 import { TrackModel } from '../../track/track-model';
 
+export type TransitionReason = 'auto' | 'next' | 'previous' | 'error';
+
 export interface IAudioPlayer {
     playbackFinished$: Observable<void>;
     playbackFailed$: Observable<string>;
@@ -22,8 +24,8 @@ export interface IAudioPlayer {
     preloadUpcoming?(tracks: TrackModel[]): void;
     /** Optional: when the preloaded song really started (ms since epoch), if the player reports it. */
     readonly lastTransitionAt?: number;
-    /** Optional: why the player moved to the preloaded song: it ended ("auto"), or next/previous. */
-    readonly lastTransitionReason?: 'auto' | 'next' | 'previous';
+    /** Optional: why the player moved to the preloaded song: it ended ("auto"), next/previous, or it can't be played ("error"). */
+    readonly lastTransitionReason?: TransitionReason;
     /** Optional (phone): the player moved to a song the app didn't expect; the app then catches up. */
     unknownTransition$?: Observable<void>;
     /**

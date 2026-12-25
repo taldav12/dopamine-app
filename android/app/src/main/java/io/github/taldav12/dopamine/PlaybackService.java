@@ -200,6 +200,9 @@ public class PlaybackService extends MediaLibraryService {
     /** Finished songs kept in the player, so "previous" can go back without the app. */
     private static final int HISTORY = 100;
     private String pendingSkipReason = "next";
+    /** After this many unplayable songs in a row the player stops trying (the memory card is out, say). */
+    private static final int MAX_UNPLAYABLE = 10;
+    private int unplayableInARow = 0;
 
     static boolean hasAppListener() {
         return listener != null;
@@ -263,6 +266,7 @@ public class PlaybackService extends MediaLibraryService {
                     if (index > HISTORY) player.removeMediaItems(0, index - HISTORY);
                     String why = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ? "auto" : pendingSkipReason;
                     pendingSkipReason = "next";
+                    if ("auto".equals(why)) unplayableInARow = 0;
                     if (listener != null) listener.onTransitioned(item.mediaId, why);
                 }
             }
@@ -318,6 +322,7 @@ public class PlaybackService extends MediaLibraryService {
 
             @Override
             public void onPlayerError(@NonNull PlaybackException error) {
+                if (skipUnplayable(error)) return;
                 MediaItem item = player.getCurrentMediaItem();
                 if (listener != null) listener.onError(item != null ? item.mediaId : "", error);
             }
@@ -670,6 +675,26 @@ public class PlaybackService extends MediaLibraryService {
                 .build());
         }
         session.setMediaButtonPreferences(ImmutableList.copyOf(buttons));
+    }
+
+    /**
+     * A song whose file is broken or gone is passed over, also while the app is asleep. Returns
+     * false when the player can't go on by itself; the app decides then.
+     */
+    private boolean skipUnplayable(PlaybackException error) {
+        // Only when the song is to blame: its file can't be read, understood or decoded.
+        boolean songAtFault = error.errorCode >= PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+            && error.errorCode < PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED;
+        // Played for a while before it broke off: not one of a row of missing songs.
+        if (player.getCurrentPosition() > 5000) unplayableInARow = 0;
+        if (!songAtFault || !player.getPlayWhenReady() || !player.hasNextMediaItem() || ++unplayableInARow > MAX_UNPLAYABLE) {
+            unplayableInARow = 0;
+            return false;
+        }
+        pendingSkipReason = "error";
+        player.seekToNextMediaItem();
+        player.prepare();
+        return true;
     }
 
     /** Remembers what's playing, so Android can offer to carry on later (also after a restart). */

@@ -287,6 +287,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.subscriptions.add(
             MobileErrors.errors$.subscribe((text) => this.showToast(`Something went wrong: ${text.length > 80 ? text.substring(0, 80) + '…' : text}`)),
         );
+        this.subscriptions.add(this.playback.trackSkipped$.subscribe((t) => this.showToast(`Skipped “${t.title}”: it can't be played`)));
         this.subscriptions.add(this.metadata.loveSaved$.subscribe((t) => this.library.setLove(t.path, t.love)));
 
         // While a scan runs (it collects covers album by album), refresh now and then so covers

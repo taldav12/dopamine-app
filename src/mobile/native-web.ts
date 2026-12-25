@@ -111,7 +111,9 @@ export class DopamineNativeWeb extends WebPlugin {
         this.flushHeld();
         const now = Date.now();
         this.tickSleepTimer(now - this.lastTick);
-        if (this.isPlaying && this.current) {
+        if (this.isPlaying && this.current && this.isBroken(this.current)) {
+            this.skipBroken(this.current);
+        } else if (this.isPlaying && this.current) {
             this.positionMs += (now - this.lastTick) * this.rate;
             if (this.positionMs >= this.current.durationMs && this.stopsAtSongEnd()) {
                 // Like ExoPlayer's "pause at the end of the song": it stays at the end, and
@@ -136,6 +138,26 @@ export class DopamineNativeWeb extends WebPlugin {
             }
         }
         this.lastTick = now;
+    }
+
+    /** Browser tests: songs (part of their path) that can't be played, in window.dopamineBrokenSongs. */
+    private isBroken(track: NowPlayingInfo): boolean {
+        const w = window as unknown as { dopamineBrokenSongs?: string[] };
+        return (w.dopamineBrokenSongs ?? []).some((s) => track.path.includes(s));
+    }
+
+    /** Like PlaybackService: on to the next song, or tell the app when there is none. */
+    private skipBroken(broken: NowPlayingInfo): void {
+        const next = this.upcoming.shift();
+        this.positionMs = 0;
+        if (next) {
+            this.played.push(broken);
+            this.current = next;
+            this.emit('playerTransitioned', { path: next.path, at: Date.now(), reason: 'error' });
+        } else {
+            this.isPlaying = false;
+            this.emit('playerError', { path: broken.path, message: 'Broken song' });
+        }
     }
 
     /** Browser tests: the widget/lock screen "next" and "previous", handled by the player itself. */

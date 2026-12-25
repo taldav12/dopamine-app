@@ -24,7 +24,7 @@ import { TrackSorter } from '../../common/sorting/track-sorter';
 import { QueuePersister } from './queue-persister';
 import { QueueRestoreInfo } from './queue-restore-info';
 import { AudioPlayerFactory } from './audio-player/audio-player.factory';
-import { IAudioPlayer } from './audio-player/i-audio-player';
+import { IAudioPlayer, TransitionReason } from './audio-player/i-audio-player';
 import { MediaSessionService } from '../media-session/media-session.service';
 import { Track } from '../../data/entities/track';
 import { FileFormats } from '../../common/application/file-formats';
@@ -40,6 +40,7 @@ export class PlaybackService {
     private playbackResumed: Subject<void> = new Subject();
     private playbackStopped: Subject<void> = new Subject();
     private playbackSkipped: Subject<void> = new Subject();
+    private trackSkipped: Subject<TrackModel> = new Subject();
     private _progress: PlaybackProgress = new PlaybackProgress(0, 0);
     private _volume: number = 0;
     private _loopMode: LoopMode = LoopMode.None;
@@ -59,6 +60,11 @@ export class PlaybackService {
     private _nextRound?: { basis: TrackModel[]; isShuffled: boolean; tracks: TrackModel[] };
     /** Phone app: how many songs ahead the native player gets. Enough to skip on practically forever. */
     private static readonly nativeUpcomingCount: number = 1000;
+    /** Phone app: after this many unplayable songs in a row the music stops (the memory card is out, say). */
+    private static readonly maxUnplayableInARow: number = 10;
+    /** A song that broke off before this wasn't really heard, so it leaves no trace in the stats. */
+    private static readonly heardMilliseconds: number = 5000;
+    private _unplayableInARow: number = 0;
 
     public constructor(
         private audioPlayerFactory: AudioPlayerFactory,
@@ -160,6 +166,8 @@ export class PlaybackService {
     public playbackResumed$: Observable<void> = this.playbackResumed.asObservable();
     public playbackStopped$: Observable<void> = this.playbackStopped.asObservable();
     public playbackSkipped$: Observable<void> = this.playbackSkipped.asObservable();
+    /** Phone app: a song that can't be played (its file is broken or gone) was passed over. */
+    public trackSkipped$: Observable<TrackModel> = this.trackSkipped.asObservable();
 
     public async enqueueAndPlayTracksAsync(tracksToEnqueue: TrackModel[]): Promise<void> {
         if (tracksToEnqueue.length === 0) {
@@ -741,6 +749,7 @@ export class PlaybackService {
     }
 
     private stop(): void {
+        this._unplayableInARow = 0;
         this.playCounter.setPlaying(false);
         this.audioPlayer.stop();
         this._isPlaying = false;
@@ -804,6 +813,17 @@ export class PlaybackService {
     }
 
     private async playbackFailedHandlerAsync(audioFilePath: string): Promise<void> {
+        if (AppConfig.mobile) {
+            // The player can fail while the song is still being started: let that finish first.
+            await new Promise<void>((resolve) => setTimeout(resolve));
+            if (audioFilePath !== this.currentTrack?.path) {
+                return; // Another song was picked meanwhile.
+            }
+            if (!this.audioPlayer.isPaused && (await this.skipUnplayableTrackAsync())) {
+                return;
+            }
+        }
+
         const extension: string = this.fileAccess.getFileExtension(audioFilePath);
 
         if (extension === FileFormats.m4a) {
@@ -815,14 +835,61 @@ export class PlaybackService {
         this.stop();
     }
 
+    /** Phone app: goes on to the next song. Returns false when there is none to try. */
+    private async skipUnplayableTrackAsync(): Promise<boolean> {
+        const unplayable: TrackModel | undefined = this.currentTrack;
+        this.settleUnplayableTrack();
+        if (this._unplayableInARow >= PlaybackService.maxUnplayableInARow) {
+            return false;
+        }
+
+        const next: TrackModel | undefined = this.getTrackAfterCurrent();
+        if (next == undefined || next === unplayable) {
+            return false;
+        }
+
+        this.reportSkipped(unplayable);
+        await this.stopAndPlayAsync(next, false);
+
+        return true;
+    }
+
+    private reportSkipped(track: TrackModel | undefined): void {
+        if (track != undefined) {
+            this.trackSkipped.next(track);
+        }
+    }
+
+    /** The current song turned out to be unplayable, at its start or partway through. */
+    private settleUnplayableTrack(at?: number): void {
+        if (this.currentTrack == undefined) {
+            return;
+        }
+
+        this.logger.warn(`Cannot play '${this.currentTrack.path}'`, 'PlaybackService', 'settleUnplayableTrack');
+        if (this.playCounter.listenedMilliseconds < PlaybackService.heardMilliseconds) {
+            this.playCounter.finish(false, at);
+            this._unplayableInARow++;
+        } else {
+            this.settleCurrentTrack(false, at);
+            this._unplayableInARow = 1;
+        }
+    }
+
     private async playingPreloadedTrackHandler(preloadedTrack: TrackModel): Promise<void> {
         // The player reports when the song really changed; after a sleep in the background that
         // can be well before now, and play counts should follow the real times.
         const at: number | undefined = this._audioPlayer.lastTransitionAt;
         // The phone's player also handles next/previous from the widget and lock screen itself;
         // those count as skips, not as songs heard to the end.
-        const reason: 'auto' | 'next' | 'previous' = this._audioPlayer.lastTransitionReason ?? 'auto';
-        this.settleCurrentTrack(reason === 'auto', at);
+        const reason: TransitionReason = this._audioPlayer.lastTransitionReason ?? 'auto';
+        if (reason === 'error') {
+            this.settleUnplayableTrack(at);
+            this.reportSkipped(this.currentTrack);
+        } else {
+            this.settleCurrentTrack(reason === 'auto', at);
+            this._unplayableInARow = 0;
+        }
 
         if (reason === 'auto' && this.loopMode === LoopMode.One && this.currentTrack != undefined) {
             await this.playAsync(this.currentTrack, false);
