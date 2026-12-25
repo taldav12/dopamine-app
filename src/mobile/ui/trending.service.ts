@@ -11,6 +11,13 @@ import {
     BILLBOARD_SITE_FIRST_YEAR,
     isBillboardYearPage,
     ChartSong,
+    CHART_GENRES,
+    combineCharts,
+    deezerChartUrl,
+    parseDeezerChart,
+    GENRE_WORLD_COUNTRIES,
+    itunesGenreUrl,
+    parseItunesChart,
     kworbChartDate,
     kworbUrl,
     parseBillboardYearEnd,
@@ -44,7 +51,7 @@ const LASTFM_API_KEY = '';
 interface SavedChart {
     day: string;
     fetchedAt: number;
-    source: 'spotify' | 'lastfm' | 'billboard';
+    source: 'spotify' | 'lastfm' | 'billboard' | 'itunes' | 'deezer';
     songs: ChartSong[];
     /** The chart's own date ("10 Dec"), for the weekly chart. */
     date?: string;
@@ -52,7 +59,7 @@ interface SavedChart {
     year?: number;
 }
 
-/** Charts are saved per region and period: "global|day", "il|week", "global|year". */
+/** Charts are saved per region and period, or genre: "global|day", "il|week", "global|year", "us|genre21". */
 type ChartKey = string;
 
 export interface TrendingView {
@@ -111,6 +118,18 @@ export class TrendingService {
         void this.refreshIfStaleAsync();
     }
 
+    /** The picked genre's iTunes number; 0 is every genre. */
+    public get genre(): number {
+        return this.settings.trendingGenre;
+    }
+
+    public set genre(g: number) {
+        if (g === this.settings.trendingGenre) return;
+        this.settings.trendingGenre = g;
+        this.changedSubject.next();
+        void this.refreshIfStaleAsync();
+    }
+
     /** The picked year for the chosen region's year list (worldwide or US); 0 is this year. */
     public get year(): number {
         return this.region === 'us' ? this.settings.trendingYearUs : this.settings.trendingYear;
@@ -131,6 +150,8 @@ export class TrendingService {
     }
 
     private get key(): ChartKey {
+        // The genre charts only come as today's.
+        if (this.genre > 0) return `${this.region}|genre${this.genre}`;
         const base = `${this.region}|${this.period}`;
         // The US year list is Billboard's now; "us|year" was the all-time Spotify totals, and
         // "|bb<y>" lists could hold another year's songs (Billboard swaps years it has no page for).
@@ -155,7 +176,13 @@ export class TrendingService {
             const stale = chart.day !== dayKey(Date.now());
             const where = region === 'il' ? 'Israel' : region === 'us' ? 'US' : 'worldwide';
             let label: string;
-            if (period === 'year' && region === 'us') {
+            if (this.genre > 0) {
+                const name = CHART_GENRES.find((g) => g.id === this.genre)?.label ?? '';
+                label =
+                    chart.source === 'deezer'
+                        ? `Deezer ${name} chart · today`
+                        : `iTunes ${name} chart, ${region === 'global' ? `${GENRE_WORLD_COUNTRIES.length} countries combined` : where} · today`;
+            } else if (period === 'year' && region === 'us') {
                 label = `Billboard Year-End Hot 100 · ${chart.year ?? new Date(chart.fetchedAt).getFullYear()}`;
             } else if (period === 'year' && region !== 'global') {
                 label = `All-time, ${where} · most streamed on the weekly chart`;
@@ -198,6 +225,7 @@ export class TrendingService {
         const region = this.region;
         const period = this.period;
         const key = this.key;
+        const genre = this.genre;
         const year = this.canPickYear ? this.year : 0;
         const now = Date.now();
         if (this.saved[key]?.day === dayKey(now) || this.loading.has(key)) return;
@@ -208,7 +236,9 @@ export class TrendingService {
         try {
             if (!(await OnlinePolicy.isAllowedAsync())) return;
             const chart =
-                period === 'year' && region === 'us'
+                genre > 0
+                    ? await this.genreAsync(region, genre)
+                    : period === 'year' && region === 'us'
                     ? await this.yearFromBillboardAsync(year)
                     : period === 'year'
                     ? await this.yearFromKworbAsync(region, year)
@@ -224,6 +254,29 @@ export class TrendingService {
         } finally {
             this.loading.delete(key);
             this.changedSubject.next();
+        }
+    }
+
+    /** A genre's top songs: worldwide from Deezer's streaming chart, for a country from iTunes. */
+    private async genreAsync(region: TrendingRegion, genre: number): Promise<SavedChart | undefined> {
+        const deezer = CHART_GENRES.find((g) => g.id === genre)?.deezer;
+        let source: SavedChart['source'] = 'deezer';
+        let songs = region === 'global' && deezer ? combineCharts([parseDeezerChart(await this.getJsonAsync(deezerChartUrl(deezer)))]) : [];
+        if (songs.length < 20) {
+            source = 'itunes';
+            const countries = region === 'global' ? GENRE_WORLD_COUNTRIES : [region];
+            songs = combineCharts(await Promise.all(countries.map(async (c) => parseItunesChart(await this.getJsonAsync(itunesGenreUrl(c, genre))))));
+        }
+        // A small country's genre can have only a few songs, so any number will do.
+        if (songs.length === 0) return undefined;
+        return { day: dayKey(Date.now()), fetchedAt: Date.now(), source, songs: songs.slice(0, KEEP) };
+    }
+
+    private async getJsonAsync(url: string): Promise<unknown> {
+        try {
+            return JSON.parse((await this.getTextAsync(url)) ?? '');
+        } catch {
+            return undefined;
         }
     }
 

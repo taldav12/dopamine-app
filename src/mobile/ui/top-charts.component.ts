@@ -4,7 +4,7 @@ import { merge } from 'rxjs';
 import { TrackModel } from '../../app/services/track/track-model';
 import { MobileChartTileComponent } from './chart-tile.component';
 import { IconComponent } from './icon.component';
-import { billboardYears, ChartSong, TRENDING_COUNT, TrendingPeriod, TrendingRegion, trendingYears } from './trending';
+import { billboardYears, CHART_GENRES, ChartSong, TRENDING_COUNT, TrendingPeriod, TrendingRegion, trendingYears } from './trending';
 import { TrendingPreviewService } from './trending-preview.service';
 import { TrendingService, TrendingView } from './trending.service';
 
@@ -132,6 +132,24 @@ export class MobileTopChartsComponent {
         { id: 'il', label: 'Israel' },
     ];
 
+    public readonly genres = CHART_GENRES;
+
+    public get genre(): number {
+        return this.charts.genre;
+    }
+
+    public get genreName(): string {
+        return this.genres.find((g) => g.id === this.genre)?.label ?? '';
+    }
+
+    public setGenre(g: number): void {
+        this.menu = undefined;
+        if (g === this.genre) return;
+        this.charts.genre = g;
+        this.charts.page = 0;
+        this.previews.stop();
+    }
+
     public get regionName(): string {
         return this.regions.find((r) => r.id === this.region)?.label ?? '';
     }
@@ -159,8 +177,8 @@ export class MobileTopChartsComponent {
         return this.charts.region === 'us' ? this.usYears : this.worldYears;
     }
 
-    /** Which of the shelf's two lists is open. */
-    public menu?: 'region' | 'year';
+    /** Which of the shelf's lists is open. */
+    public menu?: 'genre' | 'region' | 'year';
 
     /** On Global and US, the Year tab opens a year list (like the stats tab); Israel only has all-time. */
     public get yearMenu(): boolean {
@@ -173,7 +191,7 @@ export class MobileTopChartsComponent {
         return this.years.find((o) => o.year === y)?.label ?? String(y);
     }
 
-    public toggleMenu(menu: 'region' | 'year'): void {
+    public toggleMenu(menu: 'genre' | 'region' | 'year'): void {
         this.menu = this.menu === menu ? undefined : menu;
         // Low on the screen, the list would open behind the player and the bottom bar.
         if (this.menu) setTimeout(() => document.querySelector('.m-trend__menu')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));

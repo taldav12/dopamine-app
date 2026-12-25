@@ -1,4 +1,4 @@
-import { findOwned, markOwned, ChartSong, kworbChartDate, kworbUrl, parseKworbYear, libraryIndex, TRENDING_MAX, parseDeezerSearch, parseItunesSearch, previewExpired, previewKey, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists, trendingYearLabel, trendingYears, billboardYears, billboardYearEndUrl, parseBillboardYearEnd, parseWikipediaYearEnd, wikipediaYearEndUrl, billboardPageYear, isBillboardYearPage } from './trending';
+import { combineCharts, parseDeezerChart, itunesGenreUrl, parseItunesChart, findOwned, markOwned, ChartSong, kworbChartDate, kworbUrl, parseKworbYear, libraryIndex, TRENDING_MAX, parseDeezerSearch, parseItunesSearch, previewExpired, previewKey, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists, trendingYearLabel, trendingYears, billboardYears, billboardYearEndUrl, parseBillboardYearEnd, parseWikipediaYearEnd, wikipediaYearEndUrl, billboardPageYear, isBillboardYearPage } from './trending';
 
 const PAGE = `<html><body><span>Spotify Daily Chart - Global - 2026/12/11</span>
 <table id="spotifydaily" class="sortable"><thead><tr><th>Pos</th><th>P+</th><th>Artist and Title</th><th>Days</th></tr></thead><tbody>
@@ -202,5 +202,34 @@ describe('trending now', () => {
         expect(kworbUrl('global', 'year', 2005)).toBe('https://kworb.net/spotify/songs_2005.html');
         expect(trendingYearLabel(2005)).toBe('2005–2009');
         expect(trendingYearLabel(2019)).toBe('2019');
+    });
+
+    it("reads iTunes' genre chart", () => {
+        const entry = (title: string, artist: string) => ({ 'im:name': { label: title }, 'im:artist': { label: artist } });
+        expect(itunesGenreUrl('il', 21)).toBe('https://itunes.apple.com/il/rss/topsongs/limit=100/genre=21/json');
+        const songs = parseItunesChart({ feed: { entry: [entry('A', 'B'), entry('', 'X'), entry('C', 'D')] } });
+        expect(songs).toEqual([
+            { rank: 1, title: 'A', artist: 'B', move: 'none' },
+            { rank: 2, title: 'C', artist: 'D', move: 'none' },
+        ]);
+        expect(parseItunesChart({ feed: { entry: entry('Only', 'One') } })).toHaveLength(1);
+        expect(parseItunesChart({ feed: {} })).toEqual([]);
+        expect(parseItunesChart(undefined)).toEqual([]);
+    });
+
+    it("reads Deezer's genre chart", () => {
+        const songs = parseDeezerChart({ data: [{ title: 'A', artist: { name: 'B' } }, { title: '' }, { title: 'C', artist: { name: 'D' } }] });
+        expect(songs.map((s) => [s.rank, s.title, s.artist])).toEqual([
+            [1, 'A', 'B'],
+            [2, 'C', 'D'],
+        ]);
+        expect(parseDeezerChart({ error: {} })).toEqual([]);
+    });
+
+    it("puts countries' charts together, each song once", () => {
+        const songs = (...titles: string[]): ChartSong[] => titles.map((title, i) => ({ rank: i + 1, title, artist: 'Z', move: 'none' }));
+        const all = combineCharts([songs('One', 'Two', 'Two (Radio Edit)', 'Three'), songs('Two', 'Four')]);
+        expect(all.map((s) => s.title)).toEqual(['Two', 'One', 'Four', 'Three']);
+        expect(all.map((s) => s.rank)).toEqual([1, 2, 3, 4]);
     });
 });

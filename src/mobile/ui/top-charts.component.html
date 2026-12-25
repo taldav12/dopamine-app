@@ -2,6 +2,15 @@
     <div class="m-trend__top">
         <h2>Top charts</h2>
         <button
+            class="m-trend__region m-trend__genre m-trend__opener"
+            aria-haspopup="menu"
+            [attr.aria-expanded]="menu === 'genre'"
+            [attr.aria-label]="'Genre: ' + genreName"
+            (click)="toggleMenu('genre')"
+        >
+            {{ genreName }} <i icon="down"></i>
+        </button>
+        <button
             class="m-trend__region m-trend__opener"
             aria-haspopup="menu"
             [attr.aria-expanded]="menu === 'region'"
@@ -10,6 +19,18 @@
         >
             {{ regionName }} <i icon="down"></i>
         </button>
+        @if (menu === 'genre') {
+            <div class="m-menu m-trend__menu">
+                @for (g of genres; track g.id) {
+                    <button class="m-menu__item" [class.is-on]="genre === g.id" (click)="setGenre(g.id)">
+                        {{ g.label }}
+                        @if (genre === g.id) {
+                            <i icon="check"></i>
+                        }
+                    </button>
+                }
+            </div>
+        }
         @if (menu === 'region') {
             <div class="m-menu m-trend__menu">
                 @for (r of regions; track r.id) {
@@ -26,40 +47,42 @@
     @if (view.note) {
         <span class="m-trend__note" [class.is-stale]="view.stale">{{ view.note }}</span>
     }
-    <div class="m-trend__periods">
-        <div class="m-tabs m-tabs--fit" role="group" aria-label="Chart period">
-            <div class="m-tabs__row">
-                @for (p of periods; track p.id) {
-                    @if (p.id === 'year' && yearMenu) {
-                        <button
-                            class="m-tabs__tab m-trend__opener"
-                            [class.is-on]="period === 'year'"
-                            [attr.aria-pressed]="period === 'year'"
-                            aria-label="Choose a year"
-                            (click)="toggleMenu('year')"
-                        >
-                            {{ period === 'year' ? yearChip : 'Year' }} <i icon="down" class="m-chip__caret"></i>
-                        </button>
-                    } @else {
-                        <button class="m-tabs__tab" [class.is-on]="period === p.id" [attr.aria-pressed]="period === p.id" (click)="setPeriod(p.id)">{{ p.label }}</button>
-                    }
-                }
-                <span class="m-tabs__line" [style.width.%]="100 / periods.length" [style.transform]="'translateX(' + periodIndex * 100 + '%)'"></span>
-            </div>
-        </div>
-        @if (menu === 'year') {
-            <div class="m-menu m-trend__menu">
-                @for (y of years; track y.year) {
-                    <button class="m-menu__item" [class.is-on]="period === 'year' && year === y.year" (click)="setYear(y.year)">
-                        {{ y.label }}
-                        @if (period === 'year' && year === y.year) {
-                            <i icon="check"></i>
+    @if (genre === 0) {
+        <div class="m-trend__periods">
+            <div class="m-tabs m-tabs--fit" role="group" aria-label="Chart period">
+                <div class="m-tabs__row">
+                    @for (p of periods; track p.id) {
+                        @if (p.id === 'year' && yearMenu) {
+                            <button
+                                class="m-tabs__tab m-trend__opener"
+                                [class.is-on]="period === 'year'"
+                                [attr.aria-pressed]="period === 'year'"
+                                aria-label="Choose a year"
+                                (click)="toggleMenu('year')"
+                            >
+                                {{ period === 'year' ? yearChip : 'Year' }} <i icon="down" class="m-chip__caret"></i>
+                            </button>
+                        } @else {
+                            <button class="m-tabs__tab" [class.is-on]="period === p.id" [attr.aria-pressed]="period === p.id" (click)="setPeriod(p.id)">{{ p.label }}</button>
                         }
-                    </button>
-                }
+                    }
+                    <span class="m-tabs__line" [style.width.%]="100 / periods.length" [style.transform]="'translateX(' + periodIndex * 100 + '%)'"></span>
+                </div>
             </div>
-        }
-    </div>
+            @if (menu === 'year') {
+                <div class="m-menu m-trend__menu">
+                    @for (y of years; track y.year) {
+                        <button class="m-menu__item" [class.is-on]="period === 'year' && year === y.year" (click)="setYear(y.year)">
+                            {{ y.label }}
+                            @if (period === 'year' && year === y.year) {
+                                <i icon="check"></i>
+                            }
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+    }
 </div>
 @if (view.songs.length > 0) {
     <div class="m-trend">
@@ -112,6 +135,6 @@
 } @else {
     <div class="m-trend m-trend--empty">
         <i [icon]="loading ? 'spinner' : 'wifi'"></i>
-        <span>{{ loading ? 'Loading the charts…' : (view.note ? 'You already have every trending song. Nice.' : 'The charts show up here the first time you\'re online.') }}</span>
+        <span>{{ loading ? 'Loading the charts…' : (view.note ? 'You already have every trending song. Nice.' : genre > 0 ? 'Nothing to show for this genre right now.' : 'The charts show up here the first time you\'re online.') }}</span>
     </div>
 }

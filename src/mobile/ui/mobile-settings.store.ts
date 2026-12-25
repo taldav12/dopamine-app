@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { CarTab, cleanCarTabs } from './car-library';
 import { DopamineNative } from '../native';
 import { cleanSongSort, SongSort } from './song-sort';
+import { CHART_GENRES } from './trending';
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
 const vfs = require('../shims/vfs');
 
@@ -38,6 +39,8 @@ interface MobileSettingsData {
     trendingYear: number;
     // ... and for the US year list (Billboard Year-End Hot 100), which year (0: this year).
     trendingYearUs: number;
+    // ... and which genre's chart, by iTunes' genre number (0: every genre).
+    trendingGenre: number;
     // The order of the Songs list.
     songSort: SongSort;
 }
@@ -60,6 +63,7 @@ const DEFAULTS: MobileSettingsData = {
     trendingPeriod: 'day',
     trendingYear: 0,
     trendingYearUs: 0,
+    trendingGenre: 0,
     songSort: 'title',
 };
 
@@ -192,6 +196,17 @@ export class MobileSettingsStore {
 
     public set trendingYearUs(v: number) {
         this.data.trendingYearUs = v;
+        this.save();
+    }
+
+    /** 0 means every genre. */
+    public get trendingGenre(): number {
+        const g = Number(this.data.trendingGenre);
+        return CHART_GENRES.some((o) => o.id === g) ? g : 0;
+    }
+
+    public set trendingGenre(v: number) {
+        this.data.trendingGenre = v;
         this.save();
     }
 

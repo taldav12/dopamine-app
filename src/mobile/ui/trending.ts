@@ -245,6 +245,86 @@ export function parseLastFmChart(json: any): ChartSong[] {
         .filter((s) => s.title && s.artist);
 }
 
+/**
+ * The genres with a chart of their own: iTunes' number for each (0 is every genre), used for one
+ * country's chart, and Deezer's, used for the worldwide one. Deezer has no K-pop, and its classical
+ * list is mostly crooners, so those two come from iTunes everywhere.
+ */
+export const CHART_GENRES: { id: number; label: string; deezer?: number }[] = [
+    { id: 0, label: 'All genres' },
+    { id: 14, label: 'Pop', deezer: 132 },
+    { id: 18, label: 'Hip-hop', deezer: 116 },
+    { id: 15, label: 'R&B', deezer: 165 },
+    { id: 17, label: 'Dance', deezer: 113 },
+    { id: 7, label: 'Electronic', deezer: 106 },
+    { id: 21, label: 'Rock', deezer: 152 },
+    { id: 20, label: 'Alternative', deezer: 85 },
+    { id: 6, label: 'Country', deezer: 84 },
+    { id: 12, label: 'Latin', deezer: 197 },
+    { id: 51, label: 'K-pop' },
+    { id: 24, label: 'Reggae', deezer: 144 },
+    { id: 11, label: 'Jazz', deezer: 129 },
+    { id: 2, label: 'Blues', deezer: 153 },
+    { id: 5, label: 'Classical' },
+    { id: 16, label: 'Soundtrack', deezer: 173 },
+];
+
+/** iTunes has no worldwide chart, so when Deezer's can't be used these countries' are put together. */
+export const GENRE_WORLD_COUNTRIES = ['us', 'gb', 'de', 'fr', 'ca', 'au'];
+
+export function itunesGenreUrl(country: string, genre: number): string {
+    return `https://itunes.apple.com/${country}/rss/topsongs/limit=100/genre=${genre}/json`;
+}
+
+export function deezerChartUrl(deezerGenre: number): string {
+    return `https://api.deezer.com/chart/${deezerGenre}/tracks?limit=100`;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function parseDeezerChart(json: any): ChartSong[] {
+    const list = Array.isArray(json?.data) ? json.data : [];
+    return list
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .map((t: any) => ({ title: String(t?.title ?? '').trim(), artist: String(t?.artist?.name ?? '').trim() }))
+        .filter((s: { title: string; artist: string }) => s.title && s.artist)
+        .map((s: { title: string; artist: string }, i: number) => ({ rank: i + 1, ...s, move: 'none' as TrendingMove }));
+}
+
+/** iTunes' top songs feed. A feed with a single song has an object where the list would be. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function parseItunesChart(json: any): ChartSong[] {
+    const entries = json?.feed?.entry ?? [];
+    const out: ChartSong[] = [];
+    for (const e of Array.isArray(entries) ? entries : [entries]) {
+        const title = String(e?.['im:name']?.label ?? '').trim();
+        const artist = String(e?.['im:artist']?.label ?? '').trim();
+        if (title && artist) out.push({ rank: out.length + 1, title, artist, move: 'none' });
+    }
+    return out;
+}
+
+/**
+ * Several countries' charts as one: a song gets 100 points for a first place, 99 for a second and
+ * so on in each country, and the most points come first.
+ */
+export function combineCharts(charts: ChartSong[][]): ChartSong[] {
+    const all = new Map<string, { song: ChartSong; points: number }>();
+    for (const chart of charts) {
+        const seen = new Set<string>();
+        for (const song of chart) {
+            const key = previewKey(song);
+            // The same song can be on a chart twice (album and single); its best place counts.
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const points = Math.max(1, 101 - song.rank);
+            const known = all.get(key);
+            if (known) known.points += points;
+            else all.set(key, { song, points });
+        }
+    }
+    return [...all.values()].sort((a, b) => b.points - a.points).map(({ song }, i) => ({ ...song, rank: i + 1 }));
+}
+
 /** Lower case, no accents or punctuation, so tags and chart names compare equal. */
 export function normalizeName(s: string): string {
     return (s ?? '')

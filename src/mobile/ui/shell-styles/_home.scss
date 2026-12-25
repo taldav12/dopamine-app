@@ -166,6 +166,10 @@
     white-space: nowrap;
     color: var(--m-accent-text);
 }
+// Next to the country, at the end of the title row.
+.m-trend__genre {
+    margin: 0 -8px 0 auto;
+}
 .m-trend__periods {
     position: relative;
     margin-top: 4px;
