@@ -9,8 +9,7 @@ describe('genreIcon', () => {
 
     it('matches a genre word inside a longer name', () => {
         expect(genreIcon('Progressive Metal').color).toBe(genreIcon('Metal').color);
-        expect(genreIcon('Indie Rock').color).toBe(genreIcon('Indie').color);
-        expect(genreIcon('Pop Punk').color).toBe(genreIcon('Punk').color);
+        expect(genreIcon('Melodic Punk').color).toBe(genreIcon('Rock').color);
     });
 
     it('falls back to a note with a stable colour', () => {
@@ -29,13 +28,19 @@ describe('genreIcon', () => {
     it('uses the picture for genres that have one', () => {
         expect(genreIcon('Rock').image).toBe('assets/images/genres/rock.jpg');
         expect(genreIcon('EDM').image).toBe('assets/images/genres/edm.jpg');
-        expect(genreIcon('Gangsta Rap').image).toBe('assets/images/genres/rap.jpg');
         expect(genreIcon('Hip Hop').image).toBe('assets/images/genres/hip-hop.jpg');
         expect(genreIcon('R&B').image).toBe('assets/images/genres/rnb.jpg');
-        expect(genreIcon('Funk').image).toBe('assets/images/genres/funk.jpg');
+        expect(genreIcon('World').image).toBe('assets/images/genres/world.jpg');
         expect(genreIcon('Soul').image).toBeUndefined();
         const style = genreIconStyle('Metal');
         expect(style['background-image']).toContain('assets/images/genres/metal.jpg');
         expect(style['background-size']).toBe('cover, 100% 100%');
+    });
+
+    it('shares one picture between close genres', () => {
+        expect(genreIcon('Gangsta Rap')).toBe(genreIcon('Hip Hop'));
+        expect(genreIcon('Pop Punk')).toBe(genreIcon('Rock'));
+        expect(genreIcon('Funk')).toBe(genreIcon('R&B'));
+        expect(genreIcon('Indie Rock')).toBe(genreIcon('Alternative'));
     });
 });
