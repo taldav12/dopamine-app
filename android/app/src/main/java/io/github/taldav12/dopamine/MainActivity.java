@@ -21,6 +21,7 @@ public class MainActivity extends BridgeActivity {
         // service when the app is not on screen, instead of letting Android freeze it.
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         if (webView == null) return;
+        EdgeToEdgePage.enable(this, webView);
         webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         blankScreenGuard = new BlankScreenGuard(this, webView);
     }

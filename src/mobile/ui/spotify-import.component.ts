@@ -6,6 +6,9 @@ import { MobileLibraryService } from './mobile-library.service';
 import { MobilePlaylistArtComponent } from './playlist-art.component';
 import { SPOTIFY_LINK_LIMIT, SpotifyMatch, SpotifyPlaylist, spotifyPlaylistId, spotifyShortLink } from './spotify-playlist';
 import { SpotifyPlaylistsService, SpotifySyncOutcome } from './spotify-playlists.service';
+import { IconComponent } from './icon.component';
+import { IconName } from './icons';
+import { SheetDirective } from './sheet.directive';
 
 /** Spotify's own icon (green circle, dark waves), marking playlists that came from Spotify. */
 @Component({
@@ -36,7 +39,7 @@ type Filter = 'all' | 'found' | 'check' | 'missing';
 @Component({
     selector: 'app-mobile-spotify-import',
     standalone: true,
-    imports: [SpotifyIconComponent, MobileAlbumArtComponent, MobilePlaylistArtComponent],
+    imports: [IconComponent, SheetDirective, SpotifyIconComponent, MobileAlbumArtComponent, MobilePlaylistArtComponent],
     template: `
         <div class="m-sheet-backdrop" (click)="close.emit()"></div>
         @if (!playlist) {
@@ -45,7 +48,7 @@ type Filter = 'all' | 'found' | 'check' | 'missing';
                 <div class="m-sheet__header">
                     <span class="m-sp__titleline"><app-spotify-icon [size]="20"></app-spotify-icon> From a Spotify link</span>
                 </div>
-                <label class="m-xfer__label" for="sp-link">PLAYLIST LINK</label>
+                <label class="m-xfer__label" for="sp-link">Playlist link</label>
                 <div class="m-newpl m-sp__link">
                     <input
                         id="sp-link"
@@ -58,16 +61,16 @@ type Filter = 'all' | 'found' | 'check' | 'missing';
                     />
                     @if (link) {
                         <button class="m-iconbtn" aria-label="Clear link" (click)="link = ''; pasted = false; error = ''">
-                            <i class="las la-times"></i>
+                            <i icon="close"></i>
                         </button>
                     } @else {
-                        <button class="m-pill" (click)="pasteAsync()"><i class="las la-paste"></i> Paste</button>
+                        <button class="m-pill" (click)="pasteAsync()"><i icon="paste"></i> Paste</button>
                     }
                 </div>
                 @if (error) {
                     <div class="m-sp__error">{{ error }}</div>
                 } @else if (pasted) {
-                    <div class="m-xfer__note m-sp__hint"><i class="las la-clipboard"></i> Pasted from your clipboard</div>
+                    <div class="m-xfer__note m-sp__hint"><i icon="paste"></i> Pasted from your clipboard</div>
                 } @else {
                     <div class="m-xfer__note">In Spotify, open the playlist, tap Share › Copy link. Or share it straight to Dopamine.</div>
                 }
@@ -94,7 +97,7 @@ type Filter = 'all' | 'found' | 'check' | 'missing';
                         [size]="200"
                     ></app-mobile-playlist-art>
                     <div class="m-sp__name">
-                        <label class="m-xfer__label m-sp__namelabel" for="sp-name">NAME</label>
+                        <label class="m-xfer__label m-sp__namelabel" for="sp-name">Name</label>
                         <input id="sp-name" type="text" [value]="name" (input)="name = $any($event.target).value" />
                         <div class="m-row__sub">
                             {{ countLabel(playlist.tracks.length) }}{{ playlist.id ? ' on Spotify' : ''
@@ -144,7 +147,7 @@ type Filter = 'all' | 'found' | 'check' | 'missing';
                                     [size]="96"
                                 ></app-mobile-album-art>
                             } @else {
-                                <div class="m-avatar m-avatar--square"><i class="las la-music"></i></div>
+                                <div class="m-avatar m-avatar--square"><i icon="note"></i></div>
                             }
                             <div class="m-row__text">
                                 <div class="m-row__title">{{ m.track.title }}</div>
@@ -163,12 +166,7 @@ type Filter = 'all' | 'found' | 'check' | 'missing';
                                 class="m-sp__st"
                                 [class]="'m-sp__st m-sp__st--' + (m.status === 'check' && m.chosen ? 'found' : m.status)"
                             >
-                                <i
-                                    class="las"
-                                    [class.la-check]="m.status === 'found' || (m.status === 'check' && m.chosen)"
-                                    [class.la-question]="m.status === 'check' && !m.chosen"
-                                    [class.la-times]="m.status === 'missing'"
-                                ></i>
+                                <i [icon]="matchIcon(m)"></i>
                             </span>
                         </button>
                     }
@@ -205,13 +203,13 @@ type Filter = 'all' | 'found' | 'check' | 'missing';
                     <div class="m-sheet__header"><span>Is this the same song?</span></div>
                     <div class="m-sheet__list">
                         <div class="m-sp__theirs">
-                            <span class="m-sp__small">ON SPOTIFY</span>
+                            <span class="m-sp__small">On Spotify</span>
                             <b>{{ c.track.title }}</b>
                             <span class="m-row__sub"
                                 >{{ c.track.artist }}{{ c.track.durationMs ? ' · ' + length(c.track.durationMs) : '' }}</span
                             >
                         </div>
-                        <span class="m-xfer__label">ON YOUR PHONE</span>
+                        <span class="m-xfer__label">On your phone</span>
                         @for (t of c.candidates; track t.path) {
                             <label class="m-row m-sp__pick" [class.is-on]="picked === t.path">
                                 <app-mobile-album-art class="m-avatar m-avatar--square" [track]="t" [size]="96"></app-mobile-album-art>
@@ -375,6 +373,12 @@ export class MobileSpotifyImportComponent implements OnInit {
         }
     }
 
+    /** Found (or picked by hand), still to check, or not on the phone. */
+    public matchIcon(m: SpotifyMatch<TrackModel>): IconName {
+        if (m.status === 'missing') return 'close';
+        return m.status === 'check' && !m.chosen ? 'question' : 'check';
+    }
+
     public countLabel(n: number): string {
         return n === 1 ? '1 song' : `${n} songs`;
     }
@@ -406,7 +410,7 @@ export class MobileSpotifyImportComponent implements OnInit {
 @Component({
     selector: 'app-mobile-spotify-sync',
     standalone: true,
-    imports: [SpotifyIconComponent],
+    imports: [IconComponent, SheetDirective, SpotifyIconComponent],
     template: `
         <div class="m-sheet-backdrop" (click)="close.emit()"></div>
         <div class="m-sheet">
@@ -421,44 +425,44 @@ export class MobileSpotifyImportComponent implements OnInit {
                 <div class="m-sp__results">
                     @if (result.added > 0) {
                         <div class="m-sp__result">
-                            <span class="m-sp__st m-sp__st--found"><i class="las la-check"></i></span>{{ songs(result.added) }} new on
+                            <span class="m-sp__st m-sp__st--found"><i icon="check"></i></span>{{ songs(result.added) }} new on
                             Spotify, added from your phone
                         </div>
                     }
                     @if (result.filled.length > 0) {
                         <div class="m-sp__result">
-                            <span class="m-sp__st m-sp__st--found"><i class="las la-check"></i></span>{{ filledLabel }} on your phone now,
+                            <span class="m-sp__st m-sp__st--found"><i icon="check"></i></span>{{ filledLabel }} on your phone now,
                             so {{ result.filled.length === 1 ? 'it' : 'they' }} filled
                             {{ result.filled.length === 1 ? 'its spot' : 'their spots' }}
                         </div>
                     }
                     @if (result.removed > 0) {
                         <div class="m-sp__result">
-                            <span class="m-sp__st m-sp__st--missing"><i class="las la-minus"></i></span>{{ songs(result.removed) }} taken
+                            <span class="m-sp__st m-sp__st--missing"><i icon="minus"></i></span>{{ songs(result.removed) }} taken
                             off on Spotify, taken off here too
                         </div>
                     }
                     @if (result.toCheck > 0) {
                         <div class="m-sp__result m-sp__warn">
-                            <span class="m-sp__st m-sp__st--check"><i class="las la-question"></i></span>{{ songs(result.toCheck) }} matched
+                            <span class="m-sp__st m-sp__st--check"><i icon="question"></i></span>{{ songs(result.toCheck) }} matched
                             by a close guess
                         </div>
                     }
                     @if (result.missing > 0) {
                         <div class="m-sp__result">
-                            <span class="m-sp__st m-sp__st--missing"><i class="las la-times"></i></span>{{ songs(result.missing) }} still
+                            <span class="m-sp__st m-sp__st--missing"><i icon="close"></i></span>{{ songs(result.missing) }} still
                             not on your phone
                         </div>
                     }
                     @if (result.kept > 0) {
                         <div class="m-sp__result">
-                            <span class="m-sp__st m-sp__st--found"><i class="las la-plus"></i></span>{{ songs(result.kept) }} you added in
+                            <span class="m-sp__st m-sp__st--found"><i icon="plus"></i></span>{{ songs(result.kept) }} you added in
                             Dopamine stay at the end
                         </div>
                     }
                     @if (!result.changed && result.added + result.removed + result.filled.length === 0) {
                         <div class="m-sp__result">
-                            <span class="m-sp__st m-sp__st--found"><i class="las la-check"></i></span>Nothing changed since the last sync
+                            <span class="m-sp__st m-sp__st--found"><i icon="check"></i></span>Nothing changed since the last sync
                         </div>
                     }
                 </div>

@@ -275,6 +275,24 @@ export class PlaybackService {
         this.refreshUpcomingOnMobile();
     }
 
+    /** Removes one song from the queue. Call the result to put it back where it was. */
+    public removeFromQueueWithUndo(trackToRemove: TrackModel): () => void {
+        const tracks: TrackModel[] = this.queue.tracks;
+        const place = this.queue.getPlaceOf(trackToRemove);
+        this.removeFromQueue([trackToRemove]);
+
+        return () => {
+            // Something else was played since: the song has no place in the new queue.
+            if (this.queue.tracks !== tracks) {
+                return;
+            }
+
+            this.queue.putBack(trackToRemove, place);
+            this.scheduleQueueSave();
+            this.refreshUpcomingOnMobile();
+        };
+    }
+
     public clearQueue(): void {
         this.queue.removeTracks(this.queue.tracks);
         this.scheduleQueueSave();

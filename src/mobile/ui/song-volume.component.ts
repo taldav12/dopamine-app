@@ -2,11 +2,14 @@ import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core
 import { TrackModel } from '../../app/services/track/track-model';
 import { MobileLibraryService } from './mobile-library.service';
 import { clampSongVolume, SONG_VOLUME_MAX, SONG_VOLUME_MIN, SONG_VOLUME_STEP, SongVolumeService } from './song-volume.service';
+import { IconComponent } from './icon.component';
+import { SheetDirective } from './sheet.directive';
 
 /** Bottom sheet with a song's own volume: 50% to 200% of the song as recorded. */
 @Component({
     selector: 'app-mobile-song-volume',
     standalone: true,
+    imports: [IconComponent, SheetDirective],
     template: `
         <div class="m-sheet-backdrop" (click)="close.emit()"></div>
         <div class="m-sheet sv">
@@ -24,7 +27,7 @@ import { clampSongVolume, SONG_VOLUME_MAX, SONG_VOLUME_MIN, SONG_VOLUME_STEP, So
 
             <div class="sv__row">
                 <button class="sv__step" aria-label="Quieter" [disabled]="value <= min" (click)="setValue(value - step)">
-                    <i class="las la-minus"></i>
+                    <i icon="minus"></i>
                 </button>
                 <div class="sv__slider">
                     <label class="sv__label" for="song-volume">Song volume</label>
@@ -44,7 +47,7 @@ import { clampSongVolume, SONG_VOLUME_MAX, SONG_VOLUME_MIN, SONG_VOLUME_STEP, So
                     </div>
                 </div>
                 <button class="sv__step" aria-label="Louder" [disabled]="value >= max" (click)="setValue(value + step)">
-                    <i class="las la-plus"></i>
+                    <i icon="plus"></i>
                 </button>
             </div>
 
@@ -60,9 +63,9 @@ import { clampSongVolume, SONG_VOLUME_MAX, SONG_VOLUME_MIN, SONG_VOLUME_STEP, So
                 padding-bottom: calc(24px + var(--m-safe-bottom, 0px));
             }
             .sv__song {
-                padding: 0 20px;
+                padding: 0 16px;
                 margin-top: -6px;
-                font-size: 13px;
+                font-size: 14px;
                 color: var(--m-text2);
                 white-space: nowrap;
                 overflow: hidden;
@@ -76,8 +79,8 @@ import { clampSongVolume, SONG_VOLUME_MAX, SONG_VOLUME_MIN, SONG_VOLUME_STEP, So
                 margin-top: 20px;
             }
             .sv__number {
-                font-size: 26px;
-                font-weight: 700;
+                font-size: var(--m-fs-28);
+                font-weight: 600;
                 font-variant-numeric: tabular-nums;
             }
             .sv__number.is-changed {
@@ -91,18 +94,18 @@ import { clampSongVolume, SONG_VOLUME_MAX, SONG_VOLUME_MIN, SONG_VOLUME_STEP, So
                 display: flex;
                 align-items: flex-start;
                 gap: 12px;
-                padding: 14px 20px 0;
+                padding: 14px 16px 0;
             }
             .sv__step {
                 flex: none;
-                width: 44px;
-                height: 44px;
+                width: 48px;
+                height: 48px;
                 border-radius: 50%;
                 border: 1px solid rgba(127, 127, 127, 0.5);
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                font-size: 18px;
+                font-size: 20px;
                 color: var(--m-text);
             }
             .sv__step:disabled {

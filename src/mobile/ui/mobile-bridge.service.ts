@@ -9,6 +9,8 @@ import { songMainArtist } from '../../app/common/utils/artist-names';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { SongVolumeService } from './song-volume.service';
 import { MobileLibraryService } from './mobile-library.service';
+import { afterPaint } from './after-paint';
+import { SaveWhenQuiet } from './save-when-quiet';
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
 const vfs = require('../shims/vfs');
 
@@ -20,6 +22,12 @@ const vfs = require('../shims/vfs');
 export class MobileBridgeService {
     private started: boolean = false;
     private subscriptions: Subscription = new Subscription();
+    private heartSaver = new SaveWhenQuiet<TrackModel, number>(
+        (t) => t.path,
+        (t) => t.love,
+        (t) => this.metadata.saveTrackLove(t),
+        700,
+    );
     private artworkFor: string = '';
     private artworkBase64: string | undefined;
     private backHandlers: Array<() => boolean> = [];
@@ -54,6 +62,10 @@ export class MobileBridgeService {
         } catch {
             // Not running on Android (browser preview)
         }
+
+        // Leaving the app: save a heart that's still waiting. Capture, so it's in the database before
+        // that is written away.
+        document.addEventListener('visibilitychange', () => document.hidden && this.zone.run(() => this.heartSaver.flush()), true);
 
         // Also when the page itself becomes visible again (and in the browser preview).
         document.addEventListener('visibilitychange', () => {
@@ -144,8 +156,16 @@ export class MobileBridgeService {
 
     public toggleLove(track: TrackModel | undefined): void {
         if (track == undefined) return;
+        this.heartSaver.forget(track);
         track.love = track.love === 1 ? 0 : 1;
-        this.metadata.saveTrackLove(track);
+        // The heart changes first; saving it (database, backup, widgets) takes a moment.
+        afterPaint(() => this.metadata.saveTrackLove(track));
+    }
+
+    /** The heart in the player, which can be tapped on and off quickly: saved once the taps stop. */
+    public tapHeart(track: TrackModel): void {
+        this.heartSaver.willChange(track);
+        track.love = track.love === 1 ? 0 : 1;
     }
 
     public async updateWidgetsAsync(): Promise<void> {

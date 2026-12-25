@@ -42,6 +42,8 @@ export class MobileLibraryService {
     private _artworkByAlbum: Map<string, string> = new Map();
     /** Changes every time the library is reloaded; screens use it to know when to refresh. */
     public version: number = 0;
+    /** Goes up when a heart changes. Apart from version, so a heart doesn't rebuild every list. */
+    public loveVersion: number = 0;
     /** Each genre's songs, kept until the library changes (Mixes and Android Auto ask for all of them). */
     private genreTracks: Map<string, TrackModel[]> = new Map();
     private genreTracksVersion: number = -1;
@@ -96,10 +98,12 @@ export class MobileLibraryService {
     /** Keeps the library's copy of a song in step when its heart changes elsewhere. */
     public setLove(path: string, love: number): void {
         const t = this._tracks.find((x) => x.path === path);
-        if (t) {
-            t.love = love;
-            this.version++;
+        if (!t) return;
+        t.love = love;
+        for (const tracks of this.genreTracks.values()) {
+            for (const copy of tracks) if (copy.path === path) copy.love = love;
         }
+        this.loveVersion++;
     }
 
     /** Stored cover for the song's album, or '' if there isn't one (yet). */

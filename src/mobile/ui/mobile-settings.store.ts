@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { CarTab, cleanCarTabs } from './car-library';
 import { DopamineNative } from '../native';
+import { cleanSongSort, SongSort } from './song-sort';
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
 const vfs = require('../shims/vfs');
 
@@ -37,6 +38,8 @@ interface MobileSettingsData {
     trendingYear: number;
     // ... and for the US year list (Billboard Year-End Hot 100), which year (0: this year).
     trendingYearUs: number;
+    // The order of the Songs list.
+    songSort: SongSort;
 }
 
 const DEFAULTS: MobileSettingsData = {
@@ -57,6 +60,7 @@ const DEFAULTS: MobileSettingsData = {
     trendingPeriod: 'day',
     trendingYear: 0,
     trendingYearUs: 0,
+    songSort: 'title',
 };
 
 /** Settings that only exist in the Android version. */
@@ -188,6 +192,15 @@ export class MobileSettingsStore {
 
     public set trendingYearUs(v: number) {
         this.data.trendingYearUs = v;
+        this.save();
+    }
+
+    public get songSort(): SongSort {
+        return cleanSongSort(this.data.songSort);
+    }
+
+    public set songSort(v: SongSort) {
+        this.data.songSort = v;
         this.save();
     }
 

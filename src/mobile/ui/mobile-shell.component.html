@@ -1,8 +1,17 @@
-<div class="m-app" [class.m-app--mini]="!!playback.currentTrack" [class.m-app--tinted]="!!pageTint" [class.m-app--cover]="isCoverPage" [style.--page-tint]="pageTint || null">
+<div
+    class="m-app"
+    [class.m-app--mini]="!!playback.currentTrack"
+    [class.m-app--tinted]="!!pagePalette"
+    [class.m-app--cover]="isCoverPage"
+    [style]="textScale"
+    [style.--page-tint]="pagePalette?.background"
+    [style.--page-tone]="pagePalette?.tone"
+    [style.--page-on-tone]="pagePalette?.onTone"
+>
     <!-- Header -->
     <header class="m-header">
         @if (canGoBack) {
-            <button class="m-iconbtn" aria-label="Back" (click)="back()"><i class="las la-arrow-left"></i></button>
+            <button class="m-iconbtn" aria-label="Back" (click)="back()"><i icon="back"></i></button>
         }
         @if (view.kind === 'root') {
             <h1 class="m-title">
@@ -15,28 +24,37 @@
             </h1>
         } @else if (view.kind === 'folder') {
             <h1 class="m-title m-title--small">{{ $any(view).folder.name }}</h1>
+        } @else if (view.kind === 'search') {
+            <div class="m-search">
+                <input
+                    #searchInput
+                    type="search"
+                    enterkeyhint="search"
+                    aria-label="Search your music"
+                    placeholder="Search your music"
+                    [value]="search"
+                    (input)="search = searchInput.value"
+                    (keyup.enter)="searchInput.blur()"
+                />
+                @if (search) {
+                    <button class="m-iconbtn" aria-label="Clear search" (click)="search = ''; searchInput.value = ''; searchInput.focus()">
+                        <i icon="close"></i>
+                    </button>
+                }
+            </div>
+        } @else {
+            <!-- Once the big title has scrolled away, its name and play button stay up here. -->
+            <div class="m-header__page" [class.is-on]="pageScrolled" [attr.inert]="pageScrolled ? null : ''">
+                <span class="m-header__name" dir="auto">{{ pageName }}</span>
+                <button class="m-bigplay m-bigplay--small" aria-label="Play" (click)="playPageAsync()"><i icon="play"></i></button>
+            </div>
         }
         <div class="m-header__spacer"></div>
         @if (tab === 'library' && view.kind === 'root') {
-            <button class="m-iconbtn" [class.is-on]="showSearch" [attr.aria-label]="showSearch ? 'Close search' : 'Search'" [attr.aria-expanded]="showSearch" (click)="toggleSearch(searchInput)">
-                <i class="las" [class.la-search]="!showSearch" [class.la-times]="showSearch"></i>
-            </button>
-            <button class="m-iconbtn m-iconbtn--big" aria-label="New playlist or import" (click)="addPlaylistOpen = true"><i class="las la-plus"></i></button>
+            <button class="m-iconbtn m-iconbtn--big" aria-label="Search" (click)="openSearch()"><i icon="search"></i></button>
+            <button class="m-iconbtn m-iconbtn--big" aria-label="New playlist or import" (click)="addPlaylistOpen = true"><i icon="plus"></i></button>
         }
     </header>
-
-    <!-- Always in the page so it can slide open and shut; the library's search button toggles it. -->
-    <div class="m-search-wrap" [class.is-open]="showSearch" [attr.inert]="showSearch ? null : ''">
-        <div class="m-search">
-            <i class="las la-search"></i>
-            <input #searchInput type="search" placeholder="Search your music" [value]="search" (input)="search = $any($event.target).value" />
-            @if (search) {
-                <button class="m-search__clear" aria-label="Clear search" (click)="search = ''; searchInput.value = ''; searchInput.focus()">
-                    <i class="las la-times"></i>
-                </button>
-            }
-        </div>
-    </div>
 
     <input #playlistFileInput type="file" [accept]="playlistFileAccept" hidden (change)="pickedPlaylistFileAsync(playlistFileInput)" />
 
@@ -47,14 +65,14 @@
             @if (folder.trackCount > 0) {
                 <div class="m-actions">
                     <span class="m-actions__count">{{ trackCountLabel(folder.trackCount) }}</span>
-                    <button class="m-pill m-pill--accent" (click)="playListAsync(library.allTracksIn(folder), 0)"><i class="las la-play"></i> Play all</button>
-                    <button class="m-pill" aria-label="Shuffle" (click)="shuffleAsync(library.allTracksIn(folder))"><i class="las la-random"></i></button>
+                    <button class="m-pill m-pill--accent" (click)="playListAsync(library.allTracksIn(folder), 0)"><i icon="play"></i> Play all</button>
+                    <button class="m-pill" aria-label="Shuffle" (click)="shuffleAsync(library.allTracksIn(folder))"><i icon="shuffle"></i></button>
                 </div>
             }
             <div class="m-group">
                 @for (f of folder.folders; track f.path) {
                     <button class="m-row" (click)="openFolder(f)">
-                        <div class="m-avatar m-avatar--square m-avatar--folder"><i class="las la-folder"></i></div>
+                        <div class="m-avatar m-avatar--square m-avatar--folder"><i icon="folder"></i></div>
                         <div class="m-row__text">
                             <div class="m-row__title">{{ f.name }}</div>
                             <div class="m-row__sub">{{ trackCountLabel(f.trackCount) }}</div>
@@ -63,12 +81,12 @@
                 }
                 @for (t of folder.tracks; track t.path; let i = $index) {
                     <div class="m-track" [class.m-track--playing]="playback.currentTrack?.path === t.path" (click)="playListAsync(folder.tracks, i)" (contextmenu)="$event.preventDefault(); openMenu({ track: t, index: i }, folder.tracks)">
-                        <div class="m-track__lead"><i class="las" [class.la-volume-up]="playback.currentTrack?.path === t.path" [class.la-music]="playback.currentTrack?.path !== t.path"></i></div>
+                        <div class="m-track__lead"><i [icon]="playback.currentTrack?.path === t.path ? 'volume' : 'note'"></i></div>
                         <div class="m-track__text">
                             <div class="m-track__title">{{ t.fileName }}</div>
                             <div class="m-track__sub">{{ trackArtist(t) }}</div>
                         </div>
-                        <button class="m-iconbtn" aria-label="Song options" (click)="$event.stopPropagation(); openMenu({ track: t, index: i }, folder.tracks)"><i class="las la-ellipsis-v"></i></button>
+                        <button class="m-iconbtn" aria-label="Song options" (click)="$event.stopPropagation(); openMenu({ track: t, index: i }, folder.tracks)"><i icon="more"></i></button>
                     </div>
                 }
             </div>
@@ -76,7 +94,7 @@
         </div>
     </ng-template>
 
-    <main class="m-main">
+    <main #mainArea class="m-main">
         @if (view.kind === 'root') {
             @switch (tab) {
                 <!-- ================= Home ================= -->
@@ -126,7 +144,7 @@
                                     }
                                     @if (mx.forgotten; as m) {
                                         <button class="m-mix" (click)="openMix(m)">
-                                            <div class="m-mix__cover m-mix__cover--icon" [style.background]="mixBackground(m)"><i class="las la-heart"></i></div>
+                                            <div class="m-mix__cover m-mix__cover--icon" [style.background]="mixBackground(m)"><i icon="heart"></i></div>
                                             <div class="m-mix__title">Forgotten favorites</div>
                                             <div class="m-mix__sub">{{ trackCountLabel(m.paths.length) }} you loved and haven't played lately</div>
                                         </button>
@@ -158,7 +176,7 @@
                                     [attr.aria-label]="'Chart: ' + trendingRegionName"
                                     (click)="toggleTrendingMenu('region')"
                                 >
-                                    {{ trendingRegionName }} <i class="las la-angle-down"></i>
+                                    {{ trendingRegionName }} <i icon="down"></i>
                                 </button>
                                 @if (trendingMenu === 'region') {
                                     <div class="m-menu m-trend__menu">
@@ -166,7 +184,7 @@
                                             <button class="m-menu__item" [class.is-on]="trendingRegion === r.id" (click)="setTrendingRegion(r.id)">
                                                 {{ r.label }}
                                                 @if (trendingRegion === r.id) {
-                                                    <i class="las la-check"></i>
+                                                    <i icon="check"></i>
                                                 }
                                             </button>
                                         }
@@ -188,7 +206,7 @@
                                                     aria-label="Choose a year"
                                                     (click)="toggleTrendingMenu('year')"
                                                 >
-                                                    {{ trendingPeriod === 'year' ? trendingYearChip : 'Year' }} <i class="las la-angle-down m-chip__caret"></i>
+                                                    {{ trendingPeriod === 'year' ? trendingYearChip : 'Year' }} <i icon="down" class="m-chip__caret"></i>
                                                 </button>
                                             } @else {
                                                 <button class="m-tabs__tab" [class.is-on]="trendingPeriod === p.id" [attr.aria-pressed]="trendingPeriod === p.id" (click)="setTrendingPeriod(p.id)">{{ p.label }}</button>
@@ -203,7 +221,7 @@
                                             <button class="m-menu__item" [class.is-on]="trendingPeriod === 'year' && trendingYear === y.year" (click)="setTrendingYear(y.year)">
                                                 {{ y.label }}
                                                 @if (trendingPeriod === 'year' && trendingYear === y.year) {
-                                                    <i class="las la-check"></i>
+                                                    <i icon="check"></i>
                                                 }
                                             </button>
                                         }
@@ -228,14 +246,14 @@
                                             @if (trendingArt(s); as art) {
                                                 <img [src]="art" alt="" loading="lazy" decoding="async" />
                                             } @else {
-                                                <i class="las la-music"></i>
+                                                <i icon="note"></i>
                                             }
                                             @if (trendingCanPlay(s)) {
                                                 <span class="m-trend__play">
                                                     @if (trendingIsPlaying(s)) {
-                                                        <i class="las" [class.la-spinner]="trendingPreviewStarting" [class.la-stop]="!trendingPreviewStarting"></i>
+                                                        <i [icon]="trendingPreviewStarting ? 'spinner' : 'stop'"></i>
                                                     } @else {
-                                                        <i class="las la-play"></i>
+                                                        <i icon="play"></i>
                                                     }
                                                 </span>
                                             }
@@ -256,8 +274,8 @@
                                             <span class="m-trend__move">
                                                 @switch (s.move) {
                                                     @case ('new') { <span class="m-trend__new" role="img" aria-label="New"></span> }
-                                                    @case ('up') { <i class="las la-angle-up m-trend__up" aria-label="Rising"></i> }
-                                                    @case ('down') { <i class="las la-angle-down m-trend__down" aria-label="Falling"></i> }
+                                                    @case ('up') { <i icon="up" class="m-trend__up" aria-label="Rising"></i> }
+                                                    @case ('down') { <i icon="down" class="m-trend__down" aria-label="Falling"></i> }
                                                     @default { <span class="m-trend__same" aria-label="Same place"></span> }
                                                 }
                                             </span>
@@ -267,11 +285,11 @@
                                 @if (trendingHasPages) {
                                     <div class="m-trend__pager">
                                         <button class="m-trend__arrow" [disabled]="!trendingCanPrev" (click)="trendingStep(-1)" aria-label="Previous 10">
-                                            <i class="las la-angle-left"></i>
+                                            <i icon="left"></i>
                                         </button>
                                         <span class="m-trend__range">{{ trendingRangeLabel }}</span>
                                         <button class="m-trend__arrow" [disabled]="!trendingCanNext" (click)="trendingStep(1)" aria-label="Next 10">
-                                            <i class="las la-angle-right"></i>
+                                            <i icon="right"></i>
                                         </button>
                                     </div>
                                 }
@@ -279,7 +297,7 @@
                             <div class="m-trend__foot">Songs with the library icon are already yours: tap to play them. Tap the others to hear 30 seconds. Updates once a day.</div>
                         } @else {
                             <div class="m-trend m-trend--empty">
-                                <i class="las" [class.la-wifi]="!trendingLoading" [class.la-spinner]="trendingLoading"></i>
+                                <i [icon]="trendingLoading ? 'spinner' : 'wifi'"></i>
                                 <span>{{ trendingLoading ? 'Loading the charts…' : (trending.note ? 'You already have every trending song. Nice.' : 'The charts show up here the first time you\'re online.') }}</span>
                             </div>
                         }
@@ -331,7 +349,7 @@
                                         }
                                     </div>
                                     @if (playlists.length === 0) {
-                                        <div class="m-empty">No other playlists yet. Tap + to make one, or long-press any song and choose "add to playlist".</div>
+                                        <div class="m-empty">No other playlists yet. Tap + to make one, or long-press any song and choose “Add to playlist”.</div>
                                     }
                                     <div class="m-list-spacer"></div>
                                 </div>
@@ -340,7 +358,7 @@
                         <div class="m-layer" [class.is-on]="libraryTab === 'albums'">
                             @if (visitedTabs.has('albums')) {
                                 <cdk-virtual-scroll-viewport class="m-scroll" [itemSize]="albumRowHeight" [minBufferPx]="albumRowHeight * 2" [maxBufferPx]="albumRowHeight * 4">
-                                    <div *cdkVirtualFor="let row of albumRows; trackBy: trackRow" class="m-grid m-grid--row" [style.height.px]="albumRowHeight">
+                                    <div *cdkVirtualFor="let row of albumRows; trackBy: trackRow" class="m-grid m-grid--row" [style.--m-cols]="albumColumns" [style.height.px]="albumRowHeight">
                                         @for (a of row; track a.albumKey) {
                                             <button class="m-card" (click)="openAlbum(a)">
                                                 <app-mobile-album-art [path]="library.coverForAlbum(a)" [label]="a.albumTitle"></app-mobile-album-art>
@@ -349,27 +367,27 @@
                                             </button>
                                         }
                                     </div>
-                                    @if (filteredAlbums.length === 0) {
-                                        <div class="m-empty">{{ search ? 'No albums match' : 'No albums yet. Your music will show up once the scan finishes.' }}</div>
+                                    @if (library.albums.length === 0) {
+                                        <div class="m-empty">No albums yet. Your music will show up once the scan finishes.</div>
                                     }
                                 </cdk-virtual-scroll-viewport>
                             }
                         </div>
                         <div class="m-layer" [class.is-on]="libraryTab === 'artists'">
                             @if (visitedTabs.has('artists')) {
-                                <cdk-virtual-scroll-viewport class="m-scroll" [itemSize]="72" [minBufferPx]="600" [maxBufferPx]="1200">
-                                    <button *cdkVirtualFor="let a of filteredArtists; trackBy: trackArtistName" class="m-row m-row--fixed" (click)="openArtist(a)">
+                                <cdk-virtual-scroll-viewport class="m-scroll" [itemSize]="rowHeight" [minBufferPx]="600" [maxBufferPx]="1200">
+                                    <button *cdkVirtualFor="let a of library.artists; trackBy: trackArtistName" class="m-row m-row--fixed" (click)="openArtist(a)">
                                         @if (a.cover) {
                                             <img class="m-avatar m-avatar--img" [src]="a.cover" alt="" loading="lazy" />
                                         } @else {
-                                            <div class="m-avatar">{{ a.name.charAt(0).toLocaleLowerCase() }}</div>
+                                            <div class="m-avatar"><i icon="artist"></i></div>
                                         }
                                         <div class="m-row__text">
                                             <div class="m-row__title">{{ a.name }}</div>
                                             <div class="m-row__sub">{{ a.albumCount }} {{ a.albumCount === 1 ? 'album' : 'albums' }} · {{ trackCountLabel(a.trackCount) }}</div>
                                         </div>
                                     </button>
-                                    @if (filteredArtists.length === 0) {
+                                    @if (library.artists.length === 0) {
                                         <div class="m-empty">No artists</div>
                                     }
                                 </cdk-virtual-scroll-viewport>
@@ -378,26 +396,43 @@
                         <div class="m-layer m-layer--column" [class.is-on]="libraryTab === 'songs'">
                             @if (visitedTabs.has('songs')) {
                                 <div class="m-actions">
-                                    <span class="m-actions__count">{{ trackCountLabel(filteredTracks.length) }}</span>
-                                    <button class="m-pill" (click)="shuffleAsync(filteredTracks)"><i class="las la-random"></i> Shuffle</button>
+                                    <div class="m-sort">
+                                        <button class="m-sort__open" aria-haspopup="menu" [attr.aria-expanded]="sortMenuOpen" [attr.aria-label]="'Sorted by ' + songSortLabel" (click)="sortMenuOpen = !sortMenuOpen">
+                                            {{ songSortLabel }} <i icon="sort"></i>
+                                        </button>
+                                        @if (sortMenuOpen) {
+                                            <div class="m-menu m-sort__menu">
+                                                @for (o of songSorts; track o.id) {
+                                                    <button class="m-menu__item" [class.is-on]="songSort === o.id" (click)="setSongSort(o.id)">
+                                                        {{ o.label }}
+                                                        @if (songSort === o.id) {
+                                                            <i icon="check"></i>
+                                                        }
+                                                    </button>
+                                                }
+                                            </div>
+                                        }
+                                    </div>
+                                    <span class="m-actions__count">{{ trackCountLabel(songs.length) }}</span>
+                                    <button class="m-pill" (click)="shuffleAsync(songs)"><i icon="shuffle"></i> Shuffle</button>
                                 </div>
                                 <app-mobile-track-list
-                                    [tracks]="filteredTracks"
+                                    [tracks]="songs"
                                     [subtitle]="trackArtistAlbum"
                                     [cover]="trackCover"
-                                    (play)="playListAsync(filteredTracks, $event)"
-                                    (menu)="openMenu($event, filteredTracks)"
+                                    (play)="playListAsync(songs, $event)"
+                                    (menu)="openMenu($event, songs)"
                                 ></app-mobile-track-list>
                             }
                         </div>
                         <div class="m-layer" [class.is-on]="libraryTab === 'genres'">
                             @if (visitedTabs.has('genres')) {
-                                <cdk-virtual-scroll-viewport class="m-scroll" [itemSize]="72" [minBufferPx]="600" [maxBufferPx]="1200">
-                                    <button *cdkVirtualFor="let g of filteredGenres; trackBy: trackGenre" class="m-row m-row--fixed" (click)="openGenre(g)">
+                                <cdk-virtual-scroll-viewport class="m-scroll" [itemSize]="rowHeight" [minBufferPx]="600" [maxBufferPx]="1200">
+                                    <button *cdkVirtualFor="let g of library.genres; trackBy: trackGenre" class="m-row m-row--fixed" (click)="openGenre(g)">
                                         <div class="m-avatar m-avatar--square" [style]="genreStyle(g.displayName)"></div>
                                         <div class="m-row__text"><div class="m-row__title">{{ g.displayName }}</div></div>
                                     </button>
-                                    @if (filteredGenres.length === 0) {
+                                    @if (library.genres.length === 0) {
                                         <div class="m-empty">No genres</div>
                                     }
                                 </cdk-virtual-scroll-viewport>
@@ -426,24 +461,38 @@
         } @else {
             <!-- ================= Pages: a colored top from the cover, then the songs ================= -->
             @switch (view.kind) {
+                @case ('search') {
+                    <app-mobile-search
+                        [query]="search"
+                        [(scope)]="searchScope"
+                        [playlists]="playlists"
+                        [playlistCovers]="playlistCovers"
+                        [playlistSub]="playlistSubOf"
+                        (open)="openHit($event)"
+                        (play)="playListAsync($event.tracks, $event.index)"
+                        (menu)="openMenu($event.request, $event.tracks)"
+                    ></app-mobile-search>
+                }
                 @case ('album') {
                     <app-mobile-track-list
                         [tracks]="$any(view).tracks"
                         [showNumber]="true"
-                        [subtitle]="trackArtist"
+                        [subtitle]="guestArtist"
                         (play)="playListAsync($any(view).tracks, $event)"
                         (menu)="openMenu($event, $any(view).tracks)"
                     >
                         <div class="m-hero">
                             <app-mobile-album-art class="m-hero__art" [path]="$any(view).album.artworkPath" [label]="$any(view).album.albumTitle" [size]="600"></app-mobile-album-art>
-                            <h2 class="m-hero__title">{{ $any(view).album.albumTitle }}</h2>
-                            <div class="m-hero__sub">{{ $any(view).album.albumArtist }}</div>
-                            <div class="m-hero__meta">Album{{ albumYear($any(view).album) ? ' · ' + albumYear($any(view).album) : '' }} · {{ trackCountLabel($any(view).tracks.length) }}</div>
-                            <div class="m-hero__actions">
-                                <button class="m-iconbtn" aria-label="Add album to playlist" (click)="addToPlaylistTracks = $any(view).tracks"><i class="las la-plus-circle"></i></button>
-                                <span class="m-header__spacer"></span>
-                                <button class="m-iconbtn m-iconbtn--accent" aria-label="Shuffle" (click)="shuffleAsync($any(view).tracks)"><i class="las la-random"></i></button>
-                                <button class="m-bigplay" aria-label="Play" (click)="playListAsync($any(view).tracks, 0)"><i class="las la-play"></i></button>
+                            <div class="m-hero__text">
+                                <h2 class="m-hero__title">{{ $any(view).album.albumTitle }}</h2>
+                                <div class="m-hero__sub">{{ $any(view).album.albumArtist }}</div>
+                                <div class="m-hero__meta">Album{{ albumYear($any(view).album) ? ' · ' + albumYear($any(view).album) : '' }} · {{ trackCountLabel($any(view).tracks.length) }}</div>
+                                <div class="m-hero__actions">
+                                    <button class="m-iconbtn" aria-label="Add album to playlist" (click)="addToPlaylistTracks = $any(view).tracks"><i icon="playlist-add"></i></button>
+                                    <span class="m-header__spacer"></span>
+                                    <button class="m-iconbtn" aria-label="Shuffle" (click)="shuffleAsync(pageTracks)"><i icon="shuffle"></i></button>
+                                    <button class="m-bigplay" aria-label="Play" (click)="playPageAsync()"><i icon="play"></i></button>
+                                </div>
                             </div>
                         </div>
                     </app-mobile-track-list>
@@ -452,12 +501,14 @@
                     <div class="m-scroll">
                         <div class="m-hero">
                             <app-mobile-album-art class="m-hero__art m-hero__art--round" [path]="library.coverForArtist($any(view).artist)" [label]="$any(view).artist.name" [size]="600"></app-mobile-album-art>
-                            <h2 class="m-hero__title">{{ $any(view).artist.name }}</h2>
-                            <div class="m-hero__meta">Artist · {{ trackCountLabel($any(view).artist.trackCount) }}</div>
-                            <div class="m-hero__actions">
-                                <span class="m-header__spacer"></span>
-                                <button class="m-iconbtn m-iconbtn--accent" aria-label="Shuffle" (click)="shuffleAsync($any(view).artist.tracks)"><i class="las la-random"></i></button>
-                                <button class="m-bigplay" aria-label="Play" (click)="playListAsync($any(view).artist.tracks, 0)"><i class="las la-play"></i></button>
+                            <div class="m-hero__text">
+                                <h2 class="m-hero__title">{{ $any(view).artist.name }}</h2>
+                                <div class="m-hero__meta">Artist · {{ trackCountLabel($any(view).artist.trackCount) }}</div>
+                                <div class="m-hero__actions">
+                                    <span class="m-header__spacer"></span>
+                                    <button class="m-iconbtn" aria-label="Shuffle" (click)="shuffleAsync(pageTracks)"><i icon="shuffle"></i></button>
+                                    <button class="m-bigplay" aria-label="Play" (click)="playPageAsync()"><i icon="play"></i></button>
+                                </div>
                             </div>
                         </div>
                         <div class="m-group">
@@ -484,12 +535,14 @@
                     >
                         <div class="m-hero">
                             <div class="m-hero__art m-hero__art--icon" [style]="genreStyle($any(view).genre.displayName)"></div>
-                            <h2 class="m-hero__title">{{ $any(view).genre.displayName }}</h2>
-                            <div class="m-hero__meta">Genre · {{ trackCountLabel($any(view).tracks.length) }}</div>
-                            <div class="m-hero__actions">
-                                <span class="m-header__spacer"></span>
-                                <button class="m-iconbtn m-iconbtn--accent" aria-label="Shuffle" (click)="shuffleAsync($any(view).tracks)"><i class="las la-random"></i></button>
-                                <button class="m-bigplay" aria-label="Play" (click)="playListAsync($any(view).tracks, 0)"><i class="las la-play"></i></button>
+                            <div class="m-hero__text">
+                                <h2 class="m-hero__title">{{ $any(view).genre.displayName }}</h2>
+                                <div class="m-hero__meta">Genre · {{ trackCountLabel($any(view).tracks.length) }}</div>
+                                <div class="m-hero__actions">
+                                    <span class="m-header__spacer"></span>
+                                    <button class="m-iconbtn" aria-label="Shuffle" (click)="shuffleAsync(pageTracks)"><i icon="shuffle"></i></button>
+                                    <button class="m-bigplay" aria-label="Play" (click)="playPageAsync()"><i icon="play"></i></button>
+                                </div>
                             </div>
                         </div>
                     </app-mobile-track-list>
@@ -508,12 +561,14 @@
                     >
                         <div class="m-hero">
                             <app-mobile-playlist-art class="m-hero__art" kind="favorites"></app-mobile-playlist-art>
-                            <h2 class="m-hero__title">Favorites</h2>
-                            <div class="m-hero__meta">Songs you've hearted · {{ trackCountLabel(favorites.length) }}</div>
-                            <div class="m-hero__actions">
-                                <span class="m-header__spacer"></span>
-                                <button class="m-iconbtn m-iconbtn--accent" aria-label="Shuffle" (click)="shuffleAsync(favorites)"><i class="las la-random"></i></button>
-                                <button class="m-bigplay" aria-label="Play" (click)="playListAsync(favorites, 0)"><i class="las la-play"></i></button>
+                            <div class="m-hero__text">
+                                <h2 class="m-hero__title">Favorites</h2>
+                                <div class="m-hero__meta">Songs you've hearted · {{ trackCountLabel(favorites.length) }}</div>
+                                <div class="m-hero__actions">
+                                    <span class="m-header__spacer"></span>
+                                    <button class="m-iconbtn" aria-label="Shuffle" (click)="shuffleAsync(pageTracks)"><i icon="shuffle"></i></button>
+                                    <button class="m-bigplay" aria-label="Play" (click)="playPageAsync()"><i icon="play"></i></button>
+                                </div>
                             </div>
                         </div>
                     </app-mobile-track-list>
@@ -537,16 +592,18 @@
                                     <span class="m-mix__label">DAILY MIX</span>
                                     <span class="m-mix__genre" dir="auto">{{ $any(view).mix.title }}</span>
                                 } @else {
-                                    <i class="las" [class.la-redo-alt]="$any(view).mix.kind === 'repeat'" [class.la-heart]="$any(view).mix.kind === 'forgotten'"></i>
+                                    <i [icon]="$any(view).mix.kind === 'repeat' ? 'repeat' : 'heart'"></i>
                                 }
                             </div>
-                            <h2 class="m-hero__title">{{ $any(view).mix.title }}</h2>
-                            <div class="m-hero__meta">{{ $any(view).mix.subtitle }}</div>
-                            <div class="m-hero__actions">
-                                <button class="m-iconbtn" aria-label="Save as playlist" (click)="saveMixAsync($any(view).mix)"><i class="las la-plus-circle"></i></button>
-                                <span class="m-header__spacer"></span>
-                                <button class="m-iconbtn m-iconbtn--accent" aria-label="Shuffle" (click)="shuffleAsync($any(view).tracks)"><i class="las la-random"></i></button>
-                                <button class="m-bigplay" aria-label="Play" (click)="playListAsync($any(view).tracks, 0)"><i class="las la-play"></i></button>
+                            <div class="m-hero__text">
+                                <h2 class="m-hero__title">{{ $any(view).mix.title }}</h2>
+                                <div class="m-hero__meta">{{ $any(view).mix.subtitle }}</div>
+                                <div class="m-hero__actions">
+                                    <button class="m-iconbtn" aria-label="Save as playlist" (click)="saveMixAsync($any(view).mix)"><i icon="playlist-add"></i></button>
+                                    <span class="m-header__spacer"></span>
+                                    <button class="m-iconbtn" aria-label="Shuffle" (click)="shuffleAsync(pageTracks)"><i icon="shuffle"></i></button>
+                                    <button class="m-bigplay" aria-label="Play" (click)="playPageAsync()"><i icon="play"></i></button>
+                                </div>
                             </div>
                         </div>
                     </app-mobile-track-list>
@@ -556,7 +613,7 @@
                         [tracks]="$any(view).tracks"
                         [subtitle]="trackArtistAlbum"
                         [cover]="trackCover"
-                        emptyText="This playlist is empty. Long-press a song anywhere and choose “add to playlist”."
+                        emptyText="This playlist is empty. Long-press a song anywhere and choose “Add to playlist”."
                         (play)="playListAsync($any(view).tracks, $event)"
                         (menu)="openMenu($event, $any(view).tracks, $any(view).playlist)"
                     >
@@ -568,87 +625,89 @@
                                 [label]="$any(view).playlist.name"
                                 [size]="600"
                             ></app-mobile-playlist-art>
-                            <h2 class="m-hero__title m-sp__named">
-                                <span class="m-sp__namet">{{ $any(view).playlist.name }}</span>
-                                @if (spotify.isLinked($any(view).playlist.path)) {
-                                    <app-spotify-icon [size]="24"></app-spotify-icon>
-                                }
-                            </h2>
-                            <div class="m-hero__meta">{{ $any(view).playlist.isSmartPlaylist ? 'Smart playlist' : 'Playlist' }} · {{ trackCountLabel($any(view).tracks.length) }}</div>
-                            <div class="m-hero__actions">
-                                <button class="m-iconbtn" aria-label="Export playlist" (click)="openExport($any(view).playlist, $any(view).tracks)"><i class="las la-share-square"></i></button>
-                                <button class="m-iconbtn" aria-label="Edit playlist" (click)="editPlaylistAsync($any(view).playlist)"><i class="las la-pen"></i></button>
-                                <button class="m-iconbtn" aria-label="Delete playlist" (click)="deletePlaylistAsync($any(view).playlist)"><i class="las la-trash"></i></button>
-                                <span class="m-header__spacer"></span>
-                                <button class="m-iconbtn m-iconbtn--accent" aria-label="Shuffle" (click)="shuffleAsync($any(view).tracks)"><i class="las la-random"></i></button>
-                                <button class="m-bigplay" aria-label="Play" (click)="playListAsync($any(view).tracks, 0)"><i class="las la-play"></i></button>
-                            </div>
-                            @if (spotify.linkFor($any(view).playlist.path)) {
-                                <div class="m-sp__card">
-                                    <app-spotify-icon [size]="22"></app-spotify-icon>
-                                    <div class="m-row__text">
-                                        <div class="m-row__title">Linked to Spotify</div>
-                                        <div class="m-row__sub">{{ spotifyCheckedLabel($any(view).playlist.path) }}</div>
-                                    </div>
-                                    <button class="m-pill" [disabled]="spotify.isSyncing($any(view).playlist.path)" (click)="syncSpotifyAsync($any(view).playlist)">
-                                        <i class="las la-sync" [class.m-sp__spin]="spotify.isSyncing($any(view).playlist.path)"></i>
-                                        {{ spotify.isSyncing($any(view).playlist.path) ? 'syncing' : 'sync' }}
-                                    </button>
+                            <div class="m-hero__text">
+                                <h2 class="m-hero__title m-sp__named">
+                                    <span class="m-sp__namet">{{ $any(view).playlist.name }}</span>
+                                    @if (spotify.isLinked($any(view).playlist.path)) {
+                                        <app-spotify-icon [size]="24"></app-spotify-icon>
+                                    }
+                                </h2>
+                                <div class="m-hero__meta">{{ $any(view).playlist.isSmartPlaylist ? 'Smart playlist' : 'Playlist' }} · {{ trackCountLabel($any(view).tracks.length) }}</div>
+                                <div class="m-hero__actions">
+                                    <button class="m-iconbtn" aria-label="Export playlist" (click)="openExport($any(view).playlist, $any(view).tracks)"><i icon="share"></i></button>
+                                    <button class="m-iconbtn" aria-label="Edit playlist" (click)="editPlaylistAsync($any(view).playlist)"><i icon="edit"></i></button>
+                                    <button class="m-iconbtn" aria-label="Delete playlist" (click)="deletePlaylistAsync($any(view).playlist)"><i icon="delete"></i></button>
+                                    <span class="m-header__spacer"></span>
+                                    <button class="m-iconbtn" aria-label="Shuffle" (click)="shuffleAsync(pageTracks)"><i icon="shuffle"></i></button>
+                                    <button class="m-bigplay" aria-label="Play" (click)="playPageAsync()"><i icon="play"></i></button>
                                 </div>
-                                @if (spotifyMissing($any(view).playlist.path); as missing) {
-                                    @if (missing.length > 0) {
-                                        <button class="m-sp__missing" (click)="spotifyMissingOpen = !spotifyMissingOpen">
-                                            <span class="m-row__text">
-                                                <span class="m-row__title">{{ missing.length === 1 ? '1 song' : missing.length + ' songs' }} you don't have yet</span>
-                                                <span class="m-row__sub">{{ spotifyMissingOpen ? 'Tap one to hear 30 seconds' : missingSummary(missing) }}</span>
-                                            </span>
-                                            <i class="las" [class.la-angle-down]="!spotifyMissingOpen" [class.la-angle-up]="spotifyMissingOpen"></i>
+                                @if (spotify.linkFor($any(view).playlist.path)) {
+                                    <div class="m-sp__card">
+                                        <app-spotify-icon [size]="22"></app-spotify-icon>
+                                        <div class="m-row__text">
+                                            <div class="m-row__title">Linked to Spotify</div>
+                                            <div class="m-row__sub">{{ spotifyCheckedLabel($any(view).playlist.path) }}</div>
+                                        </div>
+                                        <button class="m-pill" [disabled]="spotify.isSyncing($any(view).playlist.path)" (click)="syncSpotifyAsync($any(view).playlist)">
+                                            <i icon="sync" [class.m-sp__spin]="spotify.isSyncing($any(view).playlist.path)"></i>
+                                            {{ spotify.isSyncing($any(view).playlist.path) ? 'Syncing' : 'Sync' }}
                                         </button>
-                                        @if (spotifyMissingOpen) {
-                                            <div class="m-sp__missinglist">
-                                                @for (s of spotifyMissingAll ? missing : missing.slice(0, 5); track $index) {
-                                                    <div
-                                                        class="m-trend__row m-sp__ghost"
-                                                        [class.can-play]="trendingHasPreview(s)"
-                                                        [class.is-playing]="trendingIsPlaying(s)"
-                                                        [attr.role]="trendingHasPreview(s) ? 'button' : null"
-                                                        [attr.aria-label]="trendingHasPreview(s) ? (trendingIsPlaying(s) ? 'Stop preview' : 'Play a 30-second preview') : null"
-                                                        (click)="trendingHasPreview(s) && toggleTrendingPreview(s)"
-                                                    >
-                                                        <span class="m-trend__tile m-sp__ghosttile" [style.background]="trendingTile(s)">
-                                                            @if (trendingArt(s); as art) {
-                                                                <img [src]="art" alt="" loading="lazy" decoding="async" />
-                                                            } @else {
-                                                                <i class="las la-music"></i>
-                                                            }
-                                                            @if (trendingHasPreview(s)) {
-                                                                <span class="m-trend__play">
-                                                                    @if (trendingIsPlaying(s)) {
-                                                                        <i class="las" [class.la-spinner]="trendingPreviewStarting" [class.la-stop]="!trendingPreviewStarting"></i>
-                                                                    } @else {
-                                                                        <i class="las la-play"></i>
-                                                                    }
-                                                                </span>
-                                                            }
-                                                            @if (trendingIsPlaying(s)) {
-                                                                <span class="m-trend__bar" [style.width.%]="trendingPreviewProgress * 100"></span>
-                                                            }
-                                                        </span>
-                                                        <span class="m-trend__text">
-                                                            <span class="m-trend__title" dir="auto">{{ s.title }}</span>
-                                                            <span class="m-trend__artist" dir="auto">{{ s.artist }}</span>
-                                                        </span>
-                                                    </div>
-                                                }
-                                                @if (!spotifyMissingAll && missing.length > 5) {
-                                                    <button class="m-sp__more" (click)="spotifyMissingAll = true">Show all {{ missing.length }}</button>
-                                                }
-                                                <div class="m-xfer__note">Add them to your phone and tap sync: they slot into their place.</div>
-                                            </div>
+                                    </div>
+                                    @if (spotifyMissing($any(view).playlist.path); as missing) {
+                                        @if (missing.length > 0) {
+                                            <button class="m-sp__missing" (click)="spotifyMissingOpen = !spotifyMissingOpen">
+                                                <span class="m-row__text">
+                                                    <span class="m-row__title">{{ missing.length === 1 ? '1 song' : missing.length + ' songs' }} you don't have yet</span>
+                                                    <span class="m-row__sub">{{ spotifyMissingOpen ? 'Tap one to hear 30 seconds' : missingSummary(missing) }}</span>
+                                                </span>
+                                                <i [icon]="spotifyMissingOpen ? 'up' : 'down'"></i>
+                                            </button>
+                                            @if (spotifyMissingOpen) {
+                                                <div class="m-sp__missinglist">
+                                                    @for (s of spotifyMissingAll ? missing : missing.slice(0, 5); track $index) {
+                                                        <div
+                                                            class="m-trend__row m-sp__ghost"
+                                                            [class.can-play]="trendingHasPreview(s)"
+                                                            [class.is-playing]="trendingIsPlaying(s)"
+                                                            [attr.role]="trendingHasPreview(s) ? 'button' : null"
+                                                            [attr.aria-label]="trendingHasPreview(s) ? (trendingIsPlaying(s) ? 'Stop preview' : 'Play a 30-second preview') : null"
+                                                            (click)="trendingHasPreview(s) && toggleTrendingPreview(s)"
+                                                        >
+                                                            <span class="m-trend__tile m-sp__ghosttile" [style.background]="trendingTile(s)">
+                                                                @if (trendingArt(s); as art) {
+                                                                    <img [src]="art" alt="" loading="lazy" decoding="async" />
+                                                                } @else {
+                                                                    <i icon="note"></i>
+                                                                }
+                                                                @if (trendingHasPreview(s)) {
+                                                                    <span class="m-trend__play">
+                                                                        @if (trendingIsPlaying(s)) {
+                                                                            <i [icon]="trendingPreviewStarting ? 'spinner' : 'stop'"></i>
+                                                                        } @else {
+                                                                            <i icon="play"></i>
+                                                                        }
+                                                                    </span>
+                                                                }
+                                                                @if (trendingIsPlaying(s)) {
+                                                                    <span class="m-trend__bar" [style.width.%]="trendingPreviewProgress * 100"></span>
+                                                                }
+                                                            </span>
+                                                            <span class="m-trend__text">
+                                                                <span class="m-trend__title" dir="auto">{{ s.title }}</span>
+                                                                <span class="m-trend__artist" dir="auto">{{ s.artist }}</span>
+                                                            </span>
+                                                        </div>
+                                                    }
+                                                    @if (!spotifyMissingAll && missing.length > 5) {
+                                                        <button class="m-sp__more" (click)="spotifyMissingAll = true">Show all {{ missing.length }}</button>
+                                                    }
+                                                    <div class="m-xfer__note">Add them to your phone and tap Sync: they slot into their place.</div>
+                                                </div>
+                                            }
                                         }
                                     }
                                 }
-                            }
+                            </div>
                         </div>
                     </app-mobile-track-list>
                 }
@@ -702,14 +761,10 @@
                     </div>
                 </div>
                 <button class="m-iconbtn m-iconbtn--big" [attr.aria-label]="playback.canPause ? 'Pause' : 'Play'" (click)="$event.stopPropagation(); togglePlayAsync()">
-                    @if (playback.canPause) {
-                        <svg class="m-mini__icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2" /><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2" /></svg>
-                    } @else {
-                        <svg class="m-mini__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a.8.8 0 0 0 1.2.7l12-7.5a.8.8 0 0 0 0-1.4l-12-7.5A.8.8 0 0 0 7 4.5z" /></svg>
-                    }
+                    <i [icon]="playback.canPause ? 'pause' : 'play'"></i>
                 </button>
-                <button class="m-iconbtn m-mini__next" aria-label="Next" (click)="$event.stopPropagation(); playback.playNextAsync()">
-                    <svg class="m-mini__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.3v13.4a.8.8 0 0 0 1.2.7l9.8-6.7a.8.8 0 0 0 0-1.4L6.2 4.6A.8.8 0 0 0 5 5.3z" /><rect x="17.5" y="4.5" width="2.4" height="15" rx="1" /></svg>
+                <button class="m-iconbtn m-iconbtn--big m-mini__next" aria-label="Next" (click)="$event.stopPropagation(); playback.playNextAsync()">
+                    <i icon="next"></i>
                 </button>
             </div>
         }
@@ -743,6 +798,8 @@
             (addToPlaylist)="addToPlaylistTracks = [$event]"
             (songVolume)="songVolumeTrack = $event"
             (sleepTimer)="sleepTimerOpen = true"
+            (menu)="openQueueMenu($event)"
+            (removed)="showToast($event.text, $event.undo)"
         ></app-mobile-now-playing>
     }
 
@@ -758,22 +815,25 @@
                 </div>
             </div>
             <div class="m-sheet__group">
-            <button class="m-sheet__item" (click)="menuActionAsync('play')"><i class="las la-play"></i> Play</button>
-            <button class="m-sheet__item" (click)="menuActionAsync('next')"><i class="las la-level-down-alt"></i> Play next</button>
-            <button class="m-sheet__item" (click)="menuActionAsync('queue')"><i class="las la-stream"></i> Add to queue</button>
-            <button class="m-sheet__item" (click)="menuActionAsync('playlist')"><i class="las la-plus"></i> Add to playlist…</button>
+            <button class="m-sheet__item" (click)="menuActionAsync('play')"><i icon="play"></i> Play</button>
+            <button class="m-sheet__item" (click)="menuActionAsync('next')"><i icon="play-next"></i> Play next</button>
+            <button class="m-sheet__item" (click)="menuActionAsync('queue')"><i icon="queue"></i> Add to queue</button>
+            <button class="m-sheet__item" (click)="menuActionAsync('playlist')"><i icon="playlist-add"></i> Add to playlist…</button>
             </div>
             <div class="m-sheet__group">
             <button class="m-sheet__item" (click)="menuActionAsync('love')">
-                <i class="las la-heart"></i> {{ m.track.love === 1 ? 'remove from favorites' : 'add to favorites' }}
+                <i [icon]="m.track.love === 1 ? 'heart' : 'heart-outline'"></i> {{ m.track.love === 1 ? 'Remove from favorites' : 'Add to favorites' }}
             </button>
-            <button class="m-sheet__item" (click)="menuActionAsync('album')"><i class="las la-compact-disc"></i> Go to album</button>
-            <button class="m-sheet__item" (click)="menuActionAsync('artist')"><i class="las la-microphone"></i> Go to artist</button>
+            <button class="m-sheet__item" (click)="menuActionAsync('album')"><i icon="album"></i> Go to album</button>
+            <button class="m-sheet__item" (click)="menuActionAsync('artist')"><i icon="artist"></i> Go to artist</button>
             <button class="m-sheet__item" (click)="menuActionAsync('volume')">
-                <i class="las la-volume-up"></i> song volume…<span class="m-sheet__value">{{ songVolumes.get(m.track.path) }}%</span>
+                <i icon="volume"></i> Song volume…<span class="m-sheet__value">{{ songVolumes.get(m.track.path) }}%</span>
             </button>
+            @if (m.inQueue && m.track !== playback.currentTrack) {
+                <button class="m-sheet__item" (click)="menuActionAsync('unqueue')"><i icon="playlist-remove"></i> Remove from queue</button>
+            }
             @if (m.playlist && !m.playlist.isSmartPlaylist) {
-                <button class="m-sheet__item m-sheet__item--danger" (click)="menuActionAsync('remove')"><i class="las la-minus-circle"></i> Remove from this playlist</button>
+                <button class="m-sheet__item m-sheet__item--danger" (click)="menuActionAsync('remove')"><i icon="playlist-remove"></i> Remove from this playlist</button>
             }
             </div>
         </div>
@@ -795,15 +855,15 @@
             <div class="m-sheet__handle"></div>
             <div class="m-sheet__header"><span>Add a playlist</span></div>
             <button class="m-sheet__item m-addpl" (click)="addPlaylistOpen = false; newPlaylistAsync()">
-                <span class="m-addpl__icon"><i class="las la-plus"></i></span>
+                <span class="m-addpl__icon"><i icon="plus"></i></span>
                 <span class="m-row__text"><span class="m-row__title">New playlist</span><span class="m-row__sub">Pick the songs yourself</span></span>
             </button>
             <button class="m-sheet__item m-addpl" (click)="addPlaylistOpen = false; newSmartPlaylistAsync()">
-                <span class="m-addpl__icon"><i class="las la-magic"></i></span>
+                <span class="m-addpl__icon"><i icon="smart"></i></span>
                 <span class="m-row__text"><span class="m-row__title">New smart playlist</span><span class="m-row__sub">Fills itself from rules you set</span></span>
             </button>
             <button class="m-sheet__item m-addpl" (click)="addPlaylistOpen = false; playlistFileInput.click()">
-                <span class="m-addpl__icon"><i class="las la-file-import"></i></span>
+                <span class="m-addpl__icon"><i icon="file-import"></i></span>
                 <span class="m-row__text"><span class="m-row__title">Import from a file</span><span class="m-row__sub">A .json, .m3u or .csv from another phone, computer or app</span></span>
             </button>
             <button class="m-sheet__item m-addpl" (click)="openSpotifyImport()">
@@ -838,7 +898,12 @@
         ></app-mobile-spotify-sync>
     }
 
-    @if (toast) {
-        <div class="m-toast">{{ toast }}</div>
+    @if (toast; as t) {
+        <div class="m-toast" role="status" [class.has-action]="!!t.undo" [style.bottom.px]="t.bottom">
+            <span>{{ t.text }}</span>
+            @if (t.undo; as undo) {
+                <button (click)="toast = undefined; undo()">Undo</button>
+            }
+        </div>
     }
 </div>

@@ -22,6 +22,9 @@ export function slidePages(zone: NgZone, direction: 'open' | 'back'): void {
     copy.setAttribute('aria-hidden', 'true');
     copy.inert = true;
     parts.forEach((part) => copy.append(part.cloneNode(true)));
+    // A copied text box is empty: put back what was typed.
+    const typed = parts.flatMap((part) => Array.from(part.querySelectorAll('input')));
+    copy.querySelectorAll('input').forEach((input, i) => (input.value = typed[i].value));
     // The covers are already loaded: show them in the copy's first frame.
     copy.querySelectorAll('img').forEach((img) => {
         img.loading = 'eager';

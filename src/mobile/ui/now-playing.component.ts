@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, ElementRef, EventEmitter, NgZone, OnDestroy, OnInit, Output } from '@angular/core';
+import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, EventEmitter, NgZone, OnDestroy, OnInit, Output } from '@angular/core';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import { Subscription } from 'rxjs';
 import { PlaybackService } from '../../app/services/playback/playback.service';
@@ -18,6 +18,10 @@ import { Constants } from '../../app/common/application/constants';
 import { toFileUrl } from '../../app/common/utils/file-url';
 import { Glide, glide, Look, prefersLessMotion } from './glide';
 import { ArtPalette, artPalette, isLightColor, mainColor } from './art-colors';
+import { IconComponent } from './icon.component';
+import { SwipeAwayDirective } from './swipe-away.directive';
+import { dragDownToClose } from './drag-down';
+import { TrackMenuRequest } from './track-list.component';
 
 type Panel = 'cover' | 'lyrics' | 'queue';
 
@@ -25,11 +29,11 @@ type Panel = 'cover' | 'lyrics' | 'queue';
 @Component({
     selector: 'app-mobile-now-playing',
     standalone: true,
-    imports: [MobileAlbumArtComponent, CdkDropList, CdkDrag, CdkDragHandle],
+    imports: [IconComponent, MobileAlbumArtComponent, CdkDropList, CdkDrag, CdkDragHandle, SwipeAwayDirective],
     template: `
         <div class="m-np" [class.m-np--art]="!!art" [style]="artStyle">
             <div class="m-np__top">
-                <button class="m-iconbtn" aria-label="Close" (click)="slideClosed()"><i class="las la-angle-down"></i></button>
+                <button class="m-iconbtn" aria-label="Close" (click)="slideClosed()"><i icon="down"></i></button>
                 <div class="m-np__heading">
                     @if (panel === 'cover') {
                         <span class="m-np__label">Now playing</span>
@@ -38,10 +42,10 @@ type Panel = 'cover' | 'lyrics' | 'queue';
                         <span class="m-np__from">{{ panel === 'lyrics' ? 'Lyrics' : 'Queue' }}</span>
                     }
                     @if (sleep.isOn) {
-                        <button class="m-np__sleep" (click)="sleepTimer.emit()"><i class="las la-moon"></i>{{ sleep.statusText }}</button>
+                        <button class="m-np__sleep" (click)="sleepTimer.emit()"><i icon="sleep"></i>{{ sleep.statusText }}</button>
                     }
                 </div>
-                <button class="m-iconbtn" aria-label="Add to playlist" (click)="track && addToPlaylist.emit(track)"><i class="las la-plus"></i></button>
+                <button class="m-iconbtn" aria-label="Add to playlist" (click)="track && addToPlaylist.emit(track)"><i icon="playlist-add"></i></button>
             </div>
 
             @if (track; as t) {
@@ -59,7 +63,7 @@ type Panel = 'cover' | 'lyrics' | 'queue';
                                 >
                                     @if (lyricsNeedAccess && !mobileLyrics.promptDismissed) {
                                         <div class="m-lyrics__access">
-                                            <i class="las la-folder-open"></i>
+                                            <i icon="folder-open"></i>
                                             <div>
                                                 <div>Synced lyrics from the .lrc files beside your songs need access to your Music folder.</div>
                                                 <div class="m-lyrics__access-buttons">
@@ -105,31 +109,43 @@ type Panel = 'cover' | 'lyrics' | 'queue';
                                     [class.is-dragging]="dragging"
                                     (cdkDropListDropped)="moveInQueue($event)"
                                 >
-                                    @for (q of playback.playbackQueue.tracks; track q.path + $index; let i = $index) {
+                                    @let current = queueIndex;
+                                    @for (q of queue; track q.path + $index; let i = $index) {
+                                        <!-- Swipe a song away to remove it; hold it for its menu. -->
                                         <div
-                                            class="m-track"
+                                            class="m-track m-swipe"
                                             cdkDrag
                                             cdkDragPreviewContainer="parent"
                                             cdkDragBoundary=".m-np__queue"
                                             (cdkDragStarted)="dragging = true"
-                                            [class.m-track--playing]="q.path === t.path"
+                                            [class.m-track--playing]="i === current"
+                                            [class.is-played]="i < current"
+                                            [appSwipeAway]="i !== current"
+                                            (swipedAway)="removeFromQueue(q)"
                                             (click)="playQueued(q)"
+                                            (contextmenu)="openQueueMenu($event, q, i)"
                                         >
-                                            <div class="m-track__lead">{{ i + 1 }}</div>
-                                            <div class="m-track__text">
-                                                <div class="m-track__title">{{ q.title }}</div>
-                                                <div class="m-track__sub">
-                                                    @if (volumeBadge(q); as b) {
-                                                        <span class="m-volbadge"><i class="las la-volume-up"></i>{{ b }}</span>
+                                            <div class="m-swipe__behind" aria-hidden="true"><i icon="delete"></i></div>
+                                            <div class="m-swipe__front">
+                                                <div class="m-track__lead">
+                                                    @if (i === current) {
+                                                        <i icon="volume"></i>
+                                                    } @else {
+                                                        {{ i + 1 }}
                                                     }
-                                                    {{ library.performerOf(q) }}
                                                 </div>
-                                            </div>
-                                            <button class="m-iconbtn" aria-label="Remove from queue" (click)="$event.stopPropagation(); playback.removeFromQueue([q])">
-                                                <i class="las la-times"></i>
-                                            </button>
-                                            <div class="m-np__grip" cdkDragHandle aria-label="Drag to move" (click)="$event.stopPropagation()">
-                                                <i class="las la-grip-lines"></i>
+                                                <div class="m-track__text">
+                                                    <div class="m-track__title">{{ q.title }}</div>
+                                                    <div class="m-track__sub">
+                                                        @if (volumeBadge(q); as b) {
+                                                            <span class="m-volbadge"><i icon="volume"></i>{{ b }}</span>
+                                                        }
+                                                        {{ library.performerOf(q) }}
+                                                    </div>
+                                                </div>
+                                                <div class="m-np__grip" cdkDragHandle data-no-swipe aria-label="Drag to move" (click)="$event.stopPropagation()">
+                                                    <i icon="grip"></i>
+                                                </div>
                                             </div>
                                         </div>
                                     }
@@ -144,14 +160,15 @@ type Panel = 'cover' | 'lyrics' | 'queue';
                         <div class="m-np__title">{{ t.title }}</div>
                         <div class="m-np__sub">{{ library.performerOf(t) }}</div>
                     </div>
-                    <button class="m-iconbtn m-iconbtn--accent" [attr.aria-label]="t.love === 1 ? 'Remove from favorites' : 'Add to favorites'" (click)="bridge.toggleLove(t)">
-                        <i class="la-heart" [class.las]="t.love === 1" [class.lar]="t.love !== 1"></i>
+                    <button class="m-iconbtn m-iconbtn--accent" [attr.aria-label]="t.love === 1 ? 'Remove from favorites' : 'Add to favorites'" (click)="toggleLove(t)">
+                        <i [icon]="t.love === 1 ? 'heart' : 'heart-outline'"></i>
                     </button>
                 </div>
 
                 <div class="m-np__progress">
                     <input
                         type="range"
+                        [style.--fill.%]="(seeking ?? pendingSeek ?? sliderValue) / 10"
                         min="0"
                         max="1000"
                         [value]="seeking ?? pendingSeek ?? sliderValue"
@@ -166,14 +183,14 @@ type Panel = 'cover' | 'lyrics' | 'queue';
                 </div>
 
                 <div class="m-np__controls">
-                    <button class="m-iconbtn" [class.is-on]="playback.isShuffled" aria-label="Shuffle" (click)="playback.toggleIsShuffled()"><i class="las la-random"></i></button>
-                    <button class="m-iconbtn m-iconbtn--big" aria-label="Previous" (click)="playback.playPreviousAsync()"><i class="las la-step-backward"></i></button>
+                    <button class="m-iconbtn" [class.is-on]="playback.isShuffled" [attr.aria-pressed]="playback.isShuffled" aria-label="Shuffle" (click)="playback.toggleIsShuffled()"><i icon="shuffle"></i></button>
+                    <button class="m-iconbtn m-iconbtn--big" aria-label="Previous" (click)="playback.playPreviousAsync()"><i icon="previous"></i></button>
                     <button class="m-play" [attr.aria-label]="playback.canPause ? 'Pause' : 'Play'" (click)="playback.togglePlaybackAsync()">
-                        <i class="las" [class.la-pause]="playback.canPause" [class.la-play]="!playback.canPause"></i>
+                        <i [icon]="playback.canPause ? 'pause' : 'play'"></i>
                     </button>
-                    <button class="m-iconbtn m-iconbtn--big" aria-label="Next" (click)="playback.playNextAsync()"><i class="las la-step-forward"></i></button>
-                    <button class="m-iconbtn" [class.is-on]="playback.loopMode !== loopNone" aria-label="Repeat" (click)="playback.toggleLoopMode()">
-                        <i class="las la-redo-alt"></i>@if (playback.loopMode === loopOne) {<sup>1</sup>}
+                    <button class="m-iconbtn m-iconbtn--big" aria-label="Next" (click)="playback.playNextAsync()"><i icon="next"></i></button>
+                    <button class="m-iconbtn" [class.is-on]="playback.loopMode !== loopNone" [attr.aria-label]="repeatLabel" (click)="playback.toggleLoopMode()">
+                        <i [icon]="playback.loopMode === loopOne ? 'repeat-one' : 'repeat'"></i>
                     </button>
                 </div>
 
@@ -184,24 +201,28 @@ type Panel = 'cover' | 'lyrics' | 'queue';
                         [attr.aria-label]="sleep.isOn ? 'Sleep timer, ' + sleep.statusText : 'Sleep timer'"
                         (click)="sleepTimer.emit()"
                     >
-                        <i class="las la-moon"></i>
+                        <i icon="sleep"></i>
                     </button>
                     <div class="m-header__spacer"></div>
-                    <button [class.is-on]="panel === 'lyrics'" aria-label="Lyrics" (click)="togglePanel('lyrics')"><i class="las la-microphone-alt"></i></button>
-                    <button [class.is-on]="songVolumes.isAdjusted(t.path)" aria-label="Song volume" (click)="songVolume.emit(t)"><i class="las la-volume-up"></i></button>
-                    <button [class.is-on]="panel === 'queue'" aria-label="Queue" (click)="togglePanel('queue')"><i class="las la-stream"></i></button>
+                    <button [class.is-on]="panel === 'lyrics'" aria-label="Lyrics" (click)="togglePanel('lyrics')"><i icon="lyrics"></i></button>
+                    <button [class.is-on]="songVolumes.isAdjusted(t.path)" aria-label="Song volume" (click)="songVolume.emit(t)"><i icon="volume"></i></button>
+                    <button [class.is-on]="panel === 'queue'" aria-label="Queue" (click)="togglePanel('queue')"><i icon="queue"></i></button>
                 </div>
             }
         </div>
     `,
 })
-export class MobileNowPlayingComponent implements OnInit, OnDestroy {
+export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestroy {
     @Output() public close: EventEmitter<void> = new EventEmitter();
     @Output() public addToPlaylist: EventEmitter<TrackModel> = new EventEmitter();
     /** Open the song volume sheet for this song. */
     @Output() public songVolume: EventEmitter<TrackModel> = new EventEmitter();
     /** Open the sleep timer sheet. */
     @Output() public sleepTimer: EventEmitter<void> = new EventEmitter();
+    /** Open the song menu for a song in the queue. */
+    @Output() public menu: EventEmitter<TrackMenuRequest> = new EventEmitter();
+    /** A song was swiped out of the queue; `undo` puts it back. */
+    @Output() public removed: EventEmitter<{ text: string; undo: () => void }> = new EventEmitter();
 
     public panel: Panel = 'cover';
     /** The panel on screen: behind `panel` while the old one is still sliding down. */
@@ -211,6 +232,7 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
     /** The panel on its way up (to 1) or down (to 0). */
     private panelGlide?: Glide;
     private closing?: Glide;
+    private stopDragging?: () => void;
     public progress: PlaybackProgress = new PlaybackProgress(0, 0);
     public seeking?: number;
     // Where the slider was let go, held until playback reports the new position.
@@ -308,6 +330,38 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         }
     }
 
+    /** The queue in playing order, and where the playing song is in it (-1 when it isn't). */
+    public get queue(): TrackModel[] {
+        return this.playback.playbackQueue.tracks;
+    }
+
+    public get queueIndex(): number {
+        const queue = this.queue;
+        const playing = this.track;
+        const same = queue.findIndex((q) => q === playing);
+        return same >= 0 ? same : queue.findIndex((q) => q.path === playing?.path);
+    }
+
+    public removeFromQueue(q: TrackModel): void {
+        this.removed.emit({ text: `Removed “${q.title}”`, undo: this.playback.removeFromQueueWithUndo(q) });
+    }
+
+    /** Holding a song opens its menu, but not by the handle: that hold is the start of moving it. */
+    public openQueueMenu(e: Event, track: TrackModel, index: number): void {
+        e.preventDefault();
+        if (this.dragging || (e.target as Element).closest('.m-np__grip')) return;
+        this.menu.emit({ track, index });
+    }
+
+    public toggleLove(t: TrackModel): void {
+        this.bridge.tapHeart(t);
+    }
+
+    public get repeatLabel(): string {
+        if (this.playback.loopMode === LoopMode.One) return 'Repeat: this song';
+        return this.playback.loopMode === LoopMode.All ? 'Repeat: all' : 'Repeat: off';
+    }
+
     /** "140%" next to songs whose own volume was changed, if the badges are switched on. */
     public volumeBadge(t: TrackModel): string {
         return this.mobileSettings.songVolumeBadges && this.songVolumes.isAdjusted(t.path) ? `${this.songVolumes.get(t.path)}%` : '';
@@ -353,7 +407,22 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         });
     }
 
+    public ngAfterViewInit(): void {
+        const screen = this.host.nativeElement.querySelector<HTMLElement>('.m-np');
+        if (!screen) return;
+        this.zone.runOutsideAngular(() => {
+            this.stopDragging = dragDownToClose({
+                area: screen,
+                moving: screen,
+                // With lyrics or the queue up, a finger in the middle scrolls them; the top bar still closes.
+                mayStart: (target) => !target.closest('input') && (this.panel === 'cover' || target.closest('.m-np__top') != undefined),
+                close: (at) => this.zone.run(() => this.slideClosed(at)),
+            });
+        });
+    }
+
     public ngOnDestroy(): void {
+        this.stopDragging?.();
         this.subscriptions.unsubscribe();
         this.removeBack?.();
         this.stopLyricsClock();
@@ -361,8 +430,8 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         this.closing?.stop();
     }
 
-    /** Slides the whole screen down, then closes it. */
-    public slideClosed(): void {
+    /** Slides the whole screen down, then closes it. `from`: how far a finger has pulled it down already (0 to 1). */
+    public slideClosed(from: number = 0): void {
         if (this.closing) return;
         const el = this.host.nativeElement.querySelector<HTMLElement>('.m-np');
         if (!el) {
@@ -374,9 +443,9 @@ export class MobileNowPlayingComponent implements OnInit, OnDestroy {
         this.zone.runOutsideAngular(() => {
             this.closing = glide(
                 [[el, (p) => (fade ? { opacity: 1 - p } : { transform: `translate3d(0, ${height * p}px, 0)` })]],
-                0,
+                from,
                 1,
-                fade ? 180 : 380,
+                fade ? 180 : 380 - 140 * from,
                 () => this.zone.run(() => this.close.emit()),
             );
         });

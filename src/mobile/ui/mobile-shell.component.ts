@@ -26,6 +26,11 @@ import { SongVolumeService } from './song-volume.service';
 import { MobileSettingsComponent } from './settings.component';
 import { MobileAddToPlaylistComponent } from './add-to-playlist.component';
 import { MobileNowPlayingComponent } from './now-playing.component';
+import { MobileSearchComponent, SearchHit, SearchScope } from './search.component';
+import { SheetDirective } from './sheet.directive';
+import { SONG_SORTS, SongSort, sortSongs } from './song-sort';
+import { ROWS, textScaleStyles } from './text-scale';
+import { IconComponent } from './icon.component';
 import { slidePages } from './page-slide';
 import { MobileAlbumArtComponent } from './album-art.component';
 import { MetadataLookupService } from './metadata-lookup.service';
@@ -78,8 +83,17 @@ interface Shortcut {
     covers: TrackModel[];
 }
 
+/** The message at the bottom of the screen, with a way back when there is one. */
+interface Toast {
+    text: string;
+    undo?: () => void;
+    /** Px from the bottom, when it has to clear the player's title and controls. */
+    bottom?: number;
+}
+
 type View =
     | { kind: 'root' }
+    | { kind: 'search' }
     | { kind: 'album'; album: AlbumModel; tracks: TrackModel[] }
     | { kind: 'artist'; artist: MobileArtist; albums: AlbumModel[] }
     | { kind: 'genre'; genre: GenreModel; tracks: TrackModel[] }
@@ -92,6 +106,9 @@ type View =
     selector: 'app-mobile-shell',
     standalone: true,
     imports: [
+        IconComponent,
+        SheetDirective,
+        MobileSearchComponent,
         MobilePlaylistArtComponent,
         MobileTrackListComponent,
         MobileStatsComponent,
@@ -116,8 +133,12 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     private openTab: Tab = 'home';
     public libraryTab: LibraryTab = 'playlists';
     public visitedTabs: Set<LibraryTab> = new Set(['playlists']);
-    // Height of one row of album covers: two per row, square covers plus title and artist.
-    public albumRowHeight: number = Math.round((Math.min(window.innerWidth, 600) - 44) / 2 + 58);
+    /** Album covers per row, and the height of a row: square covers plus title and artist. */
+    public albumColumns: number = 2;
+    public albumRowHeight: number = 250;
+    public readonly rowHeight: number = ROWS.row;
+    /** How big the phone draws text, for the styles. */
+    public readonly textScale: Record<string, string> = textScaleStyles();
     public readonly libraryTabs: LibraryTab[] = ['playlists', 'albums', 'artists', 'songs', 'genres', 'folders'];
     public stacks: Record<Tab, View[]> = {
         home: [{ kind: 'root' }],
@@ -138,7 +159,12 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     private lightTheme?: boolean;
 
     public search: string = '';
-    public showSearch: boolean = false;
+    /** What the search page shows: a bit of everything, or one kind. */
+    public searchScope: SearchScope = 'all';
+    @ViewChild('searchInput') private searchInput?: ElementRef<HTMLInputElement>;
+    @ViewChild('mainArea', { static: true }) private mainArea!: ElementRef<HTMLElement>;
+    /** The page's big title has scrolled out of view, so the bar at the top shows it. */
+    public pageScrolled: boolean = false;
     public playlists: PlaylistModel[] = [];
     /** Songs whose covers make up each playlist's picture, by playlist path. */
     public playlistCovers = new Map<string, TrackModel[]>();
@@ -168,9 +194,9 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     /** The "Add a playlist" sheet: new, smart or import. */
     public addPlaylistOpen: boolean = false;
     @ViewChild('playlistFileInput') public playlistFileInput?: ElementRef<HTMLInputElement>;
-    public menu: { track: TrackModel; list: TrackModel[]; index: number; playlist?: PlaylistModel } | undefined;
+    public menu: { track: TrackModel; list: TrackModel[]; index: number; playlist?: PlaylistModel; inQueue?: boolean } | undefined;
     public progress: PlaybackProgress = new PlaybackProgress(0, 0);
-    public toast: string = '';
+    public toast: Toast | undefined;
     private toastTimer?: ReturnType<typeof setTimeout>;
     private subscriptions: Subscription = new Subscription();
     private removeBack?: () => void;
@@ -205,6 +231,12 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     public async ngOnInit(): Promise<void> {
         this.library.reload();
+        this.layoutAlbums();
+        this.zone.runOutsideAngular(() => {
+            // Scroll events don't travel up, but they can be caught on the way down.
+            this.mainArea.nativeElement.addEventListener('scroll', this.onMainScroll, { capture: true, passive: true });
+            window.addEventListener('resize', this.onResize);
+        });
         // All playlists live in one folder on the phone; dialogs save new ones there.
         this.playlistService.setActivePlaylistFolder([new PlaylistFolderModel('', this.playlistService.playlistsParentFolderPath, false)]);
         await this.loadPlaylistsAsync();
@@ -291,6 +323,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     public ngOnDestroy(): void {
         window.removeEventListener('online', this.onOnline);
+        window.removeEventListener('resize', this.onResize);
+        this.mainArea.nativeElement.removeEventListener('scroll', this.onMainScroll, { capture: true });
         clearInterval(this.scanRefresh);
         this.subscriptions.unsubscribe();
         this.removeBack?.();
@@ -316,6 +350,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         if (tab === this.openTab) return;
         const forward = NAV_ORDER.indexOf(tab) > NAV_ORDER.indexOf(this.openTab);
         this.openTab = tab;
+        this.pageScrolled = false;
         this.slidePageIn(forward);
     }
 
@@ -337,6 +372,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public selectTab(tab: Tab): void {
         if (this.tab === tab) {
             this.stacks[tab] = [{ kind: 'root' }];
+            this.pageScrolled = false;
         }
         if (tab !== 'library') this.justImported = '';
         // A preview stops when you leave the screen it was started on.
@@ -350,29 +386,66 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             this.mixesService.refresh();
         }
         this.tab = tab;
-        this.showSearch = false;
-        this.search = '';
     }
 
-    /** The library's search button: slides the search box in (on a list it can filter) or out. */
-    public toggleSearch(input: HTMLInputElement): void {
+    /** The library's search button: a page that looks through everything at once. */
+    public openSearch(): void {
         this.search = '';
-        input.value = '';
-        if (this.showSearch) {
-            this.showSearch = false;
-            input.blur();
-            return;
+        this.searchScope = 'all';
+        this.push({ kind: 'search' });
+        // Once the box is on the page, so the keyboard comes up with it.
+        setTimeout(() => this.searchInput?.nativeElement.focus(), 60);
+    }
+
+    /** Opens something the search found; Back returns to the results. */
+    public openHit(hit: SearchHit): void {
+        this.searchInput?.nativeElement.blur();
+        switch (hit.kind) {
+            case 'artist':
+                this.openArtist(hit.artist);
+                break;
+            case 'album':
+                this.openAlbum(hit.album);
+                break;
+            case 'genre':
+                this.openGenre(hit.genre);
+                break;
+            case 'favorites':
+                this.openFavorites();
+                break;
+            case 'playlist':
+                void this.openPlaylistAsync(hit.playlist);
+                break;
         }
-        if (this.libraryTab === 'playlists' || this.libraryTab === 'folders') this.selectLibraryTab('songs');
-        this.showSearch = true;
-        // After the box has started to open, so the keyboard comes up with it.
-        setTimeout(() => input.focus(), 60);
     }
 
     public push(view: View): void {
         slidePages(this.zone, 'open');
         this.stacks[this.tab] = [...this.stacks[this.tab], view];
-        this.showSearch = false;
+        this.pageScrolled = false;
+    }
+
+    private onMainScroll = (): void => {
+        const main = this.mainArea.nativeElement;
+        const title = main.querySelector('.m-hero__title');
+        // Beside the songs (phone on its side) the title doesn't scroll away.
+        const scrolled = title != undefined && title.getBoundingClientRect().bottom < main.getBoundingClientRect().top;
+        if (scrolled !== this.pageScrolled) this.zone.run(() => (this.pageScrolled = scrolled));
+    };
+
+    private onResize = (): void => {
+        const before = `${this.albumColumns}|${this.albumRowHeight}`;
+        this.layoutAlbums();
+        if (`${this.albumColumns}|${this.albumRowHeight}` !== before) this.zone.run(() => this.cd.markForCheck());
+        this.onMainScroll();
+    };
+
+    /** Two covers across on a phone held upright, more when there's room. */
+    private layoutAlbums(): void {
+        const width = (this.mainArea.nativeElement.clientWidth || window.innerWidth) - 32;
+        const gap = 12;
+        this.albumColumns = Math.max(2, Math.floor((width + gap) / (170 + gap)));
+        this.albumRowHeight = Math.round((width - gap * (this.albumColumns - 1)) / this.albumColumns + ROWS.card);
     }
 
     /** Handles the Android back button. Returns false when there's nothing left to close. */
@@ -410,14 +483,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             else this.nowPlayingOpen = false;
             return true;
         }
-        if (this.showSearch) {
-            this.showSearch = false;
-            this.search = '';
-            return true;
-        }
         if (this.canGoBack) {
             slidePages(this.zone, 'back');
             this.stacks[this.tab] = this.stacks[this.tab].slice(0, -1);
+            this.pageScrolled = false;
             this.trendingPreviews.stop();
             return true;
         }
@@ -481,19 +550,12 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         await this.loadPlaylistsAsync();
     }
 
-    // ---- Lists, filtered by the search box ----
+    // ---- Lists ----
 
-    private matches(...texts: string[]): boolean {
-        const q = this.search.trim().toLocaleLowerCase();
-        if (!q) return true;
-        return texts.some((t) => (t ?? '').toLocaleLowerCase().includes(q));
-    }
-
-    // The lists are rebuilt only when the library or the search text changes, not on every
+    // The lists are rebuilt only when the library changes, not on every
     // screen update (progress updates arrive twice a second).
     private memo = new Map<string, { key: string; value: unknown }>();
-    private cached<T>(name: string, build: () => T): T {
-        const key = `${this.library.version}|${this.search}`;
+    private cached<T>(name: string, build: () => T, key: string = String(this.library.version)): T {
         const hit = this.memo.get(name);
         if (hit && hit.key === key) return hit.value as T;
         const value = build();
@@ -501,22 +563,37 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return value;
     }
 
-    public get filteredAlbums(): AlbumModel[] {
-        return this.cached('albums', () => this.library.albums.filter((a) => this.matches(a.albumTitle, a.albumArtist)));
+    /** Every song, in the order picked above the list. */
+    public get songs(): TrackModel[] {
+        const sort = this.songSort;
+        return this.cached(`songs ${sort}`, () => sortSongs(this.library.tracks, sort, (t) => this.library.performerOf(t)) as TrackModel[]);
     }
 
-    public get filteredArtists(): MobileArtist[] {
-        return this.cached('artists', () => this.library.artists.filter((a) => this.matches(a.name)));
+    public readonly songSorts = SONG_SORTS;
+    public sortMenuOpen: boolean = false;
+
+    public get songSort(): SongSort {
+        return this.settingsStore.songSort;
     }
 
-    public get filteredTracks(): TrackModel[] {
-        return this.cached('tracks', () =>
-            !this.search.trim() ? this.library.tracks : this.library.tracks.filter((t) => this.matches(t.title, t.artists, t.albumTitle, t.albumArtists)),
-        );
+    public get songSortLabel(): string {
+        return SONG_SORTS.find((s) => s.id === this.songSort)?.label ?? '';
+    }
+
+    public setSongSort(sort: SongSort): void {
+        this.sortMenuOpen = false;
+        if (sort === this.songSort) return;
+        this.settingsStore.songSort = sort;
+        // A new order starts at its top.
+        this.mainArea.nativeElement.querySelector('.m-layer.is-on .m-tracklist-scroll')?.scrollTo({ top: 0 });
+    }
+
+    private get favoritesKey(): string {
+        return `${this.library.version}|${this.library.loveVersion}`;
     }
 
     public get favorites(): TrackModel[] {
-        return this.cached('favorites', () => this.library.favorites);
+        return this.cached('favorites', () => this.library.favorites, this.favoritesKey);
     }
 
     /** Mixes for Home (worked out only while it's showing). */
@@ -701,11 +778,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
      * (no cover over the screen that swallows the tap).
      */
     @HostListener('document:pointerdown', ['$event'])
-    public onDocumentPointerDownForTrendingMenu(e: Event): void {
-        if (!this.trendingMenu) return;
+    public onDocumentPointerDownForMenus(e: Event): void {
         const t = e.target as Element | null;
-        if (t?.closest?.('.m-trend__menu, .m-trend__opener')) return;
-        this.trendingMenu = undefined;
+        if (this.sortMenuOpen && !t?.closest?.('.m-sort')) this.sortMenuOpen = false;
+        if (this.trendingMenu && !t?.closest?.('.m-trend__menu, .m-trend__opener')) this.trendingMenu = undefined;
     }
 
     /** The year that's picked; this year when none was. */
@@ -750,7 +826,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 title: 'Favorites',
                 kind: 'favorites',
                 count: this.favorites.length,
-                covers: this.cached('favoriteCovers', () => mosaicTracks(this.favorites)),
+                covers: this.cached('favoriteCovers', () => mosaicTracks(this.favorites), this.favoritesKey),
             },
         ];
         const onRepeat = this.mixes?.onRepeat;
@@ -794,32 +870,68 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return kind === 'album' || kind === 'artist' || kind === 'genre' || kind === 'playlist' || kind === 'mix' || kind === 'favorites';
     }
 
-    /** The color at the top of an album, artist, genre, playlist or mix page. */
-    public get pageTint(): string {
+    /** The colors of an album, artist, genre, playlist or mix page: its top, and its play button. */
+    public get pagePalette(): ArtPalette | undefined {
         const v = this.view;
-        let p: ArtPalette | undefined;
         switch (v.kind) {
             case 'album':
-                p = this.paletteFor(v.tracks[0]);
-                break;
-            case 'artist':
-                p = this.paletteFor(v.artist.tracks[0]);
-                break;
             case 'playlist':
-                p = this.paletteFor(v.tracks[0]);
-                break;
+                return this.paletteFor(v.tracks[0]);
+            case 'artist':
+                return this.paletteFor(v.artist.tracks[0]);
             case 'genre':
                 // The genre's icon color, as on its tile.
-                p = this.tints.forColor(genreIcon(v.genre.displayName).color, this.isLight);
-                break;
+                return this.tints.forColor(genreIcon(v.genre.displayName).color, this.isLight);
             case 'mix':
-                p = this.tints.forColor(v.mix.colors[0], this.isLight);
-                break;
+                return this.tints.forColor(v.mix.colors[0], this.isLight);
             case 'favorites':
-                p = this.tints.forColor('#2f5bff', this.isLight);
-                break;
+                return this.tints.forColor('#2f5bff', this.isLight);
+            default:
+                return undefined;
         }
-        return p?.background ?? '';
+    }
+
+    /** The open page's name, for the bar at the top once its big title has scrolled away. */
+    public get pageName(): string {
+        const v = this.view;
+        switch (v.kind) {
+            case 'album':
+                return v.album.albumTitle;
+            case 'artist':
+                return v.artist.name;
+            case 'genre':
+                return v.genre.displayName;
+            case 'playlist':
+                return v.playlist.name;
+            case 'mix':
+                return v.mix.title;
+            case 'favorites':
+                return 'Favorites';
+            default:
+                return '';
+        }
+    }
+
+    /** The open page's songs, in the order its play button plays them. */
+    public get pageTracks(): TrackModel[] {
+        const v = this.view;
+        switch (v.kind) {
+            case 'album':
+            case 'genre':
+            case 'playlist':
+            case 'mix':
+                return v.tracks;
+            case 'artist':
+                return v.artist.tracks;
+            case 'favorites':
+                return this.favorites;
+            default:
+                return [];
+        }
+    }
+
+    public async playPageAsync(): Promise<void> {
+        await this.playListAsync(this.pageTracks, 0);
     }
 
     /** The mini player takes the color of the playing song's cover. */
@@ -874,12 +986,14 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.push({ kind: 'favorites' });
     }
 
-    public get filteredGenres(): GenreModel[] {
-        return this.cached('genres', () => this.library.genres.filter((g) => this.matches(g.displayName)));
-    }
-
     public trackCover = (t: TrackModel): string => this.library.coverFor(t);
     public trackArtist = (t: TrackModel): string => this.library.performerOf(t);
+    /** On an album's page the artist is above the songs already: only a different one is worth a line. */
+    public guestArtist = (t: TrackModel): string => {
+        const artist = this.library.performerOf(t);
+        const v = this.view;
+        return v.kind === 'album' && artist.toLocaleLowerCase() === v.album.albumArtist.toLocaleLowerCase() ? '' : artist;
+    };
     public trackArtistAlbum = (t: TrackModel): string => `${this.library.performerOf(t)} · ${t.albumTitle}`;
 
     public albumYear(album: AlbumModel): string {
@@ -1026,13 +1140,22 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.menu = { track: req.track, list, index: req.index, playlist };
     }
 
+    /** The same menu for a song held down in the queue. */
+    public openQueueMenu(req: TrackMenuRequest): void {
+        this.menu = { track: req.track, list: [req.track], index: 0, inQueue: true };
+    }
+
     public async menuActionAsync(action: string): Promise<void> {
         const m = this.menu;
         this.menu = undefined;
         if (!m) return;
         switch (action) {
             case 'play':
-                await this.playListAsync(m.list, m.index);
+                if (m.inQueue) await this.playback.playQueuedTrackAsync(m.track);
+                else await this.playListAsync(m.list, m.index);
+                break;
+            case 'unqueue':
+                this.showToast(`Removed “${m.track.title}”`, this.playback.removeFromQueueWithUndo(m.track));
                 break;
             case 'next':
                 await this.playback.playTracksNextAsync([m.track]);
@@ -1048,6 +1171,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             case 'album': {
                 const album = this.library.albums.find((a) => a.albumKey === m.track.albumKey);
                 if (album) {
+                    this.nowPlayingOpen = false;
                     this.tab = 'library';
                     this.openAlbum(album);
                 }
@@ -1057,6 +1181,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 const name = this.library.artistOf(m.track).toLocaleLowerCase();
                 const artist = this.library.artists.find((a) => a.name.toLocaleLowerCase() === name);
                 if (artist) {
+                    this.nowPlayingOpen = false;
                     this.tab = 'library';
                     this.openArtist(artist);
                 }
@@ -1070,17 +1195,23 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 break;
             case 'remove':
                 if (m.playlist) {
+                    const { path, name } = m.playlist;
+                    const before = [...m.list];
                     await this.playlistService.removeTracksFromPlaylistsAsync([m.track]);
-                    this.showToast(`Removed from ${m.playlist.name}`);
+                    this.showToast(`Removed from ${name}`, () => void this.playlistService.replacePlaylistTracksAsync(path, before));
                 }
                 break;
         }
     }
 
-    public showToast(text: string): void {
-        this.toast = text;
+    /** A message at the bottom for a moment; longer when it offers a way back. */
+    public showToast(text: string, undo?: () => void): void {
+        // Over the player, it sits between the queue and the song's title.
+        const app = document.querySelector('.m-app')?.getBoundingClientRect();
+        const title = this.nowPlayingOpen ? document.querySelector('.m-np__info')?.getBoundingClientRect() : undefined;
+        this.toast = { text, undo, bottom: app && title ? Math.round(app.bottom - title.top + 4) : undefined };
         clearTimeout(this.toastTimer);
-        this.toastTimer = setTimeout(() => this.zone.run(() => (this.toast = '')), 2200);
+        this.toastTimer = setTimeout(() => this.zone.run(() => (this.toast = undefined)), undo ? 6000 : 2200);
     }
 
     // ---- Playlists ----
@@ -1347,6 +1478,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return this.spotifyMissingMemo.tracks;
     }
 
+    public playlistSubOf = (p: PlaylistModel): string => this.playlistSub(p);
+
     /** "Playlist · 12 songs" under each playlist in Library. */
     public playlistSub(p: PlaylistModel): string {
         if (p.name === this.justImported) return 'Just imported';
@@ -1393,14 +1526,17 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         if (this.tabBar) this.centerLibraryTab(this.tabBar.nativeElement, 'smooth');
         // Covers may have been missing on start-up (library still loading); pick them up now.
         if (t === 'playlists') void this.loadPlaylistCoversAsync(this.playlists);
+        if (t === 'albums') this.layoutAlbums();
+        this.sortMenuOpen = false;
         this.visitedTabs.add(t);
     }
 
     public get albumRows(): AlbumModel[][] {
-        return this.cached('albumRows', () => {
-            const albums = this.filteredAlbums;
+        const across = this.albumColumns;
+        return this.cached(`albumRows ${across}`, () => {
+            const albums = this.library.albums;
             const rows: AlbumModel[][] = [];
-            for (let i = 0; i < albums.length; i += 2) rows.push(albums.slice(i, i + 2));
+            for (let i = 0; i < albums.length; i += across) rows.push(albums.slice(i, i + across));
             return rows;
         });
     }

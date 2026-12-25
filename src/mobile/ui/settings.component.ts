@@ -14,19 +14,21 @@ import { BackupFile, BackupSummary, formatBytes, summarizeBackup } from './backu
 import { CAR_MAX_TABS, CAR_TAB_TITLES, CAR_TABS, CarTab } from './car-library';
 import { CarLibraryService } from './car-library.service';
 import { FavoritesKeeperService } from './favorites-keeper.service';
+import { IconComponent } from './icon.component';
+import { SheetDirective } from './sheet.directive';
 
 @Component({
     selector: 'app-mobile-settings',
     standalone: true,
-    imports: [MobileFolderPickerComponent],
+    imports: [IconComponent, MobileFolderPickerComponent, SheetDirective],
     styles: [
         `
             .m-restore {
                 padding: 4px 18px 8px;
             }
             .m-restore__date {
-                font-size: 18px;
-                font-weight: 700;
+                font-size: var(--m-fs-20);
+                font-weight: 600;
             }
             .m-restore p {
                 margin: 12px 0 0;
@@ -40,200 +42,246 @@ import { FavoritesKeeperService } from './favorites-keeper.service';
                 gap: 10px;
                 padding: 10px 18px 6px;
             }
-            .m-pill--accent {
-                background: var(--m-accent);
-                border-color: var(--m-accent) !important;
-                color: var(--m-on-accent, #0b1420);
-            }
         `,
     ],
     template: `
         <div class="m-scroll m-settings">
             <h2>Library</h2>
             <div class="m-setgroup">
-            <div class="m-set">
-                <div class="m-set__text">
-                    <div>Your music</div>
-                    <div class="m-set__sub">{{ library.tracks.length }} songs, {{ library.albums.length }} albums</div>
+                <div class="m-set">
+                    <i icon="library"></i>
+                    <div class="m-set__text">
+                        <div>Your music</div>
+                        <div class="m-set__sub">{{ library.tracks.length }} songs, {{ library.albums.length }} albums</div>
+                    </div>
+                    <button class="m-pill" [disabled]="indexing.isIndexingCollection" (click)="rescanAsync()">
+                        <i icon="sync" [class.m-spin]="indexing.isIndexingCollection"></i>
+                        {{ indexing.isIndexingCollection ? 'Scanning' : 'Rescan' }}
+                    </button>
                 </div>
-                <button class="m-pill" [disabled]="indexing.isIndexingCollection" (click)="rescanAsync()">
-                    <i class="las la-sync" [class.m-spin]="indexing.isIndexingCollection"></i> {{ indexing.isIndexingCollection ? 'Scanning' : 'Rescan' }}
+                <button class="m-set m-set--action" (click)="openFolders()">
+                    <i icon="folder-open"></i>
+                    <div class="m-set__text">
+                        <div>Music folders</div>
+                        <div class="m-set__sub">{{ foldersSummary }}</div>
+                    </div>
+                    <i icon="right" class="m-set__chevron"></i>
+                </button>
+                <button class="m-set m-set--action" (click)="lyricsFolderAsync()">
+                    <i icon="lyrics"></i>
+                    <div class="m-set__text">
+                        <div>Lyrics files (.lrc)</div>
+                        <div class="m-set__sub">{{ lyricsFoldersSummary }}</div>
+                    </div>
+                    <i icon="right" class="m-set__chevron"></i>
+                </button>
+                <label class="m-set">
+                    <i icon="volume"></i>
+                    <div class="m-set__text">
+                        <div>Song volume badges</div>
+                        <div class="m-set__sub">Mark songs with their own level</div>
+                    </div>
+                    <input
+                        type="checkbox"
+                        class="m-switch"
+                        [checked]="mobile.songVolumeBadges"
+                        (change)="mobile.songVolumeBadges = $any($event.target).checked"
+                    />
+                </label>
+                <label class="m-set">
+                    <i icon="palette"></i>
+                    <div class="m-set__text">
+                        <div>Colors from the album art</div>
+                        <div class="m-set__sub">Now playing matches the cover</div>
+                    </div>
+                    <input
+                        type="checkbox"
+                        class="m-switch"
+                        [checked]="mobile.artColors"
+                        (change)="mobile.artColors = $any($event.target).checked"
+                    />
+                </label>
+            </div>
+
+            <h2>Audio</h2>
+            <div class="m-setgroup">
+                <label class="m-set">
+                    <i icon="headphones"></i>
+                    <div class="m-set__text">
+                        <div>Mono audio</div>
+                        <div class="m-set__sub">Same sound in both ears</div>
+                    </div>
+                    <input
+                        type="checkbox"
+                        class="m-switch"
+                        [checked]="mobile.monoAudio"
+                        (change)="mobile.monoAudio = $any($event.target).checked"
+                    />
+                </label>
+            </div>
+
+            <h2>Widgets</h2>
+            <div class="m-setgroup">
+                <div class="m-set m-set--top">
+                    <i icon="widgets"></i>
+                    <div class="m-set__text">
+                        <div>Widget background</div>
+                        <div class="m-set__sub">How see-through the widgets are</div>
+                        <div class="m-opacity">
+                            <input
+                                type="range"
+                                min="0"
+                                max="100"
+                                step="5"
+                                [value]="opacity"
+                                (input)="opacity = +$any($event.target).value"
+                                (change)="saveOpacity(+$any($event.target).value)"
+                                aria-label="Widget background opacity"
+                            />
+                            <span class="m-opacity__value">{{ opacity }}%</span>
+                        </div>
+                        <div class="m-opacity__preview" [style.background]="'rgba(22,22,22,' + opacity / 100 + ')'">
+                            <i icon="note"></i><span>Song name <span class="m-opacity__dim">- Artist</span></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <h2>In the car</h2>
+            <div class="m-setgroup">
+                <div class="m-set m-set--top">
+                    <i icon="car"></i>
+                    <div class="m-set__text">
+                        <div>Tabs on the car screen</div>
+                        <div class="m-set__sub">Android Auto shows up to {{ carMaxTabs }}</div>
+                        <div class="m-cartabs" role="group" aria-label="Tabs on the car screen">
+                            @for (tab of carTabs; track tab) {
+                                <button
+                                    class="m-chip"
+                                    [class.is-on]="isCarTab(tab)"
+                                    [attr.aria-pressed]="isCarTab(tab)"
+                                    (click)="toggleCarTab(tab)"
+                                >
+                                    {{ carTabTitle(tab) }}
+                                </button>
+                            }
+                        </div>
+                    </div>
+                </div>
+                <div class="m-set">
+                    <i icon="voice"></i>
+                    <div class="m-set__text">
+                        <div>Ask by voice</div>
+                        <div class="m-set__sub">Say “play Rumours on Dopamine”</div>
+                    </div>
+                </div>
+            </div>
+
+            <h2>Online</h2>
+            <div class="m-setgroup">
+                <label class="m-set">
+                    <i icon="cover-download"></i>
+                    <div class="m-set__text">
+                        <div>Download missing covers</div>
+                        <div class="m-set__sub">From Last.fm</div>
+                    </div>
+                    <input
+                        type="checkbox"
+                        class="m-switch"
+                        [checked]="settings.downloadMissingAlbumCovers"
+                        (change)="settings.downloadMissingAlbumCovers = $any($event.target).checked"
+                    />
+                </label>
+                <label class="m-set">
+                    <i icon="person-add"></i>
+                    <div class="m-set__text">
+                        <div>Fill missing album artists</div>
+                        <div class="m-set__sub">Your files stay as they are</div>
+                    </div>
+                    <input
+                        type="checkbox"
+                        class="m-switch"
+                        [checked]="mobile.fillMissingAlbumArtists"
+                        (change)="setFillArtists($any($event.target).checked)"
+                    />
+                </label>
+                <label class="m-set">
+                    <i icon="calendar"></i>
+                    <div class="m-set__text">
+                        <div>Fill missing year and genre</div>
+                        <div class="m-set__sub">Only when the tag is empty</div>
+                    </div>
+                    <input
+                        type="checkbox"
+                        class="m-switch"
+                        [checked]="mobile.fillMissingYearAndGenre"
+                        (change)="setFillYearGenre($any($event.target).checked)"
+                    />
+                </label>
+                <label class="m-set">
+                    <i icon="wifi"></i>
+                    <div class="m-set__text">
+                        <div>Wi-Fi only</div>
+                        <div class="m-set__sub">Never use mobile data for these</div>
+                    </div>
+                    <input
+                        type="checkbox"
+                        class="m-switch"
+                        [checked]="mobile.onlineWifiOnly"
+                        (change)="mobile.onlineWifiOnly = $any($event.target).checked"
+                    />
+                </label>
+                <button class="m-set m-set--action" [disabled]="lookup.isRunning" (click)="checkNowAsync()">
+                    <i icon="search"></i>
+                    <div class="m-set__text">
+                        <div>Check library now</div>
+                        <div class="m-set__sub">{{ lookupStatus || lookupSummary }}</div>
+                    </div>
                 </button>
             </div>
 
-            <button class="m-set m-set--action" (click)="openFolders()">
-                <i class="las la-folder-open"></i>
-                <div class="m-set__text">
-                    <div>Music folders</div>
-                    <div class="m-set__sub">{{ foldersSummary }}</div>
-                </div>
-                <i class="las la-angle-right m-set__chevron"></i>
-            </button>
-
-            <button class="m-set m-set--action" (click)="lyricsFolderAsync()">
-                <i class="las la-microphone-alt"></i>
-                <div class="m-set__text">
-                    <div>Lyrics files (.lrc)</div>
-                    <div class="m-set__sub">{{ lyricsFoldersSummary }}</div>
-                </div>
-            </button>
-
-            <label class="m-set">
-                <div class="m-set__text">
-                    <div>Song volume badges</div>
-                    <div class="m-set__sub">Show a speaker and the level next to songs whose volume you changed</div>
-                </div>
-                <input type="checkbox" class="m-switch" [checked]="mobile.songVolumeBadges" (change)="mobile.songVolumeBadges = $any($event.target).checked" />
-            </label>
-
-            <label class="m-set">
-                <div class="m-set__text">
-                    <div>Colors from the album art</div>
-                    <div class="m-set__sub">Now playing takes its background and button colors from the song's cover</div>
-                </div>
-                <input type="checkbox" class="m-switch" [checked]="mobile.artColors" (change)="mobile.artColors = $any($event.target).checked" />
-            </label>
-
-            </div>
-            <h2>Audio</h2>
-            <div class="m-setgroup">
-            <label class="m-set">
-                <i class="las la-headphones"></i>
-                <div class="m-set__text">
-                    <div>Mono audio</div>
-                    <div class="m-set__sub">Play the same sound in both ears, so you don't miss anything when you wear one earbud</div>
-                </div>
-                <input type="checkbox" class="m-switch" [checked]="mobile.monoAudio" (change)="mobile.monoAudio = $any($event.target).checked" />
-            </label>
-
-            </div>
-            <h2>Widgets</h2>
-            <div class="m-setgroup">
-            <div class="m-set m-set--slider">
-                <div class="m-set__text">
-                    <div>Widget background</div>
-                    <div class="m-set__sub">How see-through the home screen widgets are</div>
-                    <div class="m-opacity">
-                        <input
-                            type="range"
-                            min="0"
-                            max="100"
-                            step="5"
-                            [value]="opacity"
-                            (input)="opacity = +$any($event.target).value"
-                            (change)="saveOpacity(+$any($event.target).value)"
-                            aria-label="Widget background opacity"
-                        />
-                        <span class="m-opacity__value">{{ opacity }}%</span>
-                    </div>
-                    <div class="m-opacity__preview" [style.background]="'rgba(22,22,22,' + opacity / 100 + ')'">
-                        <i class="las la-music"></i><span>Song name <span class="m-opacity__dim">- Artist</span></span>
-                    </div>
-                </div>
-            </div>
-
-            </div>
-            <h2>In the car</h2>
-            <div class="m-setgroup">
-            <div class="m-set">
-                <i class="las la-car"></i>
-                <div class="m-set__text">
-                    <div>Tabs on the car screen</div>
-                    <div class="m-set__sub">Android Auto shows up to {{ carMaxTabs }}. Tap to choose.</div>
-                    <div class="m-cartabs" role="group" aria-label="Tabs on the car screen">
-                        @for (tab of carTabs; track tab) {
-                            <button class="m-chip" [class.is-on]="isCarTab(tab)" [attr.aria-pressed]="isCarTab(tab)" (click)="toggleCarTab(tab)">
-                                {{ carTabTitle(tab) }}
-                            </button>
-                        }
-                    </div>
-                </div>
-            </div>
-            <div class="m-set m-set--note">
-                <div class="m-set__text m-set__sub">
-                    In the car, Dopamine shows your library on the car screen. Ask “play Rumours on Dopamine” to play by voice, and tap the heart to add a
-                    song to your favorites.
-                </div>
-            </div>
-
-            </div>
-            <h2>Online</h2>
-            <div class="m-setgroup">
-            <label class="m-set">
-                <div class="m-set__text">
-                    <div>Download missing covers</div>
-                    <div class="m-set__sub">From Last.fm</div>
-                </div>
-                <input type="checkbox" class="m-switch" [checked]="settings.downloadMissingAlbumCovers" (change)="settings.downloadMissingAlbumCovers = $any($event.target).checked" />
-            </label>
-            <label class="m-set">
-                <div class="m-set__text">
-                    <div>Fill missing album artists</div>
-                    <div class="m-set__sub">Looked up on MusicBrainz. Kept in the app; your files aren't changed</div>
-                </div>
-                <input type="checkbox" class="m-switch" [checked]="mobile.fillMissingAlbumArtists" (change)="setFillArtists($any($event.target).checked)" />
-            </label>
-            <label class="m-set">
-                <div class="m-set__text">
-                    <div>Fill missing year and genre</div>
-                    <div class="m-set__sub">Only when the tag is empty</div>
-                </div>
-                <input type="checkbox" class="m-switch" [checked]="mobile.fillMissingYearAndGenre" (change)="setFillYearGenre($any($event.target).checked)" />
-            </label>
-            <label class="m-set">
-                <div class="m-set__text">
-                    <div>Wi-Fi only</div>
-                    <div class="m-set__sub">Download album covers, lyrics and missing song info only on Wi-Fi, to save mobile data</div>
-                </div>
-                <input type="checkbox" class="m-switch" [checked]="mobile.onlineWifiOnly" (change)="mobile.onlineWifiOnly = $any($event.target).checked" />
-            </label>
-            <button class="m-set m-set--action" [disabled]="lookup.isRunning" (click)="checkNowAsync()">
-                <i class="las la-search"></i>
-                <div class="m-set__text">
-                    <div>Check library now</div>
-                    <div class="m-set__sub">{{ lookupStatus || lookupSummary }}</div>
-                </div>
-            </button>
-
-            </div>
             <h2>Backup</h2>
             <div class="m-setgroup">
-            <button class="m-set m-set--action" [disabled]="backupBusy" (click)="backUpAsync()">
-                <i class="las la-download"></i>
-                <div class="m-set__text">
-                    <div>Back up your data</div>
-                    <div class="m-set__sub">{{ backupSummary }}</div>
-                </div>
-            </button>
-            <button class="m-set m-set--action" [disabled]="backupBusy" (click)="restoreInput.click()">
-                <i class="las la-upload"></i>
-                <div class="m-set__text">
-                    <div>Restore from a backup</div>
-                    <div class="m-set__sub">Pick a Dopamine backup file to bring your data back, on this phone or a new one</div>
-                </div>
-            </button>
-            <input #restoreInput type="file" accept="application/json,.json" hidden (change)="pickedAsync(restoreInput)" />
-            <button class="m-set m-set--action" (click)="bringBackFavorites()">
-                <i class="las la-heart"></i>
-                <div class="m-set__text">
-                    <div>Bring back favorites</div>
-                    <div class="m-set__sub">Puts hearts back on songs that lost them, from the app's own record of every song you've hearted</div>
-                </div>
-            </button>
-
+                <button class="m-set m-set--action" [disabled]="backupBusy" (click)="backUpAsync()">
+                    <i icon="backup"></i>
+                    <div class="m-set__text">
+                        <div>Back up your data</div>
+                        <div class="m-set__sub">{{ backupSummary }}</div>
+                    </div>
+                </button>
+                <button class="m-set m-set--action" [disabled]="backupBusy" (click)="restoreInput.click()">
+                    <i icon="restore"></i>
+                    <div class="m-set__text">
+                        <div>Restore from a backup</div>
+                        <div class="m-set__sub">Pick a Dopamine backup file</div>
+                    </div>
+                </button>
+                <input #restoreInput type="file" accept="application/json,.json" hidden (change)="pickedAsync(restoreInput)" />
+                <button class="m-set m-set--action" (click)="bringBackFavorites()">
+                    <i icon="heart-plus"></i>
+                    <div class="m-set__text">
+                        <div>Bring back favorites</div>
+                        <div class="m-set__sub">For songs that lost their heart</div>
+                    </div>
+                </button>
             </div>
+
             <h2>About</h2>
             <div class="m-setgroup">
-            <div class="m-set">
-                <div class="m-set__text">
-                    <div>Dopamine for Android</div>
-                    <div class="m-set__sub">Based on Dopamine by Digimezzo. Free software under the GPL-3.0 license.</div>
+                <div class="m-set">
+                    <i icon="info"></i>
+                    <div class="m-set__text">
+                        <div>Dopamine for Android</div>
+                        <div class="m-set__sub">Based on Dopamine by Digimezzo, GPL-3.0</div>
+                    </div>
                 </div>
-            </div>
-            <button class="m-set m-set--action" (click)="openSource()">
-                <i class="lab la-github"></i>
-                <div class="m-set__text"><div>Source code</div><div class="m-set__sub">github.com/taldav12/dopamine-app</div></div>
-            </button>
+                <button class="m-set m-set--action" (click)="openSource()">
+                    <i icon="code"></i>
+                    <div class="m-set__text">
+                        <div>Source code</div>
+                        <div class="m-set__sub">github.com/taldav12/dopamine-app</div>
+                    </div>
+                </button>
             </div>
             <div class="m-list-spacer"></div>
         </div>
@@ -246,20 +294,24 @@ import { FavoritesKeeperService } from './favorites-keeper.service';
                     <div class="m-restore__date">{{ restoreDate(r.summary) }}</div>
                     <div class="m-set__sub">{{ restoreDetails(r.summary) }}</div>
                     <p>
-                        Your playlists, ratings, favorites, play history, song volumes and settings on this phone are replaced with the ones in the
-                        backup. Your music files aren't touched. The app restarts when it's done.
+                        Your playlists, ratings, favorites, play history, song volumes and settings on this phone are replaced with the ones
+                        in the backup. Your music files aren't touched. The app restarts when it's done.
                     </p>
                 </div>
                 <div class="m-restore__buttons">
                     <button class="m-pill" (click)="cancelRestore()">Cancel</button>
                     <button class="m-pill m-pill--accent" [disabled]="backupBusy" (click)="restoreAsync(r.backup)">
-                        <i class="las la-upload"></i> {{ backupBusy ? 'Restoring…' : 'Restore' }}
+                        <i icon="upload"></i> {{ backupBusy ? 'Restoring…' : 'Restore' }}
                     </button>
                 </div>
             </div>
         }
         @if (pickingFolders) {
-            <app-mobile-folder-picker [initial]="folderSnapshot" (saved)="saveFoldersAsync($event)" (cancel)="closeFolders()"></app-mobile-folder-picker>
+            <app-mobile-folder-picker
+                [initial]="folderSnapshot"
+                (saved)="saveFoldersAsync($event)"
+                (cancel)="closeFolders()"
+            ></app-mobile-folder-picker>
         }
     `,
 })
@@ -296,15 +348,19 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
     public bringBackFavorites(): void {
         const count = this.favoritesKeeper.bringBack();
         if (count > 0) this.library.reload();
-        this.toast.emit(count === 0 ? 'No missing favorites found' : count === 1 ? 'Brought back 1 favorite' : `Brought back ${count} favorites`);
+        this.toast.emit(
+            count === 0 ? 'No missing favorites found' : count === 1 ? 'Brought back 1 favorite' : `Brought back ${count} favorites`,
+        );
     }
 
     public lyricsFolders: string[] = [];
 
     public get lyricsFoldersSummary(): string {
-        if (this.lyricsFolders.length === 0) return 'Allow access to your Music folder to show synced lyrics from the .lrc files beside your songs';
-        const names = this.lyricsFolders.map((f) => f.replace(/^\/storage\/emulated\/0\/?/, '').replace(/^\/storage\/[^/]+\/?/, 'SD card/') || 'Phone storage');
-        return `Reading lyrics files in ${names.join(', ')}. Tap to pick another folder`;
+        if (this.lyricsFolders.length === 0) return 'Allow access to show synced lyrics';
+        const names = this.lyricsFolders.map(
+            (f) => f.replace(/^\/storage\/emulated\/0\/?/, '').replace(/^\/storage\/[^/]+\/?/, 'SD card/') || 'Phone storage',
+        );
+        return `From ${names.join(', ')}`;
     }
 
     /** Lets the app read .lrc files: Android asks which folder (the Music folder). */
@@ -408,7 +464,7 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
     public get lookupSummary(): string {
         const albums = (n: number): string => (n === 1 ? '1 album' : `${n} albums`);
         if (this.pending > 0) return `${albums(this.pending)} to look up`;
-        if (this.missing > 0) return `${albums(this.missing)} not found on MusicBrainz, shown with the song's own artist`;
+        if (this.missing > 0) return `${albums(this.missing)} not found on MusicBrainz`;
         return 'Nothing missing';
     }
 
@@ -433,11 +489,9 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
     }
 
     public get backupSummary(): string {
-        const what = 'Playlists, ratings, favorites, play history, song volumes and settings, in one file in Downloads/Dopamine';
         const last = this.mobile.lastBackupAt;
-        if (!last) return what;
-        const when = new Date(last).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-        return `Last backup: ${when}. ${what}`;
+        if (!last) return 'Playlists, favorites, stats and settings';
+        return `Last backup: ${new Date(last).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
     }
 
     public async backUpAsync(): Promise<void> {
