@@ -1,4 +1,4 @@
-import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, Input, OnChanges, OnDestroy } from '@angular/core';
+import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, Input, OnChanges, OnDestroy } from '@angular/core';
 import { TrackModel } from '../../app/services/track/track-model';
 import { MetadataService } from '../../app/services/metadata/metadata.service';
 import { Constants } from '../../app/common/application/constants';
@@ -12,6 +12,7 @@ const PALETTE = ['#534AB7', '#0F6E56', '#993C1D', '#185FA5', '#72243E', '#3B6D11
     selector: 'app-mobile-album-art',
     standalone: true,
     imports: [IconComponent],
+    changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <div class="m-art" [style.background]="url ? 'transparent' : color">
             @if (url) {

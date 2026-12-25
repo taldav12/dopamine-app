@@ -1,8 +1,8 @@
 import moment from 'moment';
 
 export class Timer {
-    private startedMilliseconds: number;
-    private stoppedMilliseconds: number;
+    private startedMilliseconds!: number;
+    private stoppedMilliseconds!: number;
 
     public get elapsedMilliseconds(): number {
         return this.stoppedMilliseconds - this.startedMilliseconds;

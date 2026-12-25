@@ -24,6 +24,7 @@ export class CarLibraryService {
     private watcher?: ReturnType<typeof setInterval>;
     private libraryVersion: number = -1;
     private lastSent: string = '';
+    private failures: number = 0;
     private dueAt: number = 0;
     private lastSentAt: number = 0;
     private reasons: Set<string> = new Set();
@@ -82,7 +83,10 @@ export class CarLibraryService {
             if (json === this.lastSent) return;
             await DopamineNative.carSetLibrary({ json });
             this.lastSent = json;
+            this.failures = 0;
         } catch (e) {
+            // The watcher tries again, a few times.
+            if (++this.failures < 4) this.libraryVersion = -1;
             console.warn('Could not update the library for Android Auto', e);
         }
     }

@@ -1,0 +1,176 @@
+// Sheets that come up from the bottom.
+
+// Sheets open on top of everything, the now playing screen included (z-index 30); only
+// toasts (40) go above them.
+.m-sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 34;
+    animation: m-fade 0.15s ease-out;
+}
+.m-sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 35;
+    max-width: 560px;
+    max-height: 85%;
+    margin: 0 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    background: var(--m-raised);
+    border-radius: 20px 20px 0 0;
+    padding-bottom: calc(10px + var(--m-safe-bottom));
+    animation: m-up 0.18s ease-out;
+    &--tall {
+        height: 70%;
+    }
+}
+// A closed sheet on its way down (sheet.directive.ts); its opening must not play again.
+.m-sheet-leaving > * {
+    animation: none;
+    pointer-events: none;
+}
+.m-sheet__handle {
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--m-text) 40%, transparent);
+    margin: 10px auto 8px;
+    flex-shrink: 0;
+}
+.m-sheet__head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 16px 10px;
+    border-bottom: 1px solid var(--m-line);
+    margin-bottom: 4px;
+}
+.m-sheet__art {
+    width: 44px;
+    border-radius: 8px;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+.m-sheet__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 48px;
+    flex-shrink: 0;
+    padding: 0 16px 4px;
+    font-size: var(--m-fs-20);
+    font-weight: 600;
+}
+.m-sheet__item {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 16px;
+    text-align: left;
+    > i {
+        font-size: 24px;
+        color: var(--m-text2);
+    }
+    &:active {
+        background: var(--m-hover);
+    }
+    &--accent,
+    &--accent > i {
+        color: var(--m-accent-text);
+    }
+    &--danger,
+    &--danger > i {
+        color: #ff8a80;
+    }
+}
+// Song menu: the actions in rounded groups.
+.m-sheet--grouped {
+    background: var(--m-bg);
+    .m-sheet__head {
+        border-bottom: 0;
+    }
+}
+.m-sheet__group {
+    margin: 0 16px 10px;
+    border-radius: 20px;
+    overflow: hidden;
+    background: var(--m-card);
+    flex-shrink: 0;
+    .m-sheet__item + .m-sheet__item {
+        box-shadow: inset 0 1px 0 var(--m-line);
+    }
+}
+.m-sheet__value {
+    margin-left: auto;
+    font-size: 14px;
+    color: var(--m-text2);
+}
+// A song with its own volume: speaker and level before the artist name.
+.m-volbadge {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-right: 6px;
+    font-size: 12px;
+    color: var(--m-accent-text);
+    i {
+        font-size: 14px;
+    }
+}
+.m-sheet__list {
+    flex: 1;
+    min-height: 160px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.m-newpl {
+    display: flex;
+    gap: 8px;
+    padding: 4px 16px 8px;
+    input {
+        flex: 1;
+        min-width: 0;
+        height: calc(26px + 22px * var(--m-ts));
+        border-radius: 12px;
+        border: 1px solid var(--m-line);
+        background: var(--m-bg);
+        color: var(--m-text);
+        padding: 0 12px;
+        font-size: 16px;
+        user-select: text;
+        outline: 0;
+        &:focus {
+            border-color: var(--m-accent);
+        }
+    }
+}
+// The "Add a playlist" sheet
+.m-addpl {
+    gap: 16px;
+    .m-row__title,
+    .m-row__sub {
+        display: block;
+    }
+}
+.m-addpl__icon {
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--m-accent) 18%, transparent);
+    i {
+        font-size: 24px;
+        color: var(--m-accent-text);
+    }
+}

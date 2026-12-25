@@ -105,11 +105,11 @@ export class ArtistsPersister {
         }
 
         if (!StringUtils.isNullOrWhiteSpace(this.getSelectedArtistTypeFromSettings())) {
-            this.selectedArtistType = ArtistType[this.getSelectedArtistTypeFromSettings()] as ArtistType;
+            this.selectedArtistType = ArtistType[this.getSelectedArtistTypeFromSettings() as keyof typeof ArtistType];
         }
 
         if (!StringUtils.isNullOrWhiteSpace(this.getSelectedArtistOrderFromSettings())) {
-            this.selectedArtistOrder = ArtistOrder[this.getSelectedArtistOrderFromSettings()] as ArtistOrder;
+            this.selectedArtistOrder = ArtistOrder[this.getSelectedArtistOrderFromSettings() as keyof typeof ArtistOrder];
         }
     }
 

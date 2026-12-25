@@ -73,6 +73,8 @@ import java.util.concurrent.Executors;
 public class DopamineNativePlugin extends Plugin implements PlaybackService.Listener {
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    // The music scan takes a while: covers and lyrics don't wait for it.
+    private final ExecutorService scans = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private ListenableFuture<MediaController> controllerFuture;
     private MediaController controller;
@@ -89,10 +91,12 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
 
     @Override
     protected void handleOnDestroy() {
-        PlaybackService.setAppListener(null);
+        PlaybackService.removeAppListener(this);
         WidgetUpdater.updateAll(getContext());
         if (controllerFuture != null) MediaController.releaseFuture(controllerFuture);
         controller = null;
+        io.shutdown();
+        scans.shutdown();
     }
 
     // ---- Network ----
@@ -163,7 +167,7 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
 
     @PluginMethod
     public void scanAudio(PluginCall call) {
-        io.execute(() -> {
+        scans.execute(() -> {
             try {
                 call.resolve(new JSObject().put("tracks", MediaScanner.scan(getContext())));
             } catch (Exception e) {
@@ -198,14 +202,25 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
             }
             if (controllerFuture == null) {
                 SessionToken token = new SessionToken(getContext(), new ComponentName(getContext(), PlaybackService.class));
-                controllerFuture = new MediaController.Builder(getContext(), token).buildAsync();
+                controllerFuture = new MediaController.Builder(getContext(), token)
+                    .setListener(new MediaController.Listener() {
+                        @Override
+                        public void onDisconnected(@NonNull MediaController c) {
+                            // Android stopped the player: the next command connects to a new one.
+                            if (c != controller) return;
+                            controller = null;
+                            controllerFuture = null;
+                        }
+                    })
+                    .buildAsync();
             }
-            controllerFuture.addListener(() -> {
+            ListenableFuture<MediaController> connecting = controllerFuture;
+            connecting.addListener(() -> {
                 try {
-                    controller = controllerFuture.get();
+                    controller = connecting.get();
                     runAction(call, action);
                 } catch (Exception e) {
-                    controllerFuture = null;
+                    if (controllerFuture == connecting) controllerFuture = null;
                     call.reject("Player unavailable: " + e.getMessage());
                 }
             }, MoreExecutors.directExecutor());
@@ -612,11 +627,6 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
 
     // ---- Files and links ----
 
-    /**
-     * Saves a file where the person can find it: Downloads/Dopamine, or Pictures/Dopamine for
-     * pictures (collection "pictures"), so they show up in the gallery. The content is either
-     * text or base64 bytes.
-     */
     /** The lyrics file next to a song (text), or needsAccess when the app may not look there. */
     @PluginMethod
     public void readLyricsFile(PluginCall call) {
@@ -677,6 +687,11 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
         call.resolve();
     }
 
+    /**
+     * Saves a file where the person can find it: Downloads/Dopamine, or Pictures/Dopamine for
+     * pictures (collection "pictures"), so they show up in the gallery. The content is either
+     * text or base64 bytes.
+     */
     @PluginMethod
     public void saveToDownloads(PluginCall call) {
         String name = call.getString("fileName", "export.txt");

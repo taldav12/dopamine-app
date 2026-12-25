@@ -69,7 +69,7 @@ export class SleepTimerService {
     }
 
     public get queueEnd(): QueueEnd | undefined {
-        return findQueueEnd(this.playback.playbackQueue.tracks, this.playback.currentTrack, this.songMsLeft);
+        return findQueueEnd(this.playback.queuedTracks, this.playback.currentTrack, this.songMsLeft);
     }
 
     /** Follows the player's timer from now on (once, when the app starts). */

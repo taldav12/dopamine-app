@@ -4,6 +4,11 @@ on:
     push:
         branches: [main]
     workflow_dispatch:
+        inputs:
+            publish:
+                description: Put the APK on the "latest" release (off - only build and check it)
+                type: boolean
+                default: true
 
 permissions:
     contents: write
@@ -11,6 +16,11 @@ permissions:
 concurrency:
     group: android-${{ github.ref }}
     cancel-in-progress: true
+
+# With pipefail (which the default shell doesn't have), so a failed step isn't hidden by "| tee".
+defaults:
+    run:
+        shell: bash
 
 jobs:
     build:
@@ -35,7 +45,10 @@ jobs:
                   ELECTRON_SKIP_BINARY_DOWNLOAD: 1
 
             - name: Unit tests (Android features)
-              run: npx jest -c jest.mobile.config.js --passWithNoTests 2>&1 | tee test.log
+              run: npx jest -c jest.mobile.config.js 2>&1 | tee test.log
+
+            - name: Unit tests (shared engine)
+              run: npx jest 2>&1 | tee shared-test.log
 
             - name: Build web app
               run: npx ng build -c mobile 2>&1 | tee web.log
@@ -66,8 +79,9 @@ jobs:
             - name: Report errors
               if: failure()
               run: |
+                  set +eo pipefail # a log without error lines isn't a problem here
                   # Make the error lines visible as annotations on the run.
-                  for f in test.log web.log gradle.log; do
+                  for f in test.log shared-test.log web.log gradle.log; do
                     [ -f "$f" ] || continue
                     msg=$(grep -E "error:|Error:|ERROR|e: |FAILED|What went wrong|Could not|Cannot|cannot find symbol|symbol:|location:|✕|●" "$f" | grep -v "For more info" | head -60 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
                     [ -n "$msg" ] && echo "::error title=$f::$msg"
@@ -83,6 +97,7 @@ jobs:
                   path: Dopamine.apk
 
             - name: Publish to the "latest" release
+              if: github.event_name != 'workflow_dispatch' || inputs.publish
               uses: softprops/action-gh-release@v2
               with:
                   tag_name: latest

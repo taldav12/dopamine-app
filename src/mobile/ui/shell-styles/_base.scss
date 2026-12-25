@@ -1,0 +1,69 @@
+// What everything inside the phone layout starts from: sizes, safe areas, the page frame.
+
+// Dopamine's desktop styles give every element a fixed font size (* { font-size }), which
+// shrinks icons. Inside the phone layout, sizes inherit as usual.
+.m-app,
+.m-app * {
+    font-size: inherit;
+    color: inherit;
+}
+.m-app :is(h1, h2, h3, h4) {
+    font-family: inherit;
+    line-height: 1.3;
+    letter-spacing: normal;
+}
+// As tall as the text around it, unlike a font icon: it keeps its size when text is enlarged.
+.m-i {
+    display: inline-flex;
+    flex-shrink: 0;
+    line-height: 0;
+    svg {
+        width: 1em;
+        height: 1em;
+        fill: currentColor;
+    }
+}
+// The desktop scrollbar (css/scrollbar.scss) takes 11px of width from every scrolling page,
+// which pushed cards and tiles in from the right edge. Phones scroll by swiping, so it's hidden.
+.m-app *::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+}
+
+button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+}
+// Form controls have a font of their own unless told otherwise.
+.m-app input {
+    font: inherit;
+    letter-spacing: inherit;
+}
+
+.m-app {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+    padding: var(--m-safe-top) var(--m-safe-right) 0 var(--m-safe-left);
+    background: var(--m-bg);
+    // Large text doesn't grow as much as small text when the phone's text is enlarged, like in
+    // Android's own apps: it's readable already, and would only be cut off.
+    --m-fs-20: calc(20px * min(var(--m-ts), 1.6) / var(--m-ts));
+    --m-fs-24: calc(24px * min(var(--m-ts), 1.5) / var(--m-ts));
+    --m-fs-28: calc(28px * min(var(--m-ts), 1.3) / var(--m-ts));
+    // The floating bottom bar, and the mini player above it.
+    --m-nav-h: calc(46px + 18px * min(var(--m-ts), 1.3));
+    --m-mini-h: calc(24px + 40px * var(--m-ts));
+    --m-dock-gap: 10px;
+    // How much of the page's bottom the dock covers; everything that scrolls ends above it.
+    --m-dock-h: calc(var(--m-nav-h) + var(--m-dock-gap) + var(--m-safe-bottom));
+}
+.m-app--mini {
+    --m-dock-h: calc(var(--m-nav-h) + var(--m-mini-h) + 2 * var(--m-dock-gap) + var(--m-safe-bottom));
+}

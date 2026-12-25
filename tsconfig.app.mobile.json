@@ -1,4 +1,9 @@
 {
     "extends": "./tsconfig.app.json",
+    "compilerOptions": {
+        "strict": true,
+        // Fields filled in later (inputs, view children, settings read at start) are used all over the shared code.
+        "strictPropertyInitialization": false
+    },
     "files": ["src/main.mobile.ts", "src/polyfills.ts", "src/app/app.module.ts"]
 }

@@ -1041,7 +1041,7 @@ describe('Queue', () => {
                 queue.moveTrackInPlaybackOrder(2, 1);
 
                 // Assert
-                const tracksInPlaybackOrder: TrackModel[] = queue.tracksInPlaybackOrder;
+                const tracksInPlaybackOrder: readonly TrackModel[] = queue.tracksInPlaybackOrder;
                 expect(tracksInPlaybackOrder[0].path).toBe(track1.path);
                 expect(tracksInPlaybackOrder[1].path).toBe(track3.path);
                 expect(tracksInPlaybackOrder[2].path).toBe(track2.path);
@@ -1059,7 +1059,7 @@ describe('Queue', () => {
                 queue.moveTrackInPlaybackOrder(-1, 1);
 
                 // Assert
-                const tracksInPlaybackOrder: TrackModel[] = queue.tracksInPlaybackOrder;
+                const tracksInPlaybackOrder: readonly TrackModel[] = queue.tracksInPlaybackOrder;
                 expect(tracksInPlaybackOrder[0].path).toBe(track1.path);
                 expect(tracksInPlaybackOrder[1].path).toBe(track2.path);
             });
@@ -1076,7 +1076,7 @@ describe('Queue', () => {
                 queue.moveTrackInPlaybackOrder(0, 2);
 
                 // Assert
-                const tracksInPlaybackOrder: TrackModel[] = queue.tracksInPlaybackOrder;
+                const tracksInPlaybackOrder: readonly TrackModel[] = queue.tracksInPlaybackOrder;
                 expect(tracksInPlaybackOrder[0].path).toBe(track1.path);
                 expect(tracksInPlaybackOrder[1].path).toBe(track2.path);
             });
@@ -1132,7 +1132,7 @@ describe('Queue', () => {
             queue.setTracks([track1, track2, track3], false);
 
             // Act
-            const tracks: TrackModel[] = queue.tracksInPlaybackOrder;
+            const tracks: readonly TrackModel[] = queue.tracksInPlaybackOrder;
 
             // Assert
             expect(tracks[0].path).toBe(track1.path);
@@ -1152,7 +1152,7 @@ describe('Queue', () => {
             queue.setTracks([track1, track2, track3], true);
 
             // Act
-            const tracks: TrackModel[] = queue.tracksInPlaybackOrder;
+            const tracks: readonly TrackModel[] = queue.tracksInPlaybackOrder;
 
             // Assert
             expect(tracks[0].path).toBe(track2.path);

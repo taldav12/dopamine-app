@@ -3,6 +3,7 @@
  * opens Spotify's embed page, which carries the playlist (up to 100 songs) as JSON, with no
  * sign-in or API key. Plain functions, so they can be tested without the app.
  */
+import { base64ToBytes } from './base64';
 import { normalizeName, normalizeTitle, splitArtists } from './trending';
 
 export interface SpotifyTrack {
@@ -124,10 +125,7 @@ function embedEntity(html: string): any {
 }
 
 function fromBase64(text: string): string {
-    const binary = atob(text.replace(/\s+/g, ''));
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return new TextDecoder().decode(bytes);
+    return new TextDecoder().decode(base64ToBytes(text.replace(/\s+/g, '')));
 }
 
 function artistsOf(t: any): string {

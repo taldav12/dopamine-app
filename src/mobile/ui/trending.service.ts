@@ -69,6 +69,8 @@ export class TrendingService {
     private lastTry: Record<ChartKey, number> = {};
     private loading = new Set<ChartKey>();
     private memo?: { key: string; view: TrendingView };
+    /** Which ten of the chart's songs are on screen: 0 is 1–10, 9 is 91–100. */
+    public page: number = 0;
     private changedSubject: Subject<void> = new Subject();
     public changed$: Observable<void> = this.changedSubject.asObservable();
 

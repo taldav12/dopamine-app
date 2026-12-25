@@ -130,6 +130,16 @@ export function heroTint(color: Hsl): string {
     return fit(color.h, s, 0.25, (x) => luminance(x) <= 0.1, -0.01);
 }
 
+/** The main color of a loaded picture: it's drawn small on a canvas. Throws if the canvas may not read it. */
+export function pictureMainColor(img: CanvasImageSource): Hsl | undefined {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 32;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return undefined;
+    ctx.drawImage(img, 0, 0, 32, 32);
+    return mainColor(ctx.getImageData(0, 0, 32, 32).data);
+}
+
 /** The main color of a picture at a url, or undefined if it can't be read. */
 export async function imageMainColorAsync(url: string): Promise<Hsl | undefined> {
     try {
@@ -138,12 +148,7 @@ export async function imageMainColorAsync(url: string): Promise<Hsl | undefined>
         if (/^https?:/i.test(url)) img.crossOrigin = 'anonymous';
         img.src = url;
         await img.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = 32;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) return undefined;
-        ctx.drawImage(img, 0, 0, 32, 32);
-        return mainColor(ctx.getImageData(0, 0, 32, 32).data);
+        return pictureMainColor(img);
     } catch {
         return undefined;
     }

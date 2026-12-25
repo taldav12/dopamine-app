@@ -13,7 +13,6 @@ import { DialogServiceBase } from '../../app/services/dialog/dialog.service.base
 import { IndexingService } from '../../app/services/indexing/indexing.service';
 import { FavoritesKeeperService } from './favorites-keeper.service';
 import { CollectionServiceBase } from '../../app/services/collection/collection.service.base';
-import { PlaybackProgress } from '../../app/services/playback/playback-progress';
 import { MobileArtist, MobileFolder, MobileLibraryService } from './mobile-library.service';
 import { MobileBridgeService } from './mobile-bridge.service';
 import { MobileTrackListComponent, TrackMenuRequest } from './track-list.component';
@@ -22,7 +21,6 @@ import { MobileSongVolumeComponent } from './song-volume.component';
 import { MobileSleepTimerComponent } from './sleep-timer.component';
 import { SleepTimerService } from './sleep-timer.service';
 import { CarLibraryService } from './car-library.service';
-import { SongVolumeService } from './song-volume.service';
 import { MobileSettingsComponent } from './settings.component';
 import { MobileAddToPlaylistComponent } from './add-to-playlist.component';
 import { MobileNowPlayingComponent } from './now-playing.component';
@@ -45,28 +43,24 @@ import { CoverTints } from './cover-tint';
 import { genreIcon, genreIconStyle } from './genre-icons';
 import { MobilePlaylistArtComponent } from './playlist-art.component';
 import { mosaicTracks } from './playlist-mosaic';
-import { freshSummary, parsePlaylistSummaries, PlaylistSummaries, prunePlaylistSummaries } from './playlist-summaries';
 import { ArtPalette, isLightColor } from './art-colors';
 import { toFileUrl } from '../../app/common/utils/file-url';
 import { Constants } from '../../app/common/application/constants';
 import { PlaylistImportPreview, PlaylistTransferService } from '../../app/services/playlist/playlist-transfer.service';
 import { PLAYLIST_FILE_ACCEPT } from '../../app/services/playlist/playlist-transfer';
-import { TrendingService, TrendingView } from './trending.service';
 import { TrendingPreviewService } from './trending-preview.service';
 import { MobileSpotifyImportComponent, MobileSpotifySyncComponent, SpotifyIconComponent } from './spotify-import.component';
 import { isCsvFile, parseSpotifyCsv, SpotifyPlaylist, spotifyPlaylistId, spotifyShortLink } from './spotify-playlist';
 import { SpotifyPlaylistsService, SpotifySyncOutcome } from './spotify-playlists.service';
+import { MobileMiniPlayerComponent } from './mini-player.component';
+import { MobileMissingSongsComponent } from './missing-songs.component';
+import { MobileSongMenuComponent, SongMenuAction } from './song-menu.component';
+import { MobileTopChartsComponent } from './top-charts.component';
+import { PlaylistPicturesService } from './playlist-pictures.service';
+import { ChartSong } from './trending';
+import { TrendingService } from './trending.service';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { DopamineNative } from '../native';
-import { ChartSong, previewKey, TRENDING_COUNT, TrendingPeriod, TrendingRegion, billboardYears, tileGradient, trendingYears } from './trending';
-// eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
-const vfs = require('../shims/vfs');
-// eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
-const mediaIndex = require('../shims/media-index');
-
-/** Each playlist's song count and picture, saved so the Playlists list shows them at once on start-up. */
-const PLAYLIST_SUMMARIES_FILE = '/dopamine/playlist-summaries.json';
-
 type Tab = 'home' | 'library' | 'stats' | 'settings';
 /** The bottom bar's tabs, left to right as in the template. */
 const NAV_ORDER: Tab[] = ['home', 'library', 'stats', 'settings'];
@@ -107,6 +101,10 @@ type View =
     standalone: true,
     imports: [
         IconComponent,
+        MobileMiniPlayerComponent,
+        MobileMissingSongsComponent,
+        MobileSongMenuComponent,
+        MobileTopChartsComponent,
         SheetDirective,
         MobileSearchComponent,
         MobilePlaylistArtComponent,
@@ -166,10 +164,6 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     /** The page's big title has scrolled out of view, so the bar at the top shows it. */
     public pageScrolled: boolean = false;
     public playlists: PlaylistModel[] = [];
-    /** Songs whose covers make up each playlist's picture, by playlist path. */
-    public playlistCovers = new Map<string, TrackModel[]>();
-    /** How many songs each playlist has, by playlist path. */
-    public playlistCounts = new Map<string, number>();
     public nowPlayingOpen: boolean = false;
     public addToPlaylistTracks: TrackModel[] | undefined;
     /** The song whose volume sheet is open. */
@@ -188,14 +182,11 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public spotifySync: { path: string; result: SpotifySyncOutcome } | undefined;
     /** The "songs you don't have yet" list on a Spotify playlist's page is open. */
     public spotifyMissingOpen: boolean = true;
-    /** Show every missing song, not only the first 5. */
-    public spotifyMissingAll: boolean = false;
     private spotifyMissingMemo?: { key: string; tracks: ChartSong[] };
     /** The "Add a playlist" sheet: new, smart or import. */
     public addPlaylistOpen: boolean = false;
     @ViewChild('playlistFileInput') public playlistFileInput?: ElementRef<HTMLInputElement>;
     public menu: { track: TrackModel; list: TrackModel[]; index: number; playlist?: PlaylistModel; inQueue?: boolean } | undefined;
-    public progress: PlaybackProgress = new PlaybackProgress(0, 0);
     public toast: Toast | undefined;
     private toastTimer?: ReturnType<typeof setTimeout>;
     private subscriptions: Subscription = new Subscription();
@@ -217,7 +208,6 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         private metadata: MetadataService,
         private zone: NgZone,
         private cd: ChangeDetectorRef,
-        public songVolumes: SongVolumeService,
         private sleepTimer: SleepTimerService,
         private carLibrary: CarLibraryService,
         private mixesService: MixesService,
@@ -227,6 +217,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         private favoritesKeeper: FavoritesKeeperService,
         public spotify: SpotifyPlaylistsService,
         private settingsStore: MobileSettingsStore,
+        public playlistPictures: PlaylistPicturesService,
     ) {}
 
     public async ngOnInit(): Promise<void> {
@@ -269,7 +260,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 this.refreshOpenViews();
                 // The music scan is in: read playlists not read yet. Smart playlists fill themselves
                 // from the library, so they're read again too.
-                void this.loadPlaylistCoversAsync(this.playlists, true);
+                void this.playlistPictures.loadAsync(this.playlists, true);
                 void this.autoSyncSpotifyAsync();
                 void this.lookup.runIfEnabledAsync();
             }),
@@ -283,10 +274,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.subscriptions.add(this.lookup.applied$.subscribe(() => this.library.reload()));
         this.subscriptions.add(this.playlistService.playlistsChanged$.subscribe(() => void this.loadPlaylistsAsync()));
         this.subscriptions.add(this.playlistService.playlistTracksChanged$.subscribe(() => void this.refreshPlaylistViewAsync()));
-        this.subscriptions.add(this.playback.progressChanged$.subscribe((p) => (this.progress = p)));
         this.subscriptions.add(
             MobileErrors.errors$.subscribe((text) => this.showToast(`Something went wrong: ${text.length > 80 ? text.substring(0, 80) + '…' : text}`)),
         );
+        this.subscriptions.add(this.playback.trackSkipped$.subscribe((t) => this.showToast(`Skipped “${t.title}”: it can't be played`)));
         this.subscriptions.add(this.metadata.loveSaved$.subscribe((t) => this.library.setLove(t.path, t.love)));
 
         // While a scan runs (it collects covers album by album), refresh now and then so covers
@@ -305,8 +296,6 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         // Android Auto's copy of the library.
         this.carLibrary.start();
         void this.lookup.runIfEnabledAsync();
-        this.subscriptions.add(this.trendingService.changed$.subscribe(() => this.zone.run(() => this.cd.markForCheck())));
-        this.subscriptions.add(this.trendingPreviews.changed$.subscribe(() => this.zone.run(() => this.cd.markForCheck())));
         void this.trendingService.refreshIfStaleAsync();
         this.subscriptions.add(this.spotify.changed$.subscribe(() => this.zone.run(() => this.cd.markForCheck())));
         void this.takeSharedLinkAsync();
@@ -380,7 +369,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         // Opening the library on Playlists: pick up any playlist that changed since (it's quick
         // when nothing did), as switching to the Playlists tab inside the library does.
         if (tab === 'library' && this.tab !== 'library' && this.libraryTab === 'playlists')
-            void this.loadPlaylistCoversAsync(this.playlists);
+            void this.playlistPictures.loadAsync(this.playlists);
         if (tab === 'home') {
             void this.trendingService.refreshIfStaleAsync();
             this.mixesService.refresh();
@@ -533,18 +522,20 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     }
 
     public async openPlaylistAsync(playlist: PlaylistModel): Promise<void> {
-        this.spotifyMissingAll = false;
+        const from = this.view;
         const tracks = (await this.playlistService.getTracksAsync([playlist])).tracks;
+        // Tapped twice, or already gone somewhere else while the songs were read.
+        if (this.view !== from) return;
         this.push({ kind: 'playlist', playlist, tracks });
     }
 
     private async refreshPlaylistViewAsync(): Promise<void> {
         for (const tab of Object.keys(this.stacks) as Tab[]) {
-            const stack = this.stacks[tab];
-            const top = stack[stack.length - 1];
+            const top = this.stacks[tab][this.stacks[tab].length - 1];
             if (top.kind === 'playlist') {
                 const tracks = (await this.playlistService.getTracksAsync([top.playlist])).tracks;
-                this.stacks[tab] = [...stack.slice(0, -1), { ...top, tracks }];
+                // Where the page is by now, if it wasn't closed while the songs were read.
+                this.stacks[tab] = this.stacks[tab].map((v) => (v === top ? { ...top, tracks } : v));
             }
         }
         await this.loadPlaylistsAsync();
@@ -596,6 +587,12 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return this.cached('favorites', () => this.library.favorites, this.favoritesKey);
     }
 
+    /** A tap anywhere outside the open sort list closes it, and still does what it was for. */
+    @HostListener('document:pointerdown', ['$event'])
+    public onDocumentPointerDown(e: Event): void {
+        if (this.sortMenuOpen && !(e.target as Element | null)?.closest?.('.m-sort')) this.sortMenuOpen = false;
+    }
+
     /** Mixes for Home (worked out only while it's showing). */
     public get mixes(): MixSet | undefined {
         return this.tab === 'home' ? this.mixesService.mixes : undefined;
@@ -606,206 +603,6 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public get greeting(): string {
         const h = new Date().getHours();
         return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-    }
-
-    /** "Top charts": the day's chart without the songs you have. */
-    public get trending(): TrendingView {
-        return this.trendingService.view;
-    }
-
-    /** Which ten of the shelf's songs are on screen: 0 is 1–10, 9 is 91–100. */
-    private trendingPage = 0;
-    private trendingShownMemo?: { view: TrendingView; page: number; songs: ChartSong[] };
-
-    private get trendingPages(): number {
-        return Math.max(1, Math.ceil(this.trendingService.view.songs.length / TRENDING_COUNT));
-    }
-
-    /** The ten songs on the shelf right now. */
-    public get trendingShown(): ChartSong[] {
-        const view = this.trendingService.view;
-        const page = Math.min(this.trendingPage, this.trendingPages - 1);
-        const m = this.trendingShownMemo;
-        if (m?.view === view && m.page === page) return m.songs;
-        const songs = view.songs.slice(page * TRENDING_COUNT, (page + 1) * TRENDING_COUNT);
-        this.trendingShownMemo = { view, page, songs };
-        if (songs.length > 0) {
-            // Covers and previews for the songs on screen (saved, so only new songs are looked up).
-            void this.trendingPreviews.lookupAsync(songs, this.trendingService.region);
-        }
-        return songs;
-    }
-
-    /** The place of the first song on screen, minus one (0, 10, 20…). */
-    public get trendingOffset(): number {
-        return Math.min(this.trendingPage, this.trendingPages - 1) * TRENDING_COUNT;
-    }
-
-    /** "11–20 of 100" between the arrows. */
-    public get trendingRangeLabel(): string {
-        const total = this.trendingService.view.songs.length;
-        const from = this.trendingOffset + 1;
-        return `${from}–${Math.min(from + TRENDING_COUNT - 1, total)} of ${total}`;
-    }
-
-    public get trendingHasPages(): boolean {
-        return this.trendingPages > 1;
-    }
-
-    public get trendingCanPrev(): boolean {
-        return this.trendingOffset > 0;
-    }
-
-    public get trendingCanNext(): boolean {
-        return Math.min(this.trendingPage, this.trendingPages - 1) < this.trendingPages - 1;
-    }
-
-    public trendingStep(by: number): void {
-        const page = Math.max(0, Math.min(this.trendingPages - 1, Math.min(this.trendingPage, this.trendingPages - 1) + by));
-        if (page === this.trendingPage) return;
-        this.trendingPage = page;
-        this.trendingPreviews.stop();
-    }
-
-    public trendingArt(s: ChartSong): string | undefined {
-        return this.trendingPreviews.artOf(s);
-    }
-
-    public trendingHasPreview(s: ChartSong): boolean {
-        return this.trendingPreviews.hasPreview(s);
-    }
-
-    public trendingIsPlaying(s: ChartSong): boolean {
-        return this.trendingPreviews.playingKey === previewKey(s);
-    }
-
-    public get trendingPreviewProgress(): number {
-        return this.trendingPreviews.progress;
-    }
-
-    public get trendingPreviewStarting(): boolean {
-        return this.trendingPreviews.isStarting;
-    }
-
-    public toggleTrendingPreview(s: ChartSong): void {
-        void this.trendingPreviews.toggleAsync(s);
-    }
-
-    /** A song you have plays your own copy; the others play their 30-second preview. */
-    public trendingCanPlay(s: ChartSong): boolean {
-        return !!s.owned || this.trendingHasPreview(s);
-    }
-
-    public tapTrending(s: ChartSong): void {
-        const track = this.trendingService.ownedTrack(s);
-        if (track) {
-            this.trendingPreviews.stop();
-            void this.playListAsync([track], 0);
-            return;
-        }
-        if (this.trendingHasPreview(s)) this.toggleTrendingPreview(s);
-    }
-
-    public get trendingRegion(): TrendingRegion {
-        return this.trendingService.region;
-    }
-
-    public get trendingLoading(): boolean {
-        return this.trendingService.isLoading;
-    }
-
-    public readonly trendingPeriods: { id: TrendingPeriod; label: string }[] = [
-        { id: 'day', label: 'Today' },
-        { id: 'week', label: 'Week' },
-        { id: 'year', label: 'Year' },
-    ];
-
-    public readonly trendingRegions: { id: TrendingRegion; label: string }[] = [
-        { id: 'global', label: 'Global' },
-        { id: 'us', label: 'US' },
-        { id: 'il', label: 'Israel' },
-    ];
-
-    public get trendingRegionName(): string {
-        return this.trendingRegions.find((r) => r.id === this.trendingRegion)?.label ?? '';
-    }
-
-    public get trendingPeriodIndex(): number {
-        return this.trendingPeriods.findIndex((p) => p.id === this.trendingPeriod);
-    }
-
-    public get trendingPeriod(): TrendingPeriod {
-        return this.trendingService.period;
-    }
-
-    public setTrendingPeriod(p: TrendingPeriod): void {
-        if (p === this.trendingService.period) return;
-        this.trendingService.period = p;
-        this.trendingPage = 0;
-        this.trendingPreviews.stop();
-    }
-
-    private readonly worldYears = trendingYears();
-    private readonly usYears = billboardYears();
-
-    /** Worldwide: kworb's lists back to 2005–09. US: Billboard's Year-End Hot 100 back to 1960. */
-    public get trendingYears(): { year: number; label: string }[] {
-        return this.trendingService.region === 'us' ? this.usYears : this.worldYears;
-    }
-
-    /** Which of the shelf's two lists is open. */
-    public trendingMenu?: 'region' | 'year';
-
-    /** On Global and US, the Year tab opens a year list (like the stats tab); Israel only has all-time. */
-    public get trendingYearMenu(): boolean {
-        return this.trendingService.region !== 'il';
-    }
-
-    /** The Year tab's label once Year is on: the picked year. */
-    public get trendingYearChip(): string {
-        const y = this.trendingYear;
-        return this.trendingYears.find((o) => o.year === y)?.label ?? String(y);
-    }
-
-    public toggleTrendingMenu(menu: 'region' | 'year'): void {
-        this.trendingMenu = this.trendingMenu === menu ? undefined : menu;
-        // Low on the screen, the list would open behind the player and the bottom bar.
-        if (this.trendingMenu) setTimeout(() => document.querySelector('.m-trend__menu')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
-    }
-
-    /**
-     * A tap anywhere outside an open list closes it, and still does what it was for
-     * (no cover over the screen that swallows the tap).
-     */
-    @HostListener('document:pointerdown', ['$event'])
-    public onDocumentPointerDownForMenus(e: Event): void {
-        const t = e.target as Element | null;
-        if (this.sortMenuOpen && !t?.closest?.('.m-sort')) this.sortMenuOpen = false;
-        if (this.trendingMenu && !t?.closest?.('.m-trend__menu, .m-trend__opener')) this.trendingMenu = undefined;
-    }
-
-    /** The year that's picked; this year when none was. */
-    public get trendingYear(): number {
-        return this.trendingService.year || new Date().getFullYear();
-    }
-
-    public setTrendingYear(y: number): void {
-        this.trendingMenu = undefined;
-        if (y === this.trendingYear && this.trendingService.period === 'year') return;
-        this.trendingService.year = y;
-        this.setTrendingPeriod('year');
-        this.trendingPage = 0;
-        this.trendingPreviews.stop();
-    }
-
-    public setTrendingRegion(r: TrendingRegion): void {
-        this.trendingMenu = undefined;
-        this.trendingService.region = r;
-        this.trendingPage = 0;
-    }
-
-    public trendingTile(s: ChartSong): string {
-        return tileGradient(s);
     }
 
     /** Albums added to the library most recently. */
@@ -1022,118 +819,6 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return artist.tracks.filter((t) => t.albumKey === album.albumKey);
     }
 
-    public async togglePlayAsync(): Promise<void> {
-        await this.playback.togglePlaybackAsync();
-    }
-
-    public get progressPercent(): number {
-        return this.progress.totalSeconds > 0 ? (100 * this.progress.progressSeconds) / this.progress.totalSeconds : 0;
-    }
-
-    // ---- Mini player swipe: drag the song left for the next one, right for the previous one ----
-
-    public miniSwipe: { dx: number; settling: boolean; previous?: TrackModel; next?: TrackModel } = { dx: 0, settling: false };
-    private miniPointer?: { id: number; x0: number; y0: number; t0: number; width: number; dragging: boolean };
-    private miniDragged: boolean = false;
-    private static readonly miniGap: number = 16;
-
-    public miniClick(): void {
-        if (this.miniDragged) {
-            this.miniDragged = false;
-
-            return;
-        }
-        this.nowPlayingOpen = true;
-    }
-
-    public miniDown(e: PointerEvent): void {
-        this.miniDragged = false;
-        const target = e.target as HTMLElement;
-        if (this.miniSwipe.settling || target.closest('button') != undefined || (e.pointerType === 'mouse' && e.button !== 0)) {
-            return;
-        }
-        const swipeArea = (e.currentTarget as HTMLElement).querySelector('.m-mini__swipe');
-        const width: number = swipeArea?.clientWidth ?? 0;
-        if (width <= 0) {
-            return;
-        }
-        this.miniPointer = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, width, dragging: false };
-    }
-
-    public miniMove(e: PointerEvent): void {
-        const p = this.miniPointer;
-        if (p == undefined || p.id !== e.pointerId) {
-            return;
-        }
-        let dx: number = e.clientX - p.x0;
-        const dy: number = e.clientY - p.y0;
-        if (!p.dragging) {
-            if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
-                this.miniPointer = undefined;
-
-                return;
-            }
-            if (Math.abs(dx) < 8) {
-                return;
-            }
-            p.dragging = true;
-            (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-            this.miniSwipe = { dx: 0, settling: false, previous: this.playback.trackBeforeCurrent, next: this.playback.trackAfterCurrent };
-        }
-        // Nothing on that side: the song only gives a little, like a rubber band.
-        if ((dx > 0 && this.miniSwipe.previous == undefined) || (dx < 0 && this.miniSwipe.next == undefined)) {
-            dx = dx * 0.25;
-        }
-        this.miniSwipe.dx = Math.max(-p.width, Math.min(p.width, dx));
-    }
-
-    public miniUp(e: PointerEvent): void {
-        const p = this.miniPointer;
-        this.miniPointer = undefined;
-        if (p == undefined || p.id !== e.pointerId || !p.dragging) {
-            return;
-        }
-        this.miniDragged = true;
-        const dx: number = this.miniSwipe.dx;
-        // Past a third of the way, or a quick flick, skips.
-        const flick: boolean = e.timeStamp - p.t0 < 250 && Math.abs(dx) > 40;
-        const far: boolean = Math.abs(dx) > p.width / 3 || flick;
-        if (far && dx < 0 && this.miniSwipe.next != undefined) {
-            this.finishMiniSwipe(-(p.width + MobileShellComponent.miniGap), () => this.playback.playNextAsync());
-        } else if (far && dx > 0 && this.miniSwipe.previous != undefined) {
-            this.finishMiniSwipe(p.width + MobileShellComponent.miniGap, () => this.playback.playTrackBeforeCurrentAsync());
-        } else {
-            this.finishMiniSwipe(0);
-        }
-    }
-
-    public miniCancel(): void {
-        const p = this.miniPointer;
-        this.miniPointer = undefined;
-        if (p?.dragging) {
-            this.finishMiniSwipe(0);
-        }
-    }
-
-    /** Slides the song to `dx` (off to one side, or back to the middle), then skips if asked. */
-    private finishMiniSwipe(dx: number, skip?: () => Promise<void>): void {
-        this.miniSwipe.settling = true;
-        this.miniSwipe.dx = dx;
-        setTimeout(
-            () =>
-                this.zone.run(async () => {
-                    try {
-                        if (skip != undefined) {
-                            await skip();
-                        }
-                    } finally {
-                        this.miniSwipe = { dx: 0, settling: false };
-                    }
-                }),
-            220,
-        );
-    }
-
     // ---- Song menu ----
 
     public openMenu(req: TrackMenuRequest, list: TrackModel[], playlist?: PlaylistModel): void {
@@ -1145,7 +830,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.menu = { track: req.track, list: [req.track], index: 0, inQueue: true };
     }
 
-    public async menuActionAsync(action: string): Promise<void> {
+    public async menuActionAsync(action: SongMenuAction): Promise<void> {
         const m = this.menu;
         this.menu = undefined;
         if (!m) return;
@@ -1225,97 +910,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         } catch {
             this.playlists = [];
         }
-        void this.loadPlaylistCoversAsync(this.playlists);
-    }
-
-    /** Bumped by each covers load, so only the newest one writes to the list. */
-    private playlistCoversRun: number = 0;
-    private savedSummaries?: PlaylistSummaries;
-
-    private loadSavedSummaries(): PlaylistSummaries {
-        if (this.savedSummaries == undefined) {
-            try {
-                this.savedSummaries = parsePlaylistSummaries(
-                    vfs.exists(PLAYLIST_SUMMARIES_FILE) ? vfs.readFile(PLAYLIST_SUMMARIES_FILE, 'utf-8') : undefined,
-                );
-            } catch {
-                this.savedSummaries = {};
-            }
-        }
-        return this.savedSummaries!;
-    }
-
-    private playlistFileTime(path: string): number {
-        try {
-            return vfs.stat(path).mtimeMs;
-        } catch {
-            return -1;
-        }
-    }
-
-    /**
-     * Each playlist's picture and song count. They're saved, so they show at once; a playlist is
-     * only read again when its file has changed (songs added, removed or moved) or one of its
-     * cover songs left the library. Smart playlists fill themselves from the library, so they're
-     * also read again after a library scan (refreshSmart). Read playlists show one by one.
-     */
-    private async loadPlaylistCoversAsync(playlists: PlaylistModel[], refreshSmart: boolean = false): Promise<void> {
-        const run = ++this.playlistCoversRun;
-        const saved = this.loadSavedSummaries();
-        const trackByPath = new Map(this.library.tracks.map((t) => [t.path, t] as [string, TrackModel]));
-        const counts = new Map(this.playlistCounts);
-        const covers = new Map(this.playlistCovers);
-        const stale: { p: PlaylistModel; mtime: number }[] = [];
-        // Until Android's music scan is in, no song "exists" yet and every playlist reads as empty.
-        // So before it, saved pictures and counts show but nothing is read or saved; the scan's
-        // end (indexing finished) runs this again.
-        const musicScanned: boolean = mediaIndex.size() > 0;
-        for (const p of playlists) {
-            const mtime = this.playlistFileTime(p.path);
-            let fresh = refreshSmart && p.isSmartPlaylist ? undefined : freshSummary(saved, p.path, mtime, trackByPath);
-            // An empty result may have been saved from a read made before the scan: check it again.
-            if (fresh?.count === 0 && !p.isSmartPlaylist) fresh = undefined;
-            if (fresh == undefined) {
-                stale.push({ p, mtime });
-                continue;
-            }
-            counts.set(p.path, fresh.count);
-            if (!p.isSmartPlaylist) covers.set(p.path, fresh.covers);
-        }
-        this.zone.run(() => {
-            this.playlistCounts = counts;
-            this.playlistCovers = covers;
-            this.cd.markForCheck();
-        });
-
-        let changed = Object.keys(saved).length !== Object.keys(prunePlaylistSummaries(saved, playlists.map((p) => p.path))).length;
-        for (const { p, mtime } of stale) {
-            if (!musicScanned && !p.isSmartPlaylist) continue;
-            let tracks: TrackModel[];
-            try {
-                tracks = (await this.playlistService.getTracksAsync([p])).tracks;
-            } catch {
-                // Unreadable playlist: it keeps the plain picture.
-                continue;
-            }
-            if (run !== this.playlistCoversRun || playlists !== this.playlists) return;
-            const picture = p.isSmartPlaylist ? [] : mosaicTracks(tracks);
-            saved[p.path] = { mtime, count: tracks.length, covers: picture.map((t) => t.path) };
-            changed = true;
-            // The playlist files are read through the native bridge, outside Angular's zone.
-            this.zone.run(() => {
-                this.playlistCounts = new Map(this.playlistCounts).set(p.path, tracks.length);
-                if (!p.isSmartPlaylist) this.playlistCovers = new Map(this.playlistCovers).set(p.path, picture);
-                this.cd.markForCheck();
-            });
-        }
-        if (!changed) return;
-        this.savedSummaries = prunePlaylistSummaries(saved, playlists.map((p) => p.path));
-        try {
-            vfs.writeFile(PLAYLIST_SUMMARIES_FILE, JSON.stringify(this.savedSummaries));
-        } catch {
-            // Not saved: they're worked out again next time.
-        }
+        void this.playlistPictures.loadAsync(this.playlists);
     }
 
     public async newPlaylistAsync(): Promise<void> {
@@ -1484,14 +1079,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public playlistSub(p: PlaylistModel): string {
         if (p.name === this.justImported) return 'Just imported';
         const kind = p.isSmartPlaylist ? 'Smart playlist' : 'Playlist';
-        const count = this.playlistCounts.get(p.path);
+        const count = this.playlistPictures.counts.get(p.path);
         return count == undefined ? (p.isSmartPlaylist ? 'Smart playlist, fills itself' : 'Playlist') : `${kind} · ${this.trackCountLabel(count)}`;
-    }
-
-    public missingSummary(missing: ChartSong[]): string {
-        if (missing.length === 1) return missing[0].title;
-        if (missing.length === 2) return `${missing[0].title} and ${missing[1].title}`;
-        return `${missing[0].title}, ${missing[1].title} and ${missing.length - 2} more`;
     }
 
     public onAddedToPlaylists(result: { added: string[]; removed: string[] }): void {
@@ -1525,7 +1114,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.libraryTab = t;
         if (this.tabBar) this.centerLibraryTab(this.tabBar.nativeElement, 'smooth');
         // Covers may have been missing on start-up (library still loading); pick them up now.
-        if (t === 'playlists') void this.loadPlaylistCoversAsync(this.playlists);
+        if (t === 'playlists') void this.playlistPictures.loadAsync(this.playlists);
         if (t === 'albums') this.layoutAlbums();
         this.sortMenuOpen = false;
         this.visitedTabs.add(t);

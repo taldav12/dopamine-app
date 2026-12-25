@@ -141,7 +141,7 @@ export interface DopamineNativePlugin {
     getClipboardText(): Promise<{ text?: string }>;
 
     addListener(event: 'playerEnded', fn: (e: { path: string }) => void): Promise<PluginListenerHandle>;
-    addListener(event: 'playerTransitioned', fn: (e: { path: string; at?: number; reason?: 'auto' | 'next' | 'previous' }) => void): Promise<PluginListenerHandle>;
+    addListener(event: 'playerTransitioned', fn: (e: { path: string; at?: number; reason?: 'auto' | 'next' | 'previous' | 'error' }) => void): Promise<PluginListenerHandle>;
     addListener(event: 'playerError', fn: (e: { path: string; message: string }) => void): Promise<PluginListenerHandle>;
     addListener(
         event: 'playerState',

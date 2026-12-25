@@ -4,7 +4,6 @@ import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.os.Bundle;
 import android.widget.RemoteViews;
 
 import java.util.Locale;
@@ -31,9 +30,26 @@ final class WidgetUpdater {
         for (int id : m.getAppWidgetIds(new ComponentName(c, PlayerWidgetProvider.class))) updatePlayer(c, m, id);
     }
 
-    static boolean hasPlayerWidgets(Context c) {
+    /** Moves the progress bar of the large players along, without drawing the rest again. */
+    static void updateProgress(Context c, long positionMs, long durationMs) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
-        return m.getAppWidgetIds(new ComponentName(c, PlayerWidgetProvider.class)).length > 0;
+        for (int id : m.getAppWidgetIds(new ComponentName(c, PlayerWidgetProvider.class))) {
+            if (!isLarge(m, id)) continue;
+            RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_player_large);
+            progress(v, positionMs, durationMs);
+            m.partiallyUpdateAppWidget(id, v);
+        }
+    }
+
+    /** Dragged taller than one row: the large layout. */
+    private static boolean isLarge(AppWidgetManager m, int id) {
+        return m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) >= 110;
+    }
+
+    private static void progress(RemoteViews v, long positionMs, long durationMs) {
+        v.setProgressBar(R.id.w_progress, 1000, durationMs > 0 ? (int) (1000 * positionMs / durationMs) : 0, false);
+        v.setTextViewText(R.id.w_elapsed, time(positionMs));
+        v.setTextViewText(R.id.w_total, durationMs > 0 ? time(durationMs) : "");
     }
 
     private static boolean isEmpty(WidgetState s) {
@@ -83,10 +99,7 @@ final class WidgetUpdater {
     }
 
     static void updatePlayer(Context c, AppWidgetManager m, int id) {
-        Bundle options = m.getAppWidgetOptions(id);
-        int minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
-        // Dragged taller than one row: switch to the large layout.
-        boolean large = minHeight >= 110;
+        boolean large = isLarge(m, id);
 
         WidgetState s = WidgetState.load(c);
         RemoteViews v = new RemoteViews(c.getPackageName(), large ? R.layout.widget_player_large : R.layout.widget_player);
@@ -109,11 +122,7 @@ final class WidgetUpdater {
             extraButtons(c, v, s);
             v.setInt(R.id.w_shade, "setImageAlpha", alpha(s));
             v.setTextViewText(R.id.w_album, empty || s.album == null || s.album.isEmpty() ? "" : "From " + s.album);
-            long pos = s.currentPositionMs();
-            int progress = s.durationMs > 0 ? (int) (1000 * pos / s.durationMs) : 0;
-            v.setProgressBar(R.id.w_progress, 1000, progress, false);
-            v.setTextViewText(R.id.w_elapsed, time(pos));
-            v.setTextViewText(R.id.w_total, s.durationMs > 0 ? time(s.durationMs) : "");
+            progress(v, s.currentPositionMs(), s.durationMs);
             for (int i = 0; i < SEEK_ZONES.length; i++) {
                 v.setOnClickPendingIntent(SEEK_ZONES[i], WidgetActions.button(c, WidgetActions.SEEK + i));
             }

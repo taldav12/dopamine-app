@@ -98,7 +98,7 @@ export class PlaylistSessionService {
             this.playbackService.saveQueue();
 
             const played: Set<string> = new Set(session.playedPaths);
-            const queuedTracksInPlaybackOrder: TrackModel[] = this.queue.tracksInPlaybackOrder;
+            const queuedTracksInPlaybackOrder: readonly TrackModel[] = this.queue.tracksInPlaybackOrder;
             const trackToPlay: TrackModel | undefined =
                 queuedTracksInPlaybackOrder.find((x) => !played.has(x.path)) ?? queuedTracksInPlaybackOrder[0];
 

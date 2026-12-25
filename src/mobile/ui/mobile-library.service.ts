@@ -31,6 +31,21 @@ function sortKey(s: string): string {
         .toLocaleLowerCase();
 }
 
+const byName = new Intl.Collator();
+const byNameAndNumber = new Intl.Collator(undefined, { numeric: true });
+const byFolderName = new Intl.Collator(undefined, { sensitivity: 'base' });
+
+/**
+ * A copy of `items` in order of their names, then of `then`. The names are made ready once per item:
+ * done inside the comparison it's most of the work for a big library.
+ */
+function sortedByName<T>(items: readonly T[], name: (item: T) => string, collator: Intl.Collator, then: (a: T, b: T) => number = () => 0): T[] {
+    return items
+        .map((item) => ({ item, key: sortKey(name(item)) }))
+        .sort((a, b) => collator.compare(a.key, b.key) || then(a.item, b.item))
+        .map((x) => x.item);
+}
+
 /** Library data for the phone screens, built from Dopamine's own services. */
 @Injectable({ providedIn: 'root' })
 export class MobileLibraryService {
@@ -75,13 +90,9 @@ export class MobileLibraryService {
     }
 
     public reload(): void {
-        this._tracks = [...this.trackService.getVisibleTracks().tracks].sort(
-            (a, b) => sortKey(a.title).localeCompare(sortKey(b.title), undefined, { numeric: true }) || a.path.localeCompare(b.path),
-        );
-        this._albums = [...this.albumService.getAllAlbums()].sort(
-            (a, b) => sortKey(a.albumTitle).localeCompare(sortKey(b.albumTitle)) || a.albumArtist.localeCompare(b.albumArtist),
-        );
-        this._genres = [...this.genreService.getGenres()].sort((a, b) => sortKey(a.displayName).localeCompare(sortKey(b.displayName)));
+        this._tracks = sortedByName(this.trackService.getVisibleTracks().tracks, (t) => t.title, byNameAndNumber, (a, b) => byName.compare(a.path, b.path));
+        this._albums = sortedByName(this.albumService.getAllAlbums(), (a) => a.albumTitle, byName, (a, b) => byName.compare(a.albumArtist, b.albumArtist));
+        this._genres = sortedByName(this.genreService.getGenres(), (g) => g.displayName, byName);
         // Cover image URLs are worked out once per reload, not every time the screen redraws.
         this._artworkByAlbum = new Map(this._albums.filter((a) => a.artworkId).map((a) => [a.albumKey, a.artworkPath]));
         this._artists = this.buildArtists(this._tracks);
@@ -152,27 +163,25 @@ export class MobileLibraryService {
             a.albumCount = new Set(a.tracks.map((t) => t.albumKey)).size;
             a.tracks = this.sortByAlbum(a.tracks);
         }
-        return [...map.values()].sort((a, b) => {
-            const au = a.name === 'Unknown' ? 1 : 0;
-            const bu = b.name === 'Unknown' ? 1 : 0;
-            return au - bu || sortKey(a.name).localeCompare(sortKey(b.name), undefined, { numeric: true });
-        });
+        const artists = sortedByName([...map.values()], (a) => a.name, byNameAndNumber);
+        // "Unknown" goes last.
+        return [...artists.filter((a) => a.name !== 'Unknown'), ...artists.filter((a) => a.name === 'Unknown')];
     }
 
     public sortByAlbum(tracks: TrackModel[]): TrackModel[] {
         return [...tracks].sort(
             (a, b) =>
                 (b.year || 0) - (a.year || 0) ||
-                sortKey(a.albumTitle).localeCompare(sortKey(b.albumTitle)) ||
+                (a.albumTitle === b.albumTitle ? 0 : byName.compare(sortKey(a.albumTitle), sortKey(b.albumTitle))) ||
                 (a.discNumber || 0) - (b.discNumber || 0) ||
                 (a.number || 0) - (b.number || 0) ||
-                a.path.localeCompare(b.path),
+                byName.compare(a.path, b.path),
         );
     }
 
     public tracksForAlbum(album: AlbumModel): TrackModel[] {
         return [...this.trackService.getTracksForAlbums([album.albumKey]).tracks].sort(
-            (a, b) => (a.discNumber || 0) - (b.discNumber || 0) || (a.number || 0) - (b.number || 0) || a.path.localeCompare(b.path),
+            (a, b) => (a.discNumber || 0) - (b.discNumber || 0) || (a.number || 0) - (b.number || 0) || byName.compare(a.path, b.path),
         );
     }
 
@@ -223,8 +232,8 @@ export class MobileLibraryService {
             folderFor(dir.length >= top.length ? dir : top).tracks.push(t);
         }
         const finish = (f: MobileFolder): number => {
-            f.folders.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
-            f.tracks.sort((a, b) => a.fileName.localeCompare(b.fileName, undefined, { numeric: true }));
+            f.folders.sort((a, b) => byFolderName.compare(a.name, b.name));
+            f.tracks.sort((a, b) => byNameAndNumber.compare(a.fileName, b.fileName));
             f.trackCount = f.tracks.length + f.folders.reduce((n, c) => n + finish(c), 0);
             return f.trackCount;
         };

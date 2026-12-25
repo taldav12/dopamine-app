@@ -1,9 +1,11 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DoCheck, EventEmitter, Input, Output } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { NgTemplateOutlet } from '@angular/common';
 import { TrackModel } from '../../app/services/track/track-model';
 import { PlaybackService } from '../../app/services/playback/playback.service';
 import { IconComponent } from './icon.component';
+import { MobileLibraryService } from './mobile-library.service';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { SongVolumeService } from './song-volume.service';
 import { ROWS } from './text-scale';
@@ -18,7 +20,7 @@ export interface TrackMenuRequest {
     selector: 'app-mobile-track-list',
     standalone: true,
     imports: [IconComponent, NgTemplateOutlet, ScrollingModule],
-    changeDetection: ChangeDetectionStrategy.Default,
+    changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         @if (plain) {
             @for (t of tracks; track t.path; let i = $index) {
@@ -88,7 +90,7 @@ export interface TrackMenuRequest {
         </ng-template>
     `,
 })
-export class MobileTrackListComponent {
+export class MobileTrackListComponent implements DoCheck {
     @Input() public tracks: TrackModel[] = [];
     @Input() public showNumber: boolean = false;
     /** Just the rows, for a few songs on a page that scrolls by itself. */
@@ -106,7 +108,24 @@ export class MobileTrackListComponent {
         private playback: PlaybackService,
         private songVolumes: SongVolumeService,
         private mobileSettings: MobileSettingsStore,
-    ) {}
+        private library: MobileLibraryService,
+        private cd: ChangeDetectorRef,
+    ) {
+        songVolumes.changed$.pipe(takeUntilDestroyed()).subscribe(() => cd.markForCheck());
+    }
+
+    private drawnFor: string = '';
+
+    /**
+     * The rows are drawn again only when something they show has changed: another song plays, the
+     * library was read again, or the volume badges were switched on or off.
+     */
+    public ngDoCheck(): void {
+        const now = `${this.library.version}|${this.mobileSettings.songVolumeBadges}|${this.playback.currentTrack?.path}`;
+        if (now === this.drawnFor) return;
+        this.drawnFor = now;
+        this.cd.markForCheck();
+    }
 
     /** "140%" next to songs whose own volume was changed, if the badges are switched on. */
     public volumeBadge(t: TrackModel): string {

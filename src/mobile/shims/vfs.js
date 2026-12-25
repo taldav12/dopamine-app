@@ -73,45 +73,90 @@ function schedulePersist(p, entry) {
     flushTimer = setTimeout(flush, 400);
 }
 
-function flush() {
-    if (!idb || pendingWrites.size === 0) return Promise.resolve();
+// How long to wait before trying again to store files that couldn't be stored.
+const RETRY_MS = 30_000;
+
+// Nothing of the batch was stored (the phone is full, say). It goes along with the next one, so
+// files that belong together are never stored in part. A file written again since then keeps its
+// newer contents.
+function putBack(batch) {
+    for (const [p, entry] of batch) if (!pendingWrites.has(p)) pendingWrites.set(p, entry);
+    clearTimeout(flushTimer);
+    flushTimer = setTimeout(flush, RETRY_MS);
+}
+
+async function flush() {
+    clearTimeout(flushTimer);
+    if (!idb || pendingWrites.size === 0) return;
     const batch = [...pendingWrites.entries()];
     pendingWrites.clear();
-    return new Promise((resolve) => {
+    try {
+        await storeAsync(batch);
+    } catch (e) {
+        console.warn('Storing the app files failed, trying again later', e);
+        putBack(batch);
+        // The browser closed the connection: the next try needs a new one.
+        if (e && e.name === 'InvalidStateError') idb = await openAsync().catch(() => idb);
+    }
+}
+
+function storeAsync(batch) {
+    return new Promise((resolve, reject) => {
         const tx = idb.transaction(STORE, 'readwrite');
-        const store = tx.objectStore(STORE);
-        for (const [p, entry] of batch) {
-            if (entry) store.put({ path: p, data: entry.data, mtime: entry.mtime, ctime: entry.ctime });
-            else store.delete(p);
-        }
         tx.oncomplete = () => resolve();
-        // Nothing of the batch was stored (the phone is full, say). It goes along with the next one,
-        // so files that belong together are never stored in part.
-        tx.onabort = () => {
-            for (const [p, entry] of batch) if (!pendingWrites.has(p)) pendingWrites.set(p, entry);
-            resolve();
-        };
+        tx.onabort = () => reject(tx.error);
+        const store = tx.objectStore(STORE);
+        try {
+            for (const [p, entry] of batch) {
+                if (entry) store.put({ path: p, data: entry.data, mtime: entry.mtime, ctime: entry.ctime });
+                else store.delete(p);
+            }
+        } catch (e) {
+            tx.abort();
+            reject(e);
+        }
     });
 }
 
-async function initAsync() {
-    idb = await new Promise((resolve, reject) => {
+function openAsync() {
+    return new Promise((resolve, reject) => {
         const req = indexedDB.open(DB_NAME, 1);
         req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'path' });
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
     });
-    const all = await new Promise((resolve) => {
-        const req = idb.transaction(STORE, 'readonly').objectStore(STORE).getAll();
-        req.onsuccess = () => resolve(req.result || []);
-        req.onerror = () => resolve([]);
+}
+
+function requestAsync(req) {
+    return new Promise((resolve, reject) => {
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
     });
-    for (const r of all) {
+}
+
+async function readAllAsync() {
+    const read = () => idb.transaction(STORE, 'readonly').objectStore(STORE);
+    try {
+        return await requestAsync(read().getAll());
+    } catch (e) {
+        // Too much to hand over at once, perhaps: one file at a time.
+        console.warn('Reading the app files at once failed, reading them one by one', e);
+        const records = [];
+        for (const key of await requestAsync(read().getAllKeys())) records.push(await requestAsync(read().get(key)));
+        return records;
+    }
+}
+
+// Fails when the stored files can't be read. Starting without them would show an empty app, and
+// its new, empty database would then be stored over the real one.
+async function initAsync() {
+    idb = await openAsync();
+    for (const r of await readAllAsync()) {
         files.set(r.path, { data: r.data, mtime: r.mtime, ctime: r.ctime });
         addDirChain(dirs, parentOf(r.path));
     }
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden') flush();
+        if (document.visibilityState === 'hidden') void flush();
     });
 }
 

@@ -96,10 +96,7 @@ public class PlaybackService extends MediaLibraryService {
         @Override
         public void run() {
             if (player == null || !player.isPlaying()) return;
-            if (WidgetUpdater.hasPlayerWidgets(PlaybackService.this)) {
-                WidgetState.setPlaying(PlaybackService.this, true, player.getCurrentPosition(), getDurationMs());
-                WidgetUpdater.updateAll(PlaybackService.this);
-            }
+            updateWidgetProgress();
             ticker.postDelayed(this, 3000);
         }
     };
@@ -169,8 +166,25 @@ public class PlaybackService extends MediaLibraryService {
         enhancer = null;
     }
 
-    static void setAppListener(@Nullable Listener l) {
+    static void setAppListener(@NonNull Listener l) {
         listener = l;
+    }
+
+    /** The app is closing. A newer copy of it may be listening already: that one stays. */
+    static void removeAppListener(@NonNull Listener l) {
+        if (listener == l) listener = null;
+    }
+
+    /** Only the bar and the times change between songs, and only the large player has them. */
+    private void updateWidgetProgress() {
+        long duration = getDurationMs();
+        if (duration > 0 && duration != WidgetState.load(this).durationMs) {
+            // The song's length wasn't known yet when it started.
+            WidgetState.setPlaying(this, true, player.getCurrentPosition(), duration);
+            WidgetUpdater.updateAll(this);
+        } else {
+            WidgetUpdater.updateProgress(this, player.getCurrentPosition(), duration);
+        }
     }
 
     @Nullable
@@ -186,6 +200,9 @@ public class PlaybackService extends MediaLibraryService {
     /** Finished songs kept in the player, so "previous" can go back without the app. */
     private static final int HISTORY = 100;
     private String pendingSkipReason = "next";
+    /** After this many unplayable songs in a row the player stops trying (the memory card is out, say). */
+    private static final int MAX_UNPLAYABLE = 10;
+    private int unplayableInARow = 0;
 
     static boolean hasAppListener() {
         return listener != null;
@@ -249,6 +266,7 @@ public class PlaybackService extends MediaLibraryService {
                     if (index > HISTORY) player.removeMediaItems(0, index - HISTORY);
                     String why = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ? "auto" : pendingSkipReason;
                     pendingSkipReason = "next";
+                    if ("auto".equals(why)) unplayableInARow = 0;
                     if (listener != null) listener.onTransitioned(item.mediaId, why);
                 }
             }
@@ -304,6 +322,7 @@ public class PlaybackService extends MediaLibraryService {
 
             @Override
             public void onPlayerError(@NonNull PlaybackException error) {
+                if (skipUnplayable(error)) return;
                 MediaItem item = player.getCurrentMediaItem();
                 if (listener != null) listener.onError(item != null ? item.mediaId : "", error);
             }
@@ -656,6 +675,26 @@ public class PlaybackService extends MediaLibraryService {
                 .build());
         }
         session.setMediaButtonPreferences(ImmutableList.copyOf(buttons));
+    }
+
+    /**
+     * A song whose file is broken or gone is passed over, also while the app is asleep. Returns
+     * false when the player can't go on by itself; the app decides then.
+     */
+    private boolean skipUnplayable(PlaybackException error) {
+        // Only when the song is to blame: its file can't be read, understood or decoded.
+        boolean songAtFault = error.errorCode >= PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+            && error.errorCode < PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED;
+        // Played for a while before it broke off: not one of a row of missing songs.
+        if (player.getCurrentPosition() > 5000) unplayableInARow = 0;
+        if (!songAtFault || !player.getPlayWhenReady() || !player.hasNextMediaItem() || ++unplayableInARow > MAX_UNPLAYABLE) {
+            unplayableInARow = 0;
+            return false;
+        }
+        pendingSkipReason = "error";
+        player.seekToNextMediaItem();
+        player.prepare();
+        return true;
     }
 
     /** Remembers what's playing, so Android can offer to carry on later (also after a restart). */

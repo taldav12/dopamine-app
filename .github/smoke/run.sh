@@ -147,6 +147,16 @@ tapText "Settings" 3
 shot 14b-largest-text-settings
 adb shell settings put system font_scale 1.0; sleep 2
 
+# Broken songs: three files turn to nonsense. "Next" has to pass over them, and the music goes on.
+head -c 200000 /dev/urandom > broken.mp3
+for i in 3 4 5; do adb push broken.mp3 "/sdcard/Music/Test/Filler $i.mp3" >/dev/null; done
+: > $OUT/broken-songs.txt
+for i in $(seq 1 15); do
+  adb shell cmd media_session dispatch next; sleep 2
+  adb shell dumpsys media_session | grep -E "description=|state=PlaybackState" | head -2 >> $OUT/broken-songs.txt
+done
+shot 16-after-broken-songs
+
 adb shell content query --uri content://media/external/audio/media --projection title:year > $OUT/mediastore-years.txt || true
 adb logcat -d > $OUT/logcat-full.txt
 grep -E "DopamineScan" $OUT/logcat-full.txt > $OUT/scan-fallback.txt || true
