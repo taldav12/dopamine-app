@@ -29,7 +29,7 @@ adb shell pm grant $PKG android.permission.READ_MEDIA_AUDIO
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
 adb logcat -c
 adb shell am start -n $PKG/.MainActivity
-sleep 75
+sleep 90
 timeout 240 node .github/smoke/perf.js 2>&1 | tee out/heart-timing.txt
 adb exec-out screencap -p > out/heart-end.png
 adb logcat -d > out/logcat-heart.txt
