@@ -8,8 +8,14 @@ on:
         workflows: [Build Android APK]
         types: [completed]
     workflow_dispatch:
+        inputs:
+            build_run:
+                description: Test the APK of this "Build Android APK" run (its number in the address) instead of the latest release
+                type: string
+                default: ''
 
 permissions:
+    actions: read
     contents: write
 
 jobs:
@@ -27,8 +33,15 @@ jobs:
                   sudo udevadm trigger --name-match=kvm
 
             - name: Get the APK and test tools
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  BUILD_RUN: ${{ inputs.build_run }}
               run: |
-                  curl -sSL -o Dopamine.apk https://github.com/${{ github.repository }}/releases/download/latest/Dopamine.apk
+                  if [ -n "$BUILD_RUN" ]; then
+                    gh run download "$BUILD_RUN" -n Dopamine-apk
+                  else
+                    curl -sSL -o Dopamine.apk https://github.com/${{ github.repository }}/releases/download/latest/Dopamine.apk
+                  fi
                   sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
                   mkdir -p songs out
                   # Test songs: tagged like real files, VBR without a seek table (common in real MP3s). "Low Tide" has no album artist; "Intro" is shorter than a minute.

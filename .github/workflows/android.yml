@@ -4,6 +4,11 @@ on:
     push:
         branches: [main]
     workflow_dispatch:
+        inputs:
+            publish:
+                description: Put the APK on the "latest" release (off - only build and check it)
+                type: boolean
+                default: true
 
 permissions:
     contents: write
@@ -92,6 +97,7 @@ jobs:
                   path: Dopamine.apk
 
             - name: Publish to the "latest" release
+              if: github.event_name != 'workflow_dispatch' || inputs.publish
               uses: softprops/action-gh-release@v2
               with:
                   tag_name: latest

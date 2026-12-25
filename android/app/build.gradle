@@ -40,7 +40,9 @@ android {
     buildTypes {
         release {
             signingConfig System.getenv('DOPAMINE_KEYSTORE') != null ? signingConfigs.dopamine : signingConfigs.debug
-            minifyEnabled false
+            // Leaves out library code and pictures the app never uses.
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
