@@ -71,6 +71,7 @@ jobs:
             - name: Report errors
               if: failure()
               run: |
+                  set +eo pipefail # a log without error lines isn't a problem here
                   # Make the error lines visible as annotations on the run.
                   for f in test.log web.log gradle.log; do
                     [ -f "$f" ] || continue

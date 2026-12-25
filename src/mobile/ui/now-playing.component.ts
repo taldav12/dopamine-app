@@ -1,5 +1,4 @@
-import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, EventEmitter, NgZone, OnDestroy, OnInit, Output } from '@angular/core';
-import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
+import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, EventEmitter, NgZone, OnDestroy, OnInit, Output, ViewChild } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { PlaybackService } from '../../app/services/playback/playback.service';
 import { PlaybackProgress } from '../../app/services/playback/playback-progress';
@@ -19,7 +18,7 @@ import { toFileUrl } from '../../app/common/utils/file-url';
 import { Glide, glide, Look, prefersLessMotion } from './glide';
 import { ArtPalette, artPalette, isLightColor, mainColor } from './art-colors';
 import { IconComponent } from './icon.component';
-import { SwipeAwayDirective } from './swipe-away.directive';
+import { MobileQueueListComponent } from './queue-list.component';
 import { dragDownToClose } from './drag-down';
 import { TrackMenuRequest } from './track-list.component';
 
@@ -29,7 +28,7 @@ type Panel = 'cover' | 'lyrics' | 'queue';
 @Component({
     selector: 'app-mobile-now-playing',
     standalone: true,
-    imports: [IconComponent, MobileAlbumArtComponent, CdkDropList, CdkDrag, CdkDragHandle, SwipeAwayDirective],
+    imports: [IconComponent, MobileAlbumArtComponent, MobileQueueListComponent],
     template: `
         <div class="m-np" [class.m-np--art]="!!art" [style]="artStyle">
             <div class="m-np__top">
@@ -102,54 +101,13 @@ type Panel = 'cover' | 'lyrics' | 'queue';
                                     }
                                 </div>
                             } @else {
-                                <div
-                                    class="m-np__queue"
-                                    cdkDropList
-                                    cdkDropListLockAxis="y"
-                                    [class.is-dragging]="dragging"
-                                    (cdkDropListDropped)="moveInQueue($event)"
-                                >
-                                    @let current = queueIndex;
-                                    @for (q of queue; track q.path + $index; let i = $index) {
-                                        <!-- Swipe a song away to remove it; hold it for its menu. -->
-                                        <div
-                                            class="m-track m-swipe"
-                                            cdkDrag
-                                            cdkDragPreviewContainer="parent"
-                                            cdkDragBoundary=".m-np__queue"
-                                            (cdkDragStarted)="dragging = true"
-                                            [class.m-track--playing]="i === current"
-                                            [class.is-played]="i < current"
-                                            [appSwipeAway]="i !== current"
-                                            (swipedAway)="removeFromQueue(q)"
-                                            (click)="playQueued(q)"
-                                            (contextmenu)="openQueueMenu($event, q, i)"
-                                        >
-                                            <div class="m-swipe__behind" aria-hidden="true"><i icon="delete"></i></div>
-                                            <div class="m-swipe__front">
-                                                <div class="m-track__lead">
-                                                    @if (i === current) {
-                                                        <i icon="volume"></i>
-                                                    } @else {
-                                                        {{ i + 1 }}
-                                                    }
-                                                </div>
-                                                <div class="m-track__text">
-                                                    <div class="m-track__title">{{ q.title }}</div>
-                                                    <div class="m-track__sub">
-                                                        @if (volumeBadge(q); as b) {
-                                                            <span class="m-volbadge"><i icon="volume"></i>{{ b }}</span>
-                                                        }
-                                                        {{ library.performerOf(q) }}
-                                                    </div>
-                                                </div>
-                                                <div class="m-np__grip" cdkDragHandle data-no-swipe aria-label="Drag to move" (click)="$event.stopPropagation()">
-                                                    <i icon="grip"></i>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    }
-                                </div>
+                                <app-mobile-queue-list
+                                    [queue]="playback.queuedTracks"
+                                    [current]="queueIndex"
+                                    [details]="queueDetails"
+                                    (removed)="removeFromQueue($event)"
+                                    (menu)="menu.emit($event)"
+                                ></app-mobile-queue-list>
                             }
                         </div>
                     }
@@ -224,6 +182,8 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
     /** A song was swiped out of the queue; `undo` puts it back. */
     @Output() public removed: EventEmitter<{ text: string; undo: () => void }> = new EventEmitter();
 
+    @ViewChild(MobileQueueListComponent) private queueList?: MobileQueueListComponent;
+
     public panel: Panel = 'cover';
     /** The panel on screen: behind `panel` while the old one is still sliding down. */
     public shownPanel: Panel = 'cover';
@@ -255,8 +215,6 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
     /** How far the lyrics are slid down part way through a glide, in px. */
     private lyricsSlide: number = 0;
     private userScrolledAt: number = 0;
-    /** A queue song is being dragged; taps that end a drag don't play anything. */
-    public dragging: boolean = false;
     public readonly loopNone = LoopMode.None;
     public readonly loopOne = LoopMode.One;
     private lyricsFor: string = '';
@@ -330,27 +288,26 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
         }
     }
 
-    /** The queue in playing order, and where the playing song is in it (-1 when it isn't). */
-    public get queue(): readonly TrackModel[] {
-        return this.playback.queuedTracks;
+    /** Where the playing song is in the queue (-1 when it isn't). */
+    public get queueIndex(): number {
+        const queue = this.playback.queuedTracks;
+        const playing = this.track;
+        const same = playing ? queue.indexOf(playing) : -1;
+        return same >= 0 ? same : queue.findIndex((q) => q.path === playing?.path);
     }
 
-    public get queueIndex(): number {
-        const queue = this.queue;
-        const playing = this.track;
-        const same = queue.findIndex((q) => q === playing);
-        return same >= 0 ? same : queue.findIndex((q) => q.path === playing?.path);
+    /** What the queue's rows show besides the queue itself (see MobileQueueListComponent.details). */
+    public get queueDetails(): string {
+        return `${this.library.version}|${this.songVolumes.version}|${this.mobileSettings.songVolumeBadges}`;
+    }
+
+    private scrollQueueToCurrent(smooth: boolean): void {
+        // Wait for Angular to render the list (and the new playing highlight).
+        setTimeout(() => this.queueList?.scrollToCurrent(smooth));
     }
 
     public removeFromQueue(q: TrackModel): void {
         this.removed.emit({ text: `Removed “${q.title}”`, undo: this.playback.removeFromQueueWithUndo(q) });
-    }
-
-    /** Holding a song opens its menu, but not by the handle: that hold is the start of moving it. */
-    public openQueueMenu(e: Event, track: TrackModel, index: number): void {
-        e.preventDefault();
-        if (this.dragging || (e.target as Element).closest('.m-np__grip')) return;
-        this.menu.emit({ track, index });
     }
 
     public toggleLove(t: TrackModel): void {
@@ -360,11 +317,6 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
     public get repeatLabel(): string {
         if (this.playback.loopMode === LoopMode.One) return 'Repeat: this song';
         return this.playback.loopMode === LoopMode.All ? 'Repeat: all' : 'Repeat: off';
-    }
-
-    /** "140%" next to songs whose own volume was changed, if the badges are switched on. */
-    public volumeBadge(t: TrackModel): string {
-        return this.mobileSettings.songVolumeBadges && this.songVolumes.isAdjusted(t.path) ? `${this.songVolumes.get(t.path)}%` : '';
     }
 
     public get track(): TrackModel | undefined {
@@ -451,18 +403,6 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
         });
     }
 
-    public playQueued(q: TrackModel): void {
-        if (this.dragging) return;
-        void this.playback.playQueuedTrackAsync(q);
-    }
-
-    /** A song was dragged to a new place in the queue. */
-    public moveInQueue(e: CdkDragDrop<unknown>): void {
-        this.playback.reorderQueue(e.previousIndex, e.currentIndex);
-        // The click that follows letting go must not play the song.
-        setTimeout(() => (this.dragging = false), 50);
-    }
-
     public togglePanel(p: 'lyrics' | 'queue'): void {
         this.showPanel(this.panel === p ? 'cover' : p);
     }
@@ -522,21 +462,6 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
         }
         this.zone.runOutsideAngular(() => {
             this.panelGlide = glide(parts, from, to, to === 1 ? 380 : 260, () => this.zone.run(done));
-        });
-    }
-
-    /**
-     * Puts the playing song at the top of the queue list. Near the end of the queue the list
-     * can't scroll that far, so it simply stops at the bottom with the song further down.
-     */
-    private scrollQueueToCurrent(smooth: boolean): void {
-        // Wait for Angular to render the list (and the new playing highlight).
-        setTimeout(() => {
-            const list = this.host.nativeElement.querySelector<HTMLElement>('.m-np__queue');
-            const row = list?.querySelector<HTMLElement>('.m-track--playing');
-            if (!list || !row) return;
-            const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
-            list.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
         });
     }
 
