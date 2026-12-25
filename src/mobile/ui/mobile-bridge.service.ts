@@ -11,7 +11,7 @@ import { bytesToBase64 } from './base64';
 import { SongVolumeService } from './song-volume.service';
 import { MobileLibraryService } from './mobile-library.service';
 import { afterPaint } from './after-paint';
-import { SaveWhenQuiet } from './save-when-quiet';
+import { SaveLater } from './save-later';
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
 const vfs = require('../shims/vfs');
 
@@ -23,11 +23,10 @@ const vfs = require('../shims/vfs');
 export class MobileBridgeService {
     private started: boolean = false;
     private subscriptions: Subscription = new Subscription();
-    private heartSaver = new SaveWhenQuiet<TrackModel, number>(
+    private heartSaver = new SaveLater<TrackModel, number>(
         (t) => t.path,
         (t) => t.love,
         (t) => this.metadata.saveTrackLove(t),
-        700,
     );
     private artworkFor: string = '';
     private artworkBase64: string | undefined;
@@ -64,8 +63,13 @@ export class MobileBridgeService {
             // Not running on Android (browser preview)
         }
 
-        // Leaving the app: save a heart that's still waiting. Capture, so it's in the database before
-        // that is written away.
+        // Hearts tapped in the player are saved when the song changes, the player closes (see
+        // MobileNowPlayingComponent), or the app leaves the screen.
+        this.subscriptions.add(this.playback.playbackStarted$.subscribe(() => this.saveHearts()));
+        this.subscriptions.add(this.playback.playbackStopped$.subscribe(() => this.saveHearts()));
+        // The notification shade came down: its heart has to show the same.
+        window.addEventListener('blur', () => this.saveHearts());
+        // Leaving the app. Capture, so it's in the database before that is written away.
         document.addEventListener('visibilitychange', () => document.hidden && this.zone.run(() => this.heartSaver.flush()), true);
 
         // Also when the page itself becomes visible again (and in the browser preview).
@@ -163,10 +167,15 @@ export class MobileBridgeService {
         afterPaint(() => this.metadata.saveTrackLove(track));
     }
 
-    /** The heart in the player, which can be tapped on and off quickly: saved once the taps stop. */
+    /** The heart in the player, which can be tapped on and off quickly: saved later, by saveHearts. */
     public tapHeart(track: TrackModel): void {
         this.heartSaver.willChange(track);
         track.love = track.love === 1 ? 0 : 1;
+    }
+
+    /** Saves the hearts tapped in the player, once the screen has shown what comes next. */
+    public saveHearts(): void {
+        if (this.heartSaver.isWaiting) afterPaint(() => this.zone.run(() => this.heartSaver.flush()));
     }
 
     public async updateWidgetsAsync(): Promise<void> {

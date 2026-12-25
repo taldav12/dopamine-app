@@ -17,6 +17,7 @@ import { Constants } from '../../app/common/application/constants';
 import { toFileUrl } from '../../app/common/utils/file-url';
 import { Glide, glide, Look, prefersLessMotion } from './glide';
 import { ArtPalette, artPalette, imageMainColorAsync, isLightColor } from './art-colors';
+import { MobileHeartButtonComponent } from './heart-button.component';
 import { IconComponent } from './icon.component';
 import { MobileQueueListComponent } from './queue-list.component';
 import { dragDownToClose } from './drag-down';
@@ -28,7 +29,7 @@ type Panel = 'cover' | 'lyrics' | 'queue';
 @Component({
     selector: 'app-mobile-now-playing',
     standalone: true,
-    imports: [IconComponent, MobileAlbumArtComponent, MobileQueueListComponent],
+    imports: [IconComponent, MobileAlbumArtComponent, MobileHeartButtonComponent, MobileQueueListComponent],
     template: `
         <div class="m-np" [class.m-np--art]="!!art" [style]="artStyle">
             <div class="m-np__top">
@@ -118,9 +119,7 @@ type Panel = 'cover' | 'lyrics' | 'queue';
                         <div class="m-np__title">{{ t.title }}</div>
                         <div class="m-np__sub">{{ library.performerOf(t) }}</div>
                     </div>
-                    <button class="m-iconbtn m-iconbtn--accent" [attr.aria-label]="t.love === 1 ? 'Remove from favorites' : 'Add to favorites'" (click)="toggleLove(t)">
-                        <i [icon]="t.love === 1 ? 'heart' : 'heart-outline'"></i>
-                    </button>
+                    <app-mobile-heart-button [track]="t" (tapped)="bridge.tapHeart($event)"></app-mobile-heart-button>
                 </div>
 
                 <div class="m-np__progress">
@@ -302,10 +301,6 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
         this.removed.emit({ text: `Removed “${q.title}”`, undo: this.playback.removeFromQueueWithUndo(q) });
     }
 
-    public toggleLove(t: TrackModel): void {
-        this.bridge.tapHeart(t);
-    }
-
     public get repeatLabel(): string {
         if (this.playback.loopMode === LoopMode.One) return 'Repeat: this song';
         return this.playback.loopMode === LoopMode.All ? 'Repeat: all' : 'Repeat: off';
@@ -367,6 +362,7 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
 
     public ngOnDestroy(): void {
         this.stopDragging?.();
+        this.bridge.saveHearts();
         this.subscriptions.unsubscribe();
         this.removeBack?.();
         this.stopLyricsClock();
