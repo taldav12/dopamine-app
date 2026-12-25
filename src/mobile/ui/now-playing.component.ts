@@ -361,7 +361,7 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
 
     public toggleLove(t: TrackModel): void {
         haptic('toggle');
-        this.bridge.toggleLove(t);
+        this.bridge.tapHeart(t);
     }
 
     public togglePlay(): void {
