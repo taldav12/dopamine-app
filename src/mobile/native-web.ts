@@ -114,6 +114,7 @@ export class DopamineNativeWeb extends WebPlugin {
         if (this.isPlaying && this.current && this.isBroken(this.current)) {
             this.skipBroken(this.current);
         } else if (this.isPlaying && this.current) {
+            this.brokenInARow = 0;
             this.positionMs += (now - this.lastTick) * this.rate;
             if (this.positionMs >= this.current.durationMs && this.stopsAtSongEnd()) {
                 // Like ExoPlayer's "pause at the end of the song": it stays at the end, and
@@ -146,9 +147,12 @@ export class DopamineNativeWeb extends WebPlugin {
         return (w.dopamineBrokenSongs ?? []).some((s) => track.path.includes(s));
     }
 
-    /** Like PlaybackService: on to the next song, or tell the app when there is none. */
+    private brokenInARow: number = 0;
+
+    /** Like PlaybackService.java: on to the next song, or tell the app when there is none or after 10 in a row. */
     private skipBroken(broken: NowPlayingInfo): void {
-        const next = this.upcoming.shift();
+        const next = this.brokenInARow < 10 ? this.upcoming.shift() : undefined;
+        this.brokenInARow = next ? this.brokenInARow + 1 : 0;
         this.positionMs = 0;
         if (next) {
             this.played.push(broken);

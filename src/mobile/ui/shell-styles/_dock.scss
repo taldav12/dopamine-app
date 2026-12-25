@@ -1,0 +1,210 @@
+// The mini player and the tabs.
+
+// The mini player and the tabs float over the page, which fades out behind them.
+.m-dock {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: var(--m-dock-gap);
+    padding: 0 calc(16px + var(--m-safe-right)) calc(var(--m-dock-gap) + var(--m-safe-bottom)) calc(16px + var(--m-safe-left));
+    &::before {
+        content: '';
+        position: absolute;
+        inset: -36px 0 0;
+        z-index: -1;
+        pointer-events: none;
+        background: linear-gradient(180deg, transparent 0, color-mix(in srgb, var(--m-bg) 96%, transparent) 90px, var(--m-bg) 100%);
+    }
+}
+
+// Mini player
+.m-mini {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: var(--m-mini-h);
+    box-sizing: border-box;
+    padding: 0 4px 0 10px;
+    border-radius: 20px;
+    overflow: hidden;
+    background: var(--m-card-hi);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    transition:
+        background 0.3s,
+        var(--m-press);
+    // Its own buttons answer for themselves.
+    &:active:not(:has(button:active)) {
+        transform: scale(0.98);
+    }
+    // As tall as the bar, corners included: a tap just off the icon must not open the player.
+    .m-iconbtn {
+        align-self: stretch;
+        height: auto;
+        border-radius: 0;
+        font-size: 30px;
+    }
+}
+.m-mini__next {
+    margin-left: -6px;
+}
+.m-mini__progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: color-mix(in srgb, var(--m-text) 14%, transparent);
+    div {
+        height: 100%;
+        border-radius: 0 2px 2px 0;
+        background: var(--m-text);
+    }
+}
+// Swiping the song left/right skips: the neighbouring song slides in beside it.
+.m-mini__swipe {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    align-self: stretch;
+    display: flex;
+    touch-action: pan-y;
+}
+.m-mini__slider {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    &.is-settling {
+        transition: transform 0.22s ease-out;
+    }
+}
+.m-mini__song {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.m-mini__song--prev,
+.m-mini__song--next {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 100%;
+}
+.m-mini__song--prev {
+    right: calc(100% + 16px);
+}
+.m-mini__song--next {
+    left: calc(100% + 16px);
+}
+.m-mini__art {
+    width: 44px;
+    border-radius: 8px;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+.m-mini__text {
+    flex: 1;
+    min-width: 0;
+}
+.m-mini__title {
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.m-mini__sub {
+    font-size: 14px;
+    color: var(--m-text2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+// Bottom navigation: a see-through floating bar. The open tab's icon is filled in, and a
+// lighter grey pill slides to it.
+.m-nav {
+    --m-nav-pad: 6px;
+    --m-nav-pill: color-mix(in srgb, var(--m-text) 30%, var(--m-bg));
+    position: relative;
+    display: flex;
+    height: var(--m-nav-h);
+    box-sizing: border-box;
+    padding: var(--m-nav-pad);
+    border-radius: 999px;
+    background: color-mix(in srgb, color-mix(in srgb, var(--m-text) 12%, var(--m-bg)) 76%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(1.5);
+    backdrop-filter: blur(24px) saturate(1.5);
+    box-shadow:
+        0 10px 30px rgba(0, 0, 0, 0.4),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.1); // color-mix() here draws solid white on older WebViews
+    button {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        border-radius: 999px;
+        color: color-mix(in srgb, var(--m-text) 74%, var(--m-bg));
+        transition: color 0.2s;
+    }
+    svg {
+        width: 24px;
+        height: 24px;
+        fill: transparent;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        transition: fill 0.2s;
+    }
+    span {
+        // Four names share the width: they grow with the phone's text size, up to 1.3 times.
+        font-size: calc(12px * min(var(--m-ts), 1.3) / var(--m-ts));
+        line-height: 1.3;
+        font-weight: 500;
+        white-space: nowrap;
+    }
+    .is-on {
+        color: var(--m-text);
+        svg {
+            fill: currentColor;
+            stroke-width: 0.8;
+            animation: m-nav-pop 0.38s ease-out;
+            @media (prefers-reduced-motion: reduce) {
+                animation: none;
+            }
+        }
+        // The hole in the filled gear.
+        circle {
+            fill: var(--m-nav-pill);
+        }
+        span {
+            font-weight: 600;
+        }
+    }
+}
+// Moved with a transform only, so it stays smooth while the new tab's page is being drawn.
+.m-nav__pill {
+    position: absolute;
+    top: var(--m-nav-pad);
+    bottom: var(--m-nav-pad);
+    left: var(--m-nav-pad);
+    width: calc((100% - 2 * var(--m-nav-pad)) / 4);
+    border-radius: 999px;
+    background: var(--m-nav-pill);
+    transition: transform 0.38s cubic-bezier(0.3, 1.2, 0.4, 1);
+    will-change: transform;
+    @media (prefers-reduced-motion: reduce) {
+        transition: none;
+    }
+}

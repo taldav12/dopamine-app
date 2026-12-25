@@ -1,0 +1,266 @@
+// The top of the screen: title, search box, tabs and chips.
+
+// Header
+.m-header {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    box-sizing: border-box;
+    padding: 10px 8px 4px 16px;
+    min-height: 62px;
+}
+.m-header .m-iconbtn:first-child {
+    margin-left: -8px;
+}
+.m-header__spacer {
+    flex: 1;
+}
+.m-title {
+    margin: 0;
+    font-size: var(--m-fs-28);
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--m-text);
+}
+.m-title--small {
+    font-size: var(--m-fs-20);
+    font-weight: 600;
+}
+// A page's name and play button, for when its own have scrolled away.
+.m-header__page {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 8px;
+    opacity: 0;
+    transform: translateY(6px);
+    transition:
+        opacity 0.16s ease,
+        transform 0.2s cubic-bezier(0.2, 0, 0, 1);
+    &.is-on {
+        opacity: 1;
+        transform: none;
+    }
+    + .m-header__spacer {
+        display: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        transform: none;
+    }
+}
+.m-header__name {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--m-fs-20);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.m-iconbtn {
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-size: 24px;
+    color: var(--m-text2);
+    transition: var(--m-press);
+    &:active {
+        background: var(--m-hover);
+        transform: scale(0.92);
+    }
+    &.is-on,
+    &--accent {
+        color: var(--m-accent);
+    }
+    &--big {
+        font-size: 26px;
+        color: var(--m-text);
+    }
+}
+.m-textbtn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    color: var(--m-accent-text);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 0 6px;
+}
+
+// Search: the box takes the title's place at the top.
+.m-search {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    height: calc(30px + 18px * var(--m-ts));
+    margin-right: 8px;
+    padding-left: 18px;
+    border-radius: 999px;
+    background: var(--m-card-hi);
+    input {
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--m-text);
+        font-size: 16px;
+        user-select: text;
+        &::placeholder {
+            color: var(--m-text2);
+        }
+        // The browser's own clear button is tiny; ours replaces it.
+        &::-webkit-search-cancel-button {
+            -webkit-appearance: none;
+            display: none;
+        }
+    }
+    .m-iconbtn {
+        color: var(--m-text);
+    }
+    + .m-header__spacer {
+        display: none;
+    }
+}
+app-mobile-search {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    // A few songs among other results: as tall as they are.
+    .m-scroll app-mobile-track-list {
+        display: block;
+    }
+}
+.m-scopes {
+    display: flex;
+    flex-shrink: 0;
+    gap: 8px;
+    padding: 4px 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.m-found__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 48px;
+    padding: 4px 10px 0 16px;
+    h2 {
+        margin: 0;
+        font-size: var(--m-fs-20);
+        font-weight: 600;
+    }
+}
+
+// Plain tabs (Library, and the lists in Stats). All tabs in a row are equally wide, so the
+// line under the open one slides with a transform alone.
+.m-tabs {
+    flex-shrink: 0;
+    margin-bottom: 8px;
+    padding: 0 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    box-shadow: inset 0 -1px 0 var(--m-line);
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+.m-tabs__row {
+    position: relative;
+    display: grid;
+    grid-auto-flow: column;
+    // Six tabs don't fit a phone: the fifth peeks in at the edge to show the row scrolls.
+    grid-auto-columns: calc(84px * var(--m-ts));
+    width: max-content;
+}
+.m-tabs--fit {
+    margin: 0 16px 12px;
+    padding: 0;
+    .m-tabs__row {
+        grid-auto-columns: 1fr;
+        width: auto;
+    }
+}
+.m-tabs__tab {
+    min-height: 48px;
+    font-size: 16px;
+    font-weight: 400;
+    text-align: center;
+    text-transform: capitalize;
+    white-space: nowrap;
+    color: var(--m-text2);
+    transition: color 0.2s;
+    &.is-on {
+        font-weight: 600;
+        color: var(--m-text);
+    }
+}
+.m-tabs__line {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 3px;
+    pointer-events: none;
+    transition: transform 0.38s cubic-bezier(0.3, 1.2, 0.4, 1);
+    &::before {
+        content: '';
+        position: absolute;
+        inset: 0 18px;
+        border-radius: 2px;
+        background: var(--m-accent);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        transition: none;
+    }
+}
+// Chips: every filter row uses this one look. The coloured pill is 36px tall, but the
+// button is 48px so taps that land just above or below still count.
+.m-chip,
+.m-xfer__chip {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 48px;
+    padding: 0 14px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--m-text);
+    background: none !important;
+    border: 0 !important;
+    white-space: nowrap;
+    flex-shrink: 0;
+    &::before {
+        content: '';
+        position: absolute;
+        inset: 6px 0;
+        z-index: -1;
+        border-radius: 999px;
+        background: var(--m-card-hi);
+        transition: var(--m-press);
+    }
+    &:active::before {
+        transform: scale(0.96);
+    }
+    &.is-on {
+        color: var(--m-on-accent);
+        font-weight: 600;
+        &::before {
+            background: var(--m-accent);
+        }
+    }
+}

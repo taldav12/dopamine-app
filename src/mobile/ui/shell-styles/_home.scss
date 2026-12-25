@@ -1,0 +1,511 @@
+// Home, Top charts, and the pages with a cover on top.
+
+// ---- Streaming-style pages ----
+
+// Album, artist, playlist and mix pages: the cover's color at the top, fading into the background.
+.m-app--tinted {
+    background-image: linear-gradient(180deg, var(--page-tint) 0, var(--m-bg) 440px);
+}
+// ... and a matching tone in place of the accent color.
+.m-app--cover.m-app--tinted {
+    .m-header,
+    .m-main {
+        --m-accent: var(--page-tone);
+        --m-accent-text: var(--page-tone);
+        --m-on-accent: var(--page-on-tone);
+    }
+}
+.m-app--cover .m-main {
+    --m-text2: color-mix(in srgb, var(--m-text) 76%, transparent);
+}
+// An artist's albums sit straight on the page, so the cover's tint fades in behind them
+// instead of a grey card cutting across it.
+.m-app--cover .m-group {
+    margin: 0;
+    border-radius: 0;
+    background: transparent;
+}
+.m-app--cover .m-group .m-row + .m-row {
+    border-top: 0;
+}
+
+// Home
+.m-home {
+    padding-top: 4px;
+}
+.m-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 4px 16px 8px;
+}
+.m-shortcut {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+    height: calc(52px + 40px * var(--m-ts));
+    min-width: 0;
+    padding: 0 14px 10px;
+    border-radius: 18px;
+    overflow: hidden;
+    color: #fff;
+    background: #2a62a8 !important;
+    text-align: left;
+    &--mix {
+        background: #5a4aa0 !important;
+    }
+}
+.m-shortcut__icon {
+    position: absolute;
+    top: -9px;
+    left: 8px;
+    width: 60px;
+    height: 60px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.26;
+    transform: rotate(-12deg);
+}
+.m-shortcut__cover {
+    position: absolute;
+    top: 20px;
+    right: -8px;
+    width: 58px;
+    border-radius: 9px;
+    transform: rotate(12deg);
+    box-shadow: -4px 4px 14px rgba(0, 0, 0, 0.4);
+    &--back {
+        top: 14px;
+        right: 16px;
+        width: 48px;
+        border-radius: 8px;
+        transform: rotate(-10deg);
+        box-shadow: none;
+    }
+}
+.m-shortcut__title,
+.m-shortcut__sub {
+    position: relative;
+    white-space: nowrap;
+}
+.m-shortcut__title {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
+}
+.m-shortcut__sub {
+    font-size: 14px;
+    line-height: 1.4;
+    color: #e6ecf4;
+}
+.m-shelf__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 16px 10px;
+    h2 {
+        margin: 0;
+        font-size: var(--m-fs-20);
+        font-weight: 600;
+        color: var(--m-text);
+    }
+    span {
+        font-size: 12px;
+        color: var(--m-text2);
+    }
+}
+.m-shelf {
+    display: flex;
+    gap: 14px;
+    overflow-x: auto;
+    padding: 0 16px 20px;
+    scroll-snap-type: x proximity;
+    // Snap cards to the padded edge, not the screen edge, so the first card keeps its 16px inset.
+    scroll-padding-inline: 16px;
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+// Home's "Top charts": a ranked list, with the country in the title row and the periods as tabs.
+.m-trend__head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 18px 16px 12px;
+}
+.m-trend__top {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    h2 {
+        margin: 0;
+        font-size: var(--m-fs-20);
+        font-weight: 600;
+        color: var(--m-text);
+    }
+}
+// Same look as the period button in Stats.
+.m-trend__region {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 48px;
+    margin-right: -8px;
+    padding: 0 8px;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--m-accent-text);
+}
+.m-trend__periods {
+    position: relative;
+    margin-top: 4px;
+    .m-tabs {
+        margin: 0;
+    }
+}
+.m-menu.m-trend__menu {
+    top: 48px;
+    left: auto;
+    right: 0;
+    min-width: 140px;
+    max-height: 320px;
+    overflow-y: auto;
+    scroll-margin-bottom: calc(var(--m-dock-h, 0px) + 8px);
+}
+.m-trend__note {
+    font-size: 12px;
+    color: var(--m-text2);
+    &.is-stale {
+        color: #e0b04f;
+    }
+}
+.m-trend {
+    margin: 0 16px;
+    padding: 6px 0;
+    border-radius: 20px;
+    background: var(--m-card);
+    &--empty {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 18px 16px;
+        font-size: 14px;
+        color: var(--m-text2);
+        i {
+            font-size: 26px;
+            flex-shrink: 0;
+        }
+    }
+}
+// Tight sides so song names get the room (the card itself stays lined up with the heading).
+.m-trend__row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 60px;
+    padding: 6px 10px 6px 8px;
+}
+.m-trend__rank {
+    min-width: 20px;
+    flex-shrink: 0;
+    text-align: right;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--m-text2);
+    &.is-top {
+        color: var(--m-text);
+    }
+}
+.m-trend__tile {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 20px;
+    position: relative;
+    overflow: hidden;
+    img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+}
+.m-trend__row.can-play {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    &:active {
+        background: rgba(255, 255, 255, 0.04);
+    }
+}
+.m-trend__row.is-playing .m-trend__title {
+    color: var(--m-accent, #3b9bea);
+}
+.m-trend__play {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    [icon='spinner'] {
+        animation: m-trend-spin 1s linear infinite;
+    }
+}
+.m-trend__row.is-playing .m-trend__play {
+    inset: 0;
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    background: rgba(0, 0, 0, 0.45);
+    font-size: 18px;
+}
+.m-trend__bar {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 3px;
+    background: var(--m-accent, #3b9bea);
+    transition: width 0.25s linear;
+}
+@keyframes m-trend-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+.m-trend__text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+.m-trend__title,
+.m-trend__artist {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.m-trend__title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--m-text);
+}
+.m-trend__artist {
+    font-size: 12px;
+    color: var(--m-text2);
+}
+.m-trend__by {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+}
+.m-trend__owned {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: var(--m-accent, #3b9bea);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+}
+.m-trend__move {
+    width: 22px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+// New on the chart: a small blue dot.
+.m-trend__new {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--m-accent, #3b9bea);
+}
+.m-trend__up {
+    color: #5fd38d;
+    font-size: 16px;
+}
+.m-trend__down {
+    color: #f0727a;
+    font-size: 16px;
+}
+.m-trend__same {
+    width: 10px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--m-text2);
+    opacity: 0.6;
+}
+.m-trend__pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px 2px;
+}
+.m-trend__arrow {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--m-card-hi);
+    color: var(--m-text);
+    font-size: 20px;
+    flex-shrink: 0;
+    &:disabled {
+        opacity: 0.3;
+        cursor: default;
+    }
+}
+.m-trend__range {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--m-text2);
+}
+.m-trend__foot {
+    padding: 10px 16px 0;
+    font-size: 12px;
+    color: var(--m-text2);
+}
+.m-shelf__card {
+    width: 140px;
+    flex-shrink: 0;
+    scroll-snap-align: start;
+}
+.m-mix__cover--icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 48px;
+}
+
+// Covers and tiles give a little under the finger.
+.m-card,
+.m-mix,
+.m-shortcut {
+    transition: var(--m-press);
+    &:active {
+        transform: scale(0.96);
+    }
+}
+
+// The top of a page: big cover, title, and the play button on the right.
+.m-hero {
+    display: flex;
+    flex-direction: column;
+    padding: 0 16px 14px;
+}
+.m-hero__art {
+    align-self: center;
+    // About half of the screen width: the first songs show without scrolling.
+    width: min(53vw, 240px);
+    height: min(53vw, 240px);
+    margin: 0 0 16px;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    &--round {
+        border-radius: 50%;
+    }
+    &--icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--m-card-hi);
+        color: var(--m-text2);
+        font-size: 120px;
+    }
+    &--favorites {
+        background: linear-gradient(135deg, #2f5bff, #8fb8ff);
+        color: #fff;
+    }
+    &.m-mixhead__cover {
+        position: relative;
+        font-size: 88px;
+        .m-mix__genre {
+            left: 14px;
+            right: 14px;
+            bottom: 12px;
+            font-size: var(--m-fs-28);
+        }
+        .m-mix__label {
+            font-size: 14px;
+        }
+    }
+}
+.m-hero__title {
+    margin: 0;
+    font-size: var(--m-fs-24);
+    font-weight: 600;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    color: var(--m-text);
+}
+.m-hero__sub {
+    margin-top: 4px;
+    font-size: 16px;
+    font-weight: 500;
+}
+.m-hero__meta {
+    margin-top: 2px;
+    font-size: 14px;
+    color: var(--m-text2);
+}
+.m-hero__actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 8px 0 0 -12px;
+    .m-iconbtn {
+        font-size: 26px;
+        color: var(--m-text);
+    }
+}
+.m-bigplay {
+    width: 56px;
+    height: 56px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--m-accent) !important;
+    color: var(--m-on-accent) !important;
+    font-size: 36px;
+    transition:
+        var(--m-press),
+        background 0.3s;
+    &:active {
+        transform: scale(0.93);
+    }
+    &--small {
+        width: 48px;
+        height: 48px;
+        font-size: 30px;
+    }
+}

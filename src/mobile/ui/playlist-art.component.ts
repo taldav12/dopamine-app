@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 import { TrackModel } from '../../app/services/track/track-model';
 import { MobileAlbumArtComponent } from './album-art.component';
 import { mosaicTracks } from './playlist-mosaic';
@@ -13,6 +13,7 @@ export type PlaylistArtKind = 'playlist' | 'smart' | 'favorites';
     selector: 'app-mobile-playlist-art',
     standalone: true,
     imports: [MobileAlbumArtComponent],
+    changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         @if (kind === 'favorites') {
             <div class="pa pa--icon pa--favorites">

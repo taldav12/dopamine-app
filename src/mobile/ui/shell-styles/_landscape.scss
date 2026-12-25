@@ -1,0 +1,125 @@
+// A phone held sideways.
+
+// ---- A phone held sideways: there's width to spare and hardly any height ----
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
+    .m-app {
+        --m-dock-gap: 8px;
+    }
+    // The mini player sits beside the tabs instead of above them.
+    .m-app--mini {
+        --m-dock-h: calc(max(var(--m-nav-h), var(--m-mini-h)) + var(--m-dock-gap) + var(--m-safe-bottom));
+    }
+    .m-dock {
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+    }
+    .m-mini {
+        flex: 1;
+        min-width: 0;
+    }
+    .m-nav {
+        flex: 1;
+        max-width: 420px;
+    }
+    .m-header {
+        min-height: 48px;
+        padding-top: 4px;
+        padding-bottom: 0;
+    }
+    .m-title:not(.m-title--small) {
+        font-size: var(--m-fs-24);
+    }
+    .m-shortcuts {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    // Album, artist and playlist pages: the cover stays on the left, the songs scroll beside it.
+    .m-app--cover .m-tracklist-scroll,
+    .m-app--cover .m-scroll:has(> .m-hero) {
+        display: grid;
+        grid-template-columns: minmax(280px, 40%) minmax(0, 1fr);
+        grid-template-rows: auto auto 1fr;
+        align-content: start;
+        > :not(.m-hero) {
+            grid-column: 2;
+        }
+    }
+    .m-app--cover .m-hero {
+        grid-column: 1;
+        grid-row: 1 / -1;
+        position: sticky;
+        top: 0;
+        align-self: start;
+        box-sizing: border-box;
+        max-height: calc(100vh - 52px - var(--m-safe-top));
+        overflow-y: auto;
+        padding: 0 8px var(--m-dock-h) 16px;
+        // The names go beside the cover, so the play button stays clear of the bottom bar.
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-rows: auto auto 1fr;
+        column-gap: 14px;
+    }
+    .m-hero__art {
+        grid-row: 1 / 4;
+        width: min(28vh, 120px);
+        height: min(28vh, 120px);
+        margin: 4px 0 0;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+        &--icon {
+            font-size: 64px;
+        }
+    }
+    .m-hero__text {
+        display: contents;
+        > * {
+            grid-column: 2;
+        }
+        > :not(.m-hero__title, .m-hero__sub, .m-hero__meta) {
+            grid-column: 1 / -1;
+        }
+    }
+    .m-hero__title {
+        font-size: var(--m-fs-20);
+    }
+
+    // Now playing: the cover, lyrics or queue on the left, everything else on the right.
+    .m-np {
+        display: grid;
+        grid-template-columns: minmax(0, 44%) minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+    }
+    .m-np__body {
+        grid-column: 1;
+        grid-row: 1 / -1;
+        padding: 12px 12px 12px 24px;
+    }
+    .m-np__art {
+        width: min(100%, 100vh - 48px);
+    }
+    .m-np__top,
+    .m-np__info,
+    .m-np__progress,
+    .m-np__controls,
+    .m-np__panels {
+        grid-column: 2;
+    }
+    .m-np__info {
+        align-self: end;
+    }
+    .m-np__controls {
+        padding-top: 0;
+    }
+    .m-np__panels {
+        padding-top: 4px;
+    }
+    .m-lyrics__line {
+        font-size: var(--m-fs-20);
+    }
+
+    .m-sheet {
+        max-height: 94%;
+    }
+}

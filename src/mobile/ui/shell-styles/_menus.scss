@@ -1,0 +1,102 @@
+// The switch in Stats, and the small menus.
+
+// Stats
+.m-stats {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+// Switches between two views (Stats: Summary / Top lists). The track is 44px tall and each
+// half is a full-height button; a raised pill slides to the selected half.
+.m-seg {
+    position: relative;
+    display: flex;
+    margin: 0 16px 6px;
+    border-radius: 999px;
+    background: var(--m-card);
+    button {
+        position: relative;
+        flex: 1;
+        min-height: 48px;
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--m-text2);
+        transition: color 0.2s;
+        &.is-on {
+            color: var(--m-text);
+            font-weight: 600;
+        }
+    }
+}
+.m-seg__pill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 50%;
+    transition: transform 0.38s cubic-bezier(0.3, 1.2, 0.4, 1);
+    will-change: transform;
+    &::before {
+        content: '';
+        position: absolute;
+        inset: 4px;
+        border-radius: 999px;
+        background: var(--m-card-hi);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        transition: none;
+    }
+}
+.m-stats {
+    position: relative;
+}
+.m-chip__caret {
+    font-size: 16px;
+    vertical-align: -3px;
+}
+.m-menu-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+}
+.m-menu {
+    position: absolute;
+    top: 82px;
+    left: 120px;
+    z-index: 6;
+    min-width: 160px;
+    padding: 4px 0;
+    border-radius: 20px;
+    overflow: hidden;
+    background: var(--m-raised);
+    border: 1px solid var(--m-line);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    animation: m-fade 0.12s ease-out;
+}
+.m-menu__item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 48px;
+    padding: 8px 16px;
+    text-align: left;
+    font-size: 14px;
+    i {
+        font-size: 20px;
+    }
+    &.is-on {
+        color: var(--m-accent-text);
+    }
+    &:active {
+        background: var(--m-hover);
+    }
+}
+.m-footnote {
+    padding: 14px 16px 0;
+    font-size: 12px;
+    color: var(--m-text2);
+    line-height: 1.5;
+}

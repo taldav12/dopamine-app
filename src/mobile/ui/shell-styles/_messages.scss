@@ -1,0 +1,156 @@
+// Errors, check boxes and the message at the bottom.
+
+.m-error {
+    padding: 0 16px 8px;
+    font-size: 14px;
+    color: #e5534b;
+}
+.m-check {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding: 10px 18px;
+    input {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+    }
+    &.is-disabled {
+        opacity: 0.6;
+    }
+}
+.m-check__box {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    border: 2px solid var(--m-text2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: transparent;
+    font-size: 14px;
+    flex-shrink: 0;
+    &--smart {
+        border: 0;
+        color: var(--m-accent);
+        font-size: 18px;
+    }
+}
+.m-check__box i {
+    color: transparent;
+}
+.m-check input:checked + .m-check__box {
+    background: var(--m-accent);
+    border-color: var(--m-accent);
+    i {
+        color: var(--m-on-accent);
+    }
+}
+.m-check__box--smart i {
+    color: var(--m-accent);
+}
+.m-check__name {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.m-check--folder {
+    padding: 0 8px 0 18px;
+    gap: 4px;
+}
+.m-check__tap {
+    display: flex;
+    align-items: center;
+    padding: 11px 10px 11px 0;
+}
+.m-check__open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 11px 0 !important;
+    text-align: left;
+    > i {
+        color: var(--m-text2);
+        font-size: 18px;
+    }
+    .m-check__name i {
+        color: var(--m-accent);
+        margin-right: 4px;
+        vertical-align: -3px;
+        font-size: 20px;
+    }
+}
+.m-crumb--picker {
+    direction: ltr;
+    justify-content: flex-start;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 16px 4px 8px;
+    border-top: 1px solid var(--m-line);
+    min-height: 48px;
+    span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+.m-picker__foot {
+    padding: 10px 16px 0;
+    font-size: 12px;
+    color: var(--m-text2);
+    border-top: 1px solid var(--m-line);
+}
+.m-check__count {
+    font-size: 12px;
+    color: var(--m-text2);
+}
+
+.m-toast {
+    position: absolute;
+    left: 50%;
+    bottom: calc(12px + var(--m-dock-h));
+    transform: translateX(-50%);
+    z-index: 40;
+    background: var(--m-text);
+    color: var(--m-bg);
+    padding: 10px 16px;
+    border-radius: 16px;
+    font-size: 14px;
+    max-width: min(calc(100% - 32px), 560px);
+    text-align: center;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    animation: m-fade 0.15s ease-out;
+    // With a way back: a bar across the screen, the button at its end.
+    &.has-action {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 2px 4px 2px 18px;
+        text-align: left;
+        span {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+    button {
+        min-width: 64px;
+        min-height: 48px;
+        padding: 0 14px;
+        font-weight: 600;
+        // Dark enough on the light bar for 5 : 1.
+        color: color-mix(in srgb, var(--m-accent) 55%, #000);
+        transition: var(--m-press);
+        &:active {
+            transform: scale(0.94);
+        }
+    }
+}

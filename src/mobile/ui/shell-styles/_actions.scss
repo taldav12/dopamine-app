@@ -1,0 +1,76 @@
+// The buttons above a list.
+
+.m-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 56px;
+    padding: 0 16px 4px;
+    flex-wrap: wrap;
+}
+.m-actions__count {
+    flex: 1;
+    font-size: 14px;
+    color: var(--m-text2);
+}
+// After the sort button, the count belongs with Shuffle on the right.
+.m-sort + .m-actions__count {
+    text-align: right;
+}
+.m-sort {
+    position: relative;
+}
+.m-sort__open {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 48px;
+    font-size: 14px;
+    font-weight: 500;
+    i {
+        font-size: 20px;
+    }
+}
+.m-menu.m-sort__menu {
+    top: 48px;
+    left: 0;
+    min-width: 200px;
+}
+// A round-ended button. It looks 40px tall and answers to taps over 48px.
+.m-pill {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 48px;
+    padding: 0 16px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--m-text);
+    transition: var(--m-press);
+    &::before {
+        content: '';
+        position: absolute;
+        inset: 4px 0;
+        z-index: -1;
+        border-radius: 999px;
+        background: var(--m-card-hi);
+    }
+    i {
+        font-size: 18px;
+    }
+    &:active {
+        transform: scale(0.96);
+    }
+    &--accent {
+        color: var(--m-on-accent);
+        font-weight: 600;
+        &::before {
+            background: var(--m-accent);
+        }
+    }
+    &:disabled {
+        opacity: 0.5;
+    }
+}

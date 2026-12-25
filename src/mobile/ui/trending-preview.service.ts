@@ -76,6 +76,11 @@ export class TrendingPreviewService {
         return p != undefined && !p.miss && !!p.audio;
     }
 
+    /** Its preview is playing, or about to. */
+    public isPlaying(song: ChartSong): boolean {
+        return this.playingKey === previewKey(song);
+    }
+
     /** Looks up the shelf's songs that haven't been looked up yet, one at a time. */
     public async lookupAsync(songs: ChartSong[], region: TrendingRegion): Promise<void> {
         if (this.busy) {

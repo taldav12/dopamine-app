@@ -1,0 +1,86 @@
+// The page between the header and the bottom bar.
+
+.m-main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+// Blurring the moving page behind the bottom bar costs frames on a phone, and it's barely
+// visible through the fade there: left out for the moment a page slides.
+.m-app.is-sliding .m-nav {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+// A copy of the page being left, sliding out as the next one slides in (page-slide.ts).
+.m-page-leaving {
+    position: absolute;
+    inset: 0;
+    height: auto;
+    // Under the bottom bar and mini player (10).
+    z-index: 8;
+    will-change: transform;
+}
+.m-pane {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+.m-pane--stack {
+    position: relative;
+}
+// Library lists sit on top of each other; only the open one is visible. Hidden ones keep
+// their size, so the scrolling lists don't need to re-measure when shown again.
+.m-layer {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    visibility: hidden;
+    pointer-events: none;
+    &.is-on {
+        visibility: visible;
+        pointer-events: auto;
+    }
+}
+.m-grid.m-grid--row {
+    grid-template-columns: repeat(var(--m-cols), minmax(0, 1fr));
+    padding-top: 0;
+    padding-bottom: 0;
+    box-sizing: border-box;
+    align-content: start;
+}
+
+.m-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+}
+.m-list-spacer {
+    height: calc(24px + var(--m-dock-h));
+}
+// These lists scroll by themselves: the list's full height is on the spacer, so the room for
+// the dock is added to it.
+.m-scroll > .cdk-virtual-scroll-spacer {
+    box-sizing: content-box;
+    padding-bottom: calc(16px + var(--m-dock-h));
+}
+.m-empty {
+    padding: 32px 24px;
+    text-align: center;
+    color: var(--m-text2);
+    line-height: 1.5;
+}
+.m-crumb {
+    padding: 0 16px 8px;
+    font-size: 12px;
+    color: var(--m-text2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    direction: rtl;
+    text-align: left;
+}

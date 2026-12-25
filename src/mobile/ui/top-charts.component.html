@@ -1,0 +1,117 @@
+<div class="m-trend__head">
+    <div class="m-trend__top">
+        <h2>Top charts</h2>
+        <button
+            class="m-trend__region m-trend__opener"
+            aria-haspopup="menu"
+            [attr.aria-expanded]="menu === 'region'"
+            [attr.aria-label]="'Chart: ' + regionName"
+            (click)="toggleMenu('region')"
+        >
+            {{ regionName }} <i icon="down"></i>
+        </button>
+        @if (menu === 'region') {
+            <div class="m-menu m-trend__menu">
+                @for (r of regions; track r.id) {
+                    <button class="m-menu__item" [class.is-on]="region === r.id" (click)="setRegion(r.id)">
+                        {{ r.label }}
+                        @if (region === r.id) {
+                            <i icon="check"></i>
+                        }
+                    </button>
+                }
+            </div>
+        }
+    </div>
+    @if (view.note) {
+        <span class="m-trend__note" [class.is-stale]="view.stale">{{ view.note }}</span>
+    }
+    <div class="m-trend__periods">
+        <div class="m-tabs m-tabs--fit" role="group" aria-label="Chart period">
+            <div class="m-tabs__row">
+                @for (p of periods; track p.id) {
+                    @if (p.id === 'year' && yearMenu) {
+                        <button
+                            class="m-tabs__tab m-trend__opener"
+                            [class.is-on]="period === 'year'"
+                            [attr.aria-pressed]="period === 'year'"
+                            aria-label="Choose a year"
+                            (click)="toggleMenu('year')"
+                        >
+                            {{ period === 'year' ? yearChip : 'Year' }} <i icon="down" class="m-chip__caret"></i>
+                        </button>
+                    } @else {
+                        <button class="m-tabs__tab" [class.is-on]="period === p.id" [attr.aria-pressed]="period === p.id" (click)="setPeriod(p.id)">{{ p.label }}</button>
+                    }
+                }
+                <span class="m-tabs__line" [style.width.%]="100 / periods.length" [style.transform]="'translateX(' + periodIndex * 100 + '%)'"></span>
+            </div>
+        </div>
+        @if (menu === 'year') {
+            <div class="m-menu m-trend__menu">
+                @for (y of years; track y.year) {
+                    <button class="m-menu__item" [class.is-on]="period === 'year' && year === y.year" (click)="setYear(y.year)">
+                        {{ y.label }}
+                        @if (period === 'year' && year === y.year) {
+                            <i icon="check"></i>
+                        }
+                    </button>
+                }
+            </div>
+        }
+    </div>
+</div>
+@if (view.songs.length > 0) {
+    <div class="m-trend">
+        @for (s of shown; track s.rank; let i = $index) {
+            <div
+                class="m-trend__row"
+                [class.can-play]="canPlay(s)"
+                [class.is-owned]="s.owned"
+                [class.is-playing]="previews.isPlaying(s)"
+                [attr.role]="canPlay(s) ? 'button' : null"
+                [attr.aria-label]="s.owned ? 'Play your copy' : previews.hasPreview(s) ? (previews.isPlaying(s) ? 'Stop preview' : 'Play a 30-second preview') : null"
+                (click)="tap(s)"
+            >
+                <span class="m-trend__rank" [class.is-top]="offset + i < 3">{{ offset + i + 1 }}</span>
+                <app-mobile-chart-tile class="m-trend__tile" [song]="s" [canPlay]="canPlay(s)"></app-mobile-chart-tile>
+                <span class="m-trend__text">
+                    <span class="m-trend__title" dir="auto">{{ s.title }}</span>
+                    <span class="m-trend__by">
+                        @if (s.owned) {
+                            <svg class="m-trend__owned" viewBox="0 0 24 24" role="img" aria-label="In your library"><path d="M5 4v16M9 4v16M13.5 4.5l4.5 15" /></svg>
+                        }
+                        <span class="m-trend__artist" dir="auto">{{ s.artist }}</span>
+                    </span>
+                </span>
+                @if (s.move !== 'none') {
+                    <span class="m-trend__move">
+                        @switch (s.move) {
+                            @case ('new') { <span class="m-trend__new" role="img" aria-label="New"></span> }
+                            @case ('up') { <i icon="up" class="m-trend__up" aria-label="Rising"></i> }
+                            @case ('down') { <i icon="down" class="m-trend__down" aria-label="Falling"></i> }
+                            @default { <span class="m-trend__same" aria-label="Same place"></span> }
+                        }
+                    </span>
+                }
+            </div>
+        }
+        @if (hasPages) {
+            <div class="m-trend__pager">
+                <button class="m-trend__arrow" [disabled]="!canPrev" (click)="step(-1)" aria-label="Previous 10">
+                    <i icon="left"></i>
+                </button>
+                <span class="m-trend__range">{{ rangeLabel }}</span>
+                <button class="m-trend__arrow" [disabled]="!canNext" (click)="step(1)" aria-label="Next 10">
+                    <i icon="right"></i>
+                </button>
+            </div>
+        }
+    </div>
+    <div class="m-trend__foot">Songs with the library icon are already yours: tap to play them. Tap the others to hear 30 seconds. Updates once a day.</div>
+} @else {
+    <div class="m-trend m-trend--empty">
+        <i [icon]="loading ? 'spinner' : 'wifi'"></i>
+        <span>{{ loading ? 'Loading the charts…' : (view.note ? 'You already have every trending song. Nice.' : 'The charts show up here the first time you\'re online.') }}</span>
+    </div>
+}
