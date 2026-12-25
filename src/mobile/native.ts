@@ -134,8 +134,6 @@ export interface DopamineNativePlugin {
     pickLyricsFolder(): Promise<{ granted: boolean; folders?: string[] }>;
     forgetLyricsFolders(): Promise<void>;
     openUrl(options: { url: string }): Promise<void>;
-    /** A short tick of the vibration motor, if touch feedback is on in the phone's settings. */
-    haptic(options: { kind: 'tap' | 'toggle' | 'pick' | 'drop' | 'threshold' }): Promise<void>;
     getPendingLaunchAction(): Promise<{ action?: string }>;
     /** Text shared to Dopamine from another app (a Spotify playlist link); taking it clears it. */
     getSharedText(): Promise<{ text?: string }>;

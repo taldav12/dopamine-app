@@ -22,7 +22,6 @@ import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Log;
-import android.view.HapticFeedbackConstants;
 
 import androidx.activity.result.ActivityResult;
 import androidx.annotation.NonNull;
@@ -767,35 +766,6 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
             call.resolve();
         } catch (Exception e) {
             call.reject("No app to open link");
-        }
-    }
-
-    // ---- Touch feedback ----
-
-    /** A short tick you feel. Goes through the view, so the phone's own touch feedback setting applies and no permission is needed. */
-    @PluginMethod
-    public void haptic(PluginCall call) {
-        int feedback = hapticFeedback(call.getString("kind", "tap"));
-        getActivity().runOnUiThread(() -> {
-            getBridge().getWebView().performHapticFeedback(feedback);
-            call.resolve();
-        });
-    }
-
-    private static int hapticFeedback(String kind) {
-        switch (kind) {
-            case "toggle":
-                return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.CONTEXT_CLICK;
-            case "pick":
-                return HapticFeedbackConstants.LONG_PRESS;
-            case "drop":
-                return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? HapticFeedbackConstants.GESTURE_END : HapticFeedbackConstants.CONTEXT_CLICK;
-            case "threshold":
-                return Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-                    ? HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
-                    : HapticFeedbackConstants.CONTEXT_CLICK;
-            default:
-                return HapticFeedbackConstants.CONTEXT_CLICK;
         }
     }
 

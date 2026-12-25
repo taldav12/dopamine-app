@@ -30,7 +30,6 @@ import { MobileSearchComponent, SearchHit, SearchScope } from './search.componen
 import { SheetDirective } from './sheet.directive';
 import { SONG_SORTS, SongSort, sortSongs } from './song-sort';
 import { ROWS, textScaleStyles } from './text-scale';
-import { haptic } from './haptics';
 import { IconComponent } from './icon.component';
 import { slidePages } from './page-slide';
 import { MobileAlbumArtComponent } from './album-art.component';
@@ -932,7 +931,6 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     }
 
     public async playPageAsync(): Promise<void> {
-        haptic('tap');
         await this.playListAsync(this.pageTracks, 0);
     }
 
@@ -1025,7 +1023,6 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     }
 
     public async togglePlayAsync(): Promise<void> {
-        haptic('tap');
         await this.playback.togglePlaybackAsync();
     }
 
@@ -1191,7 +1188,6 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 break;
             }
             case 'love':
-                haptic('toggle');
                 this.bridge.toggleLove(m.track);
                 break;
             case 'volume':

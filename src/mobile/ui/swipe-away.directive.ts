@@ -1,6 +1,5 @@
 import { Directive, ElementRef, EventEmitter, Input, NgZone, OnDestroy, OnInit, Output } from '@angular/core';
 import { prefersLessMotion } from './glide';
-import { haptic } from './haptics';
 
 /**
  * Swipe a row sideways to remove it. The row holds one .m-swipe__front, which follows the finger;
@@ -78,7 +77,6 @@ export class SwipeAwayDirective implements OnInit, OnDestroy {
         if (far !== this.far) {
             this.far = far;
             this.behind?.classList.toggle('is-far', far);
-            if (far) haptic('threshold');
         }
     };
 

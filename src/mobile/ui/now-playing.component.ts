@@ -19,7 +19,6 @@ import { toFileUrl } from '../../app/common/utils/file-url';
 import { Glide, glide, Look, prefersLessMotion } from './glide';
 import { ArtPalette, artPalette, isLightColor, mainColor } from './art-colors';
 import { IconComponent } from './icon.component';
-import { haptic } from './haptics';
 import { SwipeAwayDirective } from './swipe-away.directive';
 import { dragDownToClose } from './drag-down';
 import { TrackMenuRequest } from './track-list.component';
@@ -118,7 +117,7 @@ type Panel = 'cover' | 'lyrics' | 'queue';
                                             cdkDrag
                                             cdkDragPreviewContainer="parent"
                                             cdkDragBoundary=".m-np__queue"
-                                            (cdkDragStarted)="startDrag()"
+                                            (cdkDragStarted)="dragging = true"
                                             [class.m-track--playing]="i === current"
                                             [class.is-played]="i < current"
                                             [appSwipeAway]="i !== current"
@@ -186,7 +185,7 @@ type Panel = 'cover' | 'lyrics' | 'queue';
                 <div class="m-np__controls">
                     <button class="m-iconbtn" [class.is-on]="playback.isShuffled" [attr.aria-pressed]="playback.isShuffled" aria-label="Shuffle" (click)="playback.toggleIsShuffled()"><i icon="shuffle"></i></button>
                     <button class="m-iconbtn m-iconbtn--big" aria-label="Previous" (click)="playback.playPreviousAsync()"><i icon="previous"></i></button>
-                    <button class="m-play" [attr.aria-label]="playback.canPause ? 'Pause' : 'Play'" (click)="togglePlay()">
+                    <button class="m-play" [attr.aria-label]="playback.canPause ? 'Pause' : 'Play'" (click)="playback.togglePlaybackAsync()">
                         <i [icon]="playback.canPause ? 'pause' : 'play'"></i>
                     </button>
                     <button class="m-iconbtn m-iconbtn--big" aria-label="Next" (click)="playback.playNextAsync()"><i icon="next"></i></button>
@@ -347,11 +346,6 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
         this.removed.emit({ text: `Removed “${q.title}”`, undo: this.playback.removeFromQueueWithUndo(q) });
     }
 
-    public startDrag(): void {
-        this.dragging = true;
-        haptic('pick');
-    }
-
     /** Holding a song opens its menu, but not by the handle: that hold is the start of moving it. */
     public openQueueMenu(e: Event, track: TrackModel, index: number): void {
         e.preventDefault();
@@ -360,13 +354,7 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
     }
 
     public toggleLove(t: TrackModel): void {
-        haptic('toggle');
         this.bridge.tapHeart(t);
-    }
-
-    public togglePlay(): void {
-        haptic('tap');
-        void this.playback.togglePlaybackAsync();
     }
 
     public get repeatLabel(): string {
@@ -470,7 +458,6 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
 
     /** A song was dragged to a new place in the queue. */
     public moveInQueue(e: CdkDragDrop<unknown>): void {
-        haptic('drop');
         this.playback.reorderQueue(e.previousIndex, e.currentIndex);
         // The click that follows letting go must not play the song.
         setTimeout(() => (this.dragging = false), 50);

@@ -352,10 +352,6 @@ export class DopamineNativeWeb extends WebPlugin {
         window.open(o.url, '_blank');
     }
 
-    public async haptic(): Promise<void> {
-        // Nothing to feel in a browser.
-    }
-
     public async getPendingLaunchAction(): Promise<{ action?: string }> {
         return {};
     }
