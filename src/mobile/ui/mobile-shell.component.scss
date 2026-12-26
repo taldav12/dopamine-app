@@ -60,6 +60,7 @@
     @include meta.load-css('shell-styles/messages');
     @include meta.load-css('shell-styles/now-playing');
     @include meta.load-css('shell-styles/menus');
+    @include meta.load-css('shell-styles/playlist-sheets');
     @include meta.load-css('shell-styles/settings');
     @include meta.load-css('shell-styles/home');
     @include meta.load-css('shell-styles/landscape');

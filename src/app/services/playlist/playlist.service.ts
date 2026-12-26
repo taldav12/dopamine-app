@@ -25,6 +25,7 @@ import { Constants } from '../../common/application/constants';
 import { PlaylistUpdateInfo } from './playlist-update-info';
 import { PromiseUtils } from '../../common/utils/promise-utils';
 import { SettingsBase } from '../../common/settings/settings.base';
+import { limitTracks } from './smart-playlist-limit';
 import { SmartPlaylistParser } from './smart-playlist-parser';
 import { SmartPlaylistQueryBuilder } from './smart-playlist-query-builder';
 import { TrackRepositoryBase } from '../../data/repositories/track-repository.base';
@@ -362,7 +363,7 @@ export class PlaylistService implements PlaylistServiceBase {
                 return [];
             }
 
-            return dbTracks.map((track) => this.trackModelFactory.createFromTrack(track, albumKeyIndex));
+            return limitTracks(dbTracks, definition.limitType, definition.limitValue).map((track) => this.trackModelFactory.createFromTrack(track, albumKeyIndex));
         } catch (e: unknown) {
             this.logger.error(e, `Could not decode smart playlist with path='${playlistPath}'`, 'PlaylistService', 'decodeSmartPlaylist');
             return [];
