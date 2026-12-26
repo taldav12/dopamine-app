@@ -2,6 +2,7 @@
 // Genres are matched by name (exact alias first, then a word inside the name);
 // anything else gets a music note and a colour picked from the name.
 // Genres with a picture (src/assets/images/genres) show it instead of the glyph.
+// Close genres share an entry: rap with hip-hop, punk with rock, funk with R&B, indie with alternative.
 
 export interface GenreIcon {
     color: string;
@@ -17,25 +18,22 @@ interface GenreDef extends GenreIcon {
 
 const GENRES: GenreDef[] = [
     { name: "Pop", color: '#E8417A', svg: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/>', image: 'assets/images/genres/pop.jpg', match: ["pop", "k-pop", "kpop", "j-pop", "synthpop", "dance pop", "teen pop"] },
-    { name: "Rock", color: '#C2410C', svg: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>', image: 'assets/images/genres/rock.jpg', match: ["rock", "hard rock", "classic rock", "rock & roll", "rock and roll", "soft rock", "prog rock", "progressive rock"] },
-    { name: "Hip-Hop", color: '#6D28D9', svg: '<rect x="3" y="8" width="18" height="12" rx="2"/><circle cx="8" cy="14" r="3"/><circle cx="16" cy="14" r="3"/><path d="M7 8V5h10v3"/>', image: 'assets/images/genres/hip-hop.jpg', match: ["hip-hop", "hip hop", "hiphop", "hip-hop/rap", "grime"] },
-    { name: "Rap", color: '#6D28D9', svg: '<rect x="3" y="8" width="18" height="12" rx="2"/><circle cx="8" cy="14" r="3"/><circle cx="16" cy="14" r="3"/><path d="M7 8V5h10v3"/>', image: 'assets/images/genres/rap.jpg', match: ["rap", "trap", "drill", "gangsta rap", "rap/hip-hop"] },
-    { name: "R&B", color: '#9D174D', svg: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 5.5-7 10-7 10z"/>', image: 'assets/images/genres/rnb.jpg', match: ["r&b", "rnb", "r and b", "rhythm and blues", "r&b/soul", "contemporary r&b"] },
+    { name: "Rock", color: '#C2410C', svg: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>', image: 'assets/images/genres/rock.jpg', match: ["rock", "hard rock", "classic rock", "rock & roll", "rock and roll", "soft rock", "prog rock", "progressive rock", "punk", "punk rock", "pop punk", "pop-punk", "ska"] },
+    { name: "Hip-Hop", color: '#6D28D9', svg: '<rect x="3" y="8" width="18" height="12" rx="2"/><circle cx="8" cy="14" r="3"/><circle cx="16" cy="14" r="3"/><path d="M7 8V5h10v3"/>', image: 'assets/images/genres/hip-hop.jpg', match: ["hip-hop", "hip hop", "hiphop", "hip-hop/rap", "grime", "rap", "trap", "drill", "gangsta rap", "rap/hip-hop"] },
+    { name: "R&B", color: '#9D174D', svg: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 5.5-7 10-7 10z"/>', image: 'assets/images/genres/rnb.jpg', match: ["r&b", "rnb", "r and b", "rhythm and blues", "r&b/soul", "contemporary r&b", "funk", "p-funk", "g-funk", "funk rock", "funky"] },
     { name: "Electronic", color: '#0E7490', svg: '<path d="M3 12h3l2-6 3 12 3-9 2 3h5"/>', image: 'assets/images/genres/edm.jpg', match: ["electronic", "electronica", "electro", "edm", "techno", "trance", "dubstep", "drum and bass", "drum & bass", "dnb", "idm", "synthwave"] },
     { name: "Dance", color: '#7C3AED', svg: '<circle cx="12" cy="14" r="7"/><path d="M12 2v5M5 14h14M12 7c-3 3-3 11 0 14M12 7c3 3 3 11 0 14"/>', match: ["dance", "house", "disco", "deep house", "club", "eurodance", "dance/electronic"] },
-    { name: "Indie", color: '#15803D', svg: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="8.5" cy="11" r="1.8"/><circle cx="15.5" cy="11" r="1.8"/><path d="m7 18 1.5-3h7l1.5 3"/>', image: 'assets/images/genres/indie.jpg', match: ["indie", "indie pop", "indie rock", "lo-fi", "lofi"] },
-    { name: "Alternative", color: '#475569', svg: '<path d="M12 21C6 15 4 10 5 6c2-3 12-3 14 0 1 4-1 9-7 15z"/>', image: 'assets/images/genres/alternative.jpg', match: ["alternative", "alt", "alternative rock", "alt-rock", "grunge", "emo", "new wave", "post-punk"] },
+    { name: "Alternative", color: '#475569', svg: '<path d="M12 21C6 15 4 10 5 6c2-3 12-3 14 0 1 4-1 9-7 15z"/>', image: 'assets/images/genres/alternative.jpg', match: ["alternative", "alt", "alternative rock", "alt-rock", "grunge", "emo", "new wave", "post-punk", "indie", "indie pop", "indie rock", "lo-fi", "lofi"] },
     { name: "Metal", color: '#3F3F46', svg: '<path d="M12 21c-4 0-6-3-6-6 0-4 4-6 4-10 2 2 3 4 3 6 1-1 2-2 2-3 2 2 3 4 3 7 0 3-2 6-6 6z"/>', image: 'assets/images/genres/metal.jpg', match: ["metal", "heavy metal", "death metal", "black metal", "thrash metal", "metalcore", "nu metal", "hardcore"] },
-    { name: "Punk", color: '#DB2777', svg: '<circle cx="6" cy="18" r="2.2"/><path d="M7.6 16.4 17.5 6.5a2.1 2.1 0 0 0-3-3L5 13"/>', image: 'assets/images/genres/punk.jpg', match: ["punk", "punk rock", "pop punk", "pop-punk", "ska"] },
     { name: "Jazz", color: '#B45309', svg: '<path d="M14 3h4M16 3v9c0 5-3 8-6.5 8S5 18 5 15.5 7 13 8.5 13H10"/><path d="M13 7h3M13 10h3"/>', image: 'assets/images/genres/jazz.jpg', match: ["jazz", "smooth jazz", "swing", "bebop", "big band", "fusion"] },
     { name: "Blues", color: '#1D4ED8', svg: '<circle cx="8" cy="16" r="4.5"/><path d="M11 13 19 5M17 3l4 4"/>', image: 'assets/images/genres/blues.jpg', match: ["blues", "delta blues"] },
     { name: "Classical", color: '#92400E', svg: '<path d="M12 2v4M9 6c-2 1-2 4 0 5-2 1-2 5 3 7 5-2 5-6 3-7 2-1 2-4 0-5z"/><path d="M12 9v6"/>', match: ["classical", "classic", "orchestral", "opera", "baroque", "piano", "instrumental"] },
     { name: "Country", color: '#A16207', svg: '<path d="M3 15c3 3 15 3 18 0"/><path d="M7 15c0-4 1-9 5-9s5 5 5 9"/>', image: 'assets/images/genres/country.jpg', match: ["country", "americana", "bluegrass"] },
-    { name: "Folk", color: '#4D7C0F', svg: '<circle cx="9" cy="15" r="5"/><circle cx="9" cy="15" r="1.8"/><path d="M13 11 20 4"/>', match: ["folk", "singer-songwriter", "singer/songwriter", "acoustic", "world", "celtic"] },
+    { name: "Folk", color: '#4D7C0F', svg: '<circle cx="9" cy="15" r="5"/><circle cx="9" cy="15" r="1.8"/><path d="M13 11 20 4"/>', match: ["folk", "singer-songwriter", "singer/songwriter", "acoustic", "celtic"] },
     { name: "Reggae", color: '#047857', svg: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>', match: ["reggae", "dancehall", "dub", "reggaeton", "afrobeats", "afrobeat"] },
     { name: "Latin", color: '#DC2626', svg: '<ellipse cx="8" cy="8" rx="4" ry="4.5"/><ellipse cx="16" cy="9" rx="3.5" ry="4"/><path d="m9.5 12 3 8M15 13l-1 7"/>', image: 'assets/images/genres/latin.jpg', match: ["latin", "latino", "salsa", "bachata", "cumbia", "bossa nova", "samba", "flamenco", "tango", "latin pop"] },
     { name: "Soul", color: '#7E22CE', svg: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 6a6 6 0 0 1 6 6"/>', match: ["soul", "motown", "neo soul", "neo-soul", "gospel"] },
-    { name: "Funk", color: '#D97706', svg: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 6a6 6 0 0 1 6 6"/>', image: 'assets/images/genres/funk.jpg', match: ["funk", "p-funk", "g-funk", "funk rock", "funky"] },
+    { name: "World", color: '#15803D', svg: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18"/>', image: 'assets/images/genres/world.jpg', match: ["world", "world music", "worldbeat"] },
     { name: "Soundtrack", color: '#334155', svg: '<rect x="3" y="9" width="18" height="11" rx="1.5"/><path d="m3 9 2-5 16 1-1.5 4M8 4.5 7 9M13 5l-1 4"/>', match: ["soundtrack", "score", "film score", "ost", "musical", "anime", "video game", "game", "soundtracks"] },
     { name: "Ambient", color: '#0F766E', svg: '<path d="M3 9c3-3 6 3 9 0s6 3 9 0M3 15c3-3 6 3 9 0s6 3 9 0"/>', match: ["ambient", "chill", "chillout", "new age", "downtempo", "meditation", "relax", "sleep"] },
 ];
