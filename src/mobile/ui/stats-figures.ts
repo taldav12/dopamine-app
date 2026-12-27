@@ -3,7 +3,7 @@ import { splitColors } from './genre-split';
 
 /** How many artists, songs and genres the short lists show. */
 export const TOP = 5;
-export const EMPTY_REPORT: StatsReport = { songs: [], albums: [], artists: [], genres: [], playtimeMs: 0, plays: 0 };
+export const EMPTY_REPORT: StatsReport = { songs: [], albums: [], artists: [], genres: [], mainGenres: [], playtimeMs: 0, plays: 0 };
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 /** Tallest bar of the weekday chart, in px. */
@@ -154,9 +154,9 @@ export function clockChart(extras: StatsExtras): ClockChart {
     };
 }
 
-/** The genre bar: the top genres and the rest. `colors` remembers which color a genre has. */
+/** The genre bar: the top main genres (each song counts once) and the rest. `colors` remembers which color a genre has. */
 export function genrePieces(r: StatsReport, colors: Map<string, string>): GenrePiece[] {
-    const top = r.genres.slice(0, TOP).filter((g) => g.playtimeMs > 0);
+    const top = r.mainGenres.slice(0, TOP).filter((g) => g.playtimeMs > 0);
     if (top.length === 0) return [];
     const picked = splitColors(
         top.map((g) => g.genre),

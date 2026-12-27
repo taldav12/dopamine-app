@@ -85,6 +85,11 @@ describe('play stats', () => {
             ['Pop', 8 * MIN],
             ['Soundtrack', 3 * MIN],
         ]);
+        // Only the first genre of each song: adds up to the whole listening time.
+        expect(report.mainGenres.map((g) => [g.genre, g.playtimeMs, g.plays])).toEqual([
+            ['Rock', 12 * MIN, 6],
+            ['Soundtrack', 3 * MIN, 3],
+        ]);
         expect(report.playtimeMs).toBe(15 * MIN);
         expect(report.plays).toBe(9);
         const smash = report.artists[0].key;
