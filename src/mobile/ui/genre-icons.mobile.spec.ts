@@ -31,10 +31,19 @@ describe('genreIcon', () => {
         expect(genreIcon('Hip Hop').image).toBe('assets/images/genres/hip-hop.jpg');
         expect(genreIcon('R&B').image).toBe('assets/images/genres/rnb.jpg');
         expect(genreIcon('World').image).toBe('assets/images/genres/world.jpg');
+        expect(genreIcon('Soundtrack').image).toBe('assets/images/genres/soundtrack.jpg');
         expect(genreIcon('Soul').image).toBeUndefined();
         const style = genreIconStyle('Metal');
         expect(style['background-image']).toContain('assets/images/genres/metal.jpg');
         expect(style['background-size']).toBe('cover, 100% 100%');
+    });
+
+    it('gives Israeli music its own picture, in English or Hebrew', () => {
+        const israeli = genreIcon('Israeli');
+        expect(israeli.image).toBe('assets/images/genres/israeli.jpg');
+        for (const name of ['Israeli Pop', 'Israeli Rock', 'Israeli Hip Hop', 'Hebrew', 'Mizrahi', 'ישראלי', 'מוזיקה ישראלית', 'מזרחית']) {
+            expect(genreIcon(name)).toBe(israeli);
+        }
     });
 
     it('shares one picture between close genres', () => {
