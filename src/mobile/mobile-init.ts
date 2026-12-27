@@ -5,7 +5,7 @@ import initSqlJs from 'sql.js';
 import { DEFAULT_SETTINGS } from '../../main/common/settings/default-settings';
 import { DopamineNative, MediaTrack } from './native';
 import { MOBILE_APP_DATA } from './mobile-desktop';
-import { backfillMissingTags, splitJoinedArtists } from './tag-backfill';
+import { addMissingGenres, backfillMissingTags, splitJoinedArtists } from './tag-backfill';
 import { checkScan, songsInFolders } from './scan-guard';
 import { namesWithSeparators, splitArtistTag } from '../app/common/utils/artist-names';
 import { OnlinePolicy } from '../app/common/io/online-policy';
@@ -175,6 +175,7 @@ async function runIndexerAsync(arg: any): Promise<void> {
         const db = new Database(`${MOBILE_APP_DATA}/Dopamine.db`);
         backfillMissingTags(db, tracks);
         splitJoinedArtists(db, tracks);
+        addMissingGenres(db, tracks);
         Database.saveAll();
     } catch (e) {
         console.error('Indexing failed', e);

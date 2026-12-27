@@ -50,6 +50,14 @@ tap 154 786 2
 tapText "albums" 2 || tap 120 88 2
 shot 01-library
 
+# Songs with several genres are in each of them: Folk has "Low Tide" and "Golden Hour".
+tapText "genres" 3
+shot 01b-genres
+tapText "Folk" 3
+shot 01c-genre-folk
+adb shell input keyevent KEYCODE_BACK; sleep 2
+tapText "albums" 2
+
 tap 303 302 3
 shot 02-album
 
@@ -167,8 +175,10 @@ for i in $(seq 1 15); do
 done
 shot 16-after-broken-songs
 
-adb shell content query --uri content://media/external/audio/media --projection title:year > $OUT/mediastore-years.txt || true
+adb shell content query --uri content://media/external/audio/media --projection title:year:genre > $OUT/mediastore-years.txt || true
 adb logcat -d > $OUT/logcat-full.txt
 grep -E "DopamineScan" $OUT/logcat-full.txt > $OUT/scan-fallback.txt || true
 grep -iE "Capacitor|chromium|AndroidRuntime|FATAL|ExoPlayer|PlaybackService|MediaSession|Dopamine|console|Player command|went wrong" $OUT/logcat-full.txt | grep -v "OnlineAlbumArtworkGetter" | tail -400 > $OUT/logcat.txt
+# GitHub refuses empty files, which would fail the whole run (scan-fallback.txt can be empty).
+find $OUT -type f -empty -delete
 exit 0

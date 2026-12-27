@@ -36,9 +36,9 @@ describe('Stats figures', () => {
     it('adds the rest of the genres as Other, unless it would read 0%', () => {
         const genre = (name: string, playtimeMs: number): never => ({ genre: name, playtimeMs, plays: 1 }) as never;
         const genres = ['a', 'b', 'c', 'd', 'e', 'f'].map((g) => genre(g, HOUR));
-        const pieces = genrePieces(report({ genres, playtimeMs: 6 * HOUR }), new Map());
+        const pieces = genrePieces(report({ mainGenres: genres, playtimeMs: 6 * HOUR }), new Map());
         expect(pieces.map((p) => p.name)).toEqual(['a', 'b', 'c', 'd', 'e', 'Other']);
-        expect(genrePieces(report({ genres: genres.slice(0, 2), playtimeMs: 2 * HOUR }), new Map()).length).toBe(2);
+        expect(genrePieces(report({ mainGenres: genres.slice(0, 2), playtimeMs: 2 * HOUR }), new Map()).length).toBe(2);
         expect(percentOf(HOUR, report({ playtimeMs: 4 * HOUR }))).toBe('25%');
         expect(percentOf(HOUR, EMPTY_REPORT)).toBe('–');
     });

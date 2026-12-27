@@ -35,8 +35,8 @@ export class StatsPictureService {
                 },
                 {
                     label: 'Top genre',
-                    value: r.genres[0]?.genre ?? '–',
-                    sub: r.genres.length > 0 ? `${percentOf(r.genres[0].playtimeMs, r)} of listening` : '',
+                    value: r.mainGenres[0]?.genre ?? '–',
+                    sub: r.mainGenres.length > 0 ? `${percentOf(r.mainGenres[0].playtimeMs, r)} of listening` : '',
                     highlight: true,
                 },
                 {

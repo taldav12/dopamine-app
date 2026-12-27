@@ -214,8 +214,8 @@ type Drill = { kind: 'artist'; artist: ArtistStat } | { kind: 'album'; album: Al
                         Skip ratios start from {{ logStartText }}.
                     }
                     A song counts as played after a minute of listening; songs shorter than a minute count when played start to end.
-                    Compilation songs count toward the song's own artist. A song with several genres counts in each of them. Listens older
-                    than about 12 months are shown as totals per calendar year. Every single listen is still kept, and is part of your
+                    Compilation songs count toward the song's own artist. A song with several genres counts in each of them
+                    in the Genres list, and only in its first one in the Summary, so the percentages add up. Listens older than about 12 months are shown as totals per calendar year. Every single listen is still kept, and is part of your
                     backups.
                 </div>
                 <div class="m-list-spacer"></div>

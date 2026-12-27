@@ -111,7 +111,7 @@ const tintCache = new Map<string, string>();
                         <span class="s-kpi__name">{{ topGenre }}</span>
                         <span class="s-kpi__sub">{{ genreShare }}</span>
                     </span>
-                    @if (report.genres[0]) {
+                    @if (report.mainGenres[0]) {
                         <span class="s-kpi__pic" [style]="genreStyle(topGenre)"></span>
                     } @else {
                         <span class="s-kpi__pic"></span>
@@ -917,9 +917,9 @@ export class MobileStatsSummaryComponent implements OnChanges {
         this.topArtists = r.artists.slice(0, TOP);
         this.topSongs = r.songs.slice(0, TOP);
         this.topArtist = r.artists[0];
-        this.topGenre = r.genres[0]?.genre ?? '–';
+        this.topGenre = r.mainGenres[0]?.genre ?? '–';
         this.genreSplit = genrePieces(r, this.media.genreColors);
-        this.genreShare = r.genres.length > 0 ? `${this.percent(r.genres[0].playtimeMs)} of listening` : '';
+        this.genreShare = r.mainGenres.length > 0 ? `${this.percent(r.mainGenres[0].playtimeMs)} of listening` : '';
         this.change = changeLine(r, this.extras, this.period).long;
         this.listenedLabel = listenedLabel(this.period);
         this.week = weekChart(this.extras, this.period);

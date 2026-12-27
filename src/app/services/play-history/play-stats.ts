@@ -70,7 +70,10 @@ export interface StatsReport {
     songs: SongStat[];
     albums: AlbumStat[];
     artists: ArtistStat[];
+    /** A song with several genres counts in each of them. */
     genres: GenreStat[];
+    /** Each song counts only in its first genre, so the shares of the listening time add up to 100%. */
+    mainGenres: GenreStat[];
     playtimeMs: number;
     plays: number;
 }
@@ -171,12 +174,24 @@ export function sortStats<T extends Totals>(list: T[], by: StatsSort, name: (t: 
     });
 }
 
+function sortGenres(genres: Map<string, GenreStat>): GenreStat[] {
+    return [...genres.values()].sort((a, b) => b.playtimeMs - a.playtimeMs || b.plays - a.plays || a.genre.localeCompare(b.genre));
+}
+
 /** Songs, albums, artists and genres for a period, each ranked by listening time. */
 export function buildStatsReport(rows: SongTotalsRow[]): StatsReport {
     const songs: SongStat[] = [];
     const albums = new Map<string, AlbumStat & { best: number }>();
     const artists = new Map<string, ArtistStat & { best: number }>();
     const genres = new Map<string, GenreStat>();
+    const mainGenres = new Map<string, GenreStat>();
+    const addGenre = (to: Map<string, GenreStat>, genre: string, r: SongTotalsRow): void => {
+        const key = genre.toLowerCase();
+        const g = to.get(key) ?? { genre, playtimeMs: 0, plays: 0 };
+        g.playtimeMs += r.playtimeMs;
+        g.plays += r.plays;
+        to.set(key, g);
+    };
     let playtimeMs = 0;
     let plays = 0;
 
@@ -209,13 +224,9 @@ export function buildStatsReport(rows: SongTotalsRow[]): StatsReport {
         }
         artists.set(artistKey, ar);
 
-        for (const genre of new Set(splitDelimited(r.genres))) {
-            const key = genre.toLowerCase();
-            const g = genres.get(key) ?? { genre, playtimeMs: 0, plays: 0 };
-            g.playtimeMs += r.playtimeMs;
-            g.plays += r.plays;
-            genres.set(key, g);
-        }
+        const songGenres = splitDelimited(r.genres);
+        for (const genre of new Set(songGenres)) addGenre(genres, genre, r);
+        if (songGenres.length > 0) addGenre(mainGenres, songGenres[0], r);
     }
 
     const strip = <T extends { best: number }>(x: T): Omit<T, 'best'> => {
@@ -227,7 +238,8 @@ export function buildStatsReport(rows: SongTotalsRow[]): StatsReport {
         songs: sortStats(songs, 'playtime', (s) => s.song),
         albums: sortStats([...albums.values()].map(strip) as AlbumStat[], 'playtime', (s) => s.album),
         artists: sortStats([...artists.values()].map(strip) as ArtistStat[], 'playtime', (s) => s.artist),
-        genres: [...genres.values()].sort((a, b) => b.playtimeMs - a.playtimeMs || b.plays - a.plays || a.genre.localeCompare(b.genre)),
+        genres: sortGenres(genres),
+        mainGenres: sortGenres(mainGenres),
         playtimeMs,
         plays,
     };

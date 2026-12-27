@@ -10,7 +10,10 @@ export interface MediaTrack {
     artists?: string[];
     albumArtist: string;
     composer: string;
+    /** All the song's genres, with ";" between them. */
     genre: string;
+    /** The genre as Android reports it: only one, also for songs with several. */
+    androidGenre?: string;
     year: number;
     trackNumber: number;
     discNumber: number;

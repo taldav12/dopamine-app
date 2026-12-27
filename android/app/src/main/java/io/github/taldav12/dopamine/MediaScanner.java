@@ -11,6 +11,8 @@ import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 
 import java.io.File;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -50,25 +52,31 @@ final class MediaScanner {
     }
 
     /**
-     * MediaStore leaves the year at 0 for some tag layouts (e.g. ID3v2.4 TDRC dates, some FLAC/M4A
-     * date fields). Read those files directly. Results are cached per path + modified date so a
-     * file is only opened again after it changes.
+     * The year and genres from the file itself. MediaStore reports only one genre of a song that has
+     * several, and leaves the year at 0 for some tag layouts (e.g. ID3v2.4 TDRC dates, some FLAC/M4A
+     * date fields). Android's slower reader is only asked for what neither of them found (`android`).
+     * Results are kept per path + modified date, so a file is only opened again after it changes.
      */
-    private static String[] readFromFile(SharedPreferences cache, String path, long modified) {
+    private static String[] readFromFile(Map<String, ?> before, Map<String, String> now, String path, long modified,
+                                         boolean needsYear, boolean needsGenre) {
         String key = path + "|" + modified;
-        String cached = cache.getString(key, null);
-        if (cached != null) return cached.split("\\|", -1);
-        TagReader.Tags tags = TagReader.read(path);
-        long year = parseYear(tags.year);
-        String genre = tags.genre.replace("|", "/");
-        if (year == 0 || genre.isEmpty()) {
+        Object cached = before.get(key);
+        String[] out = cached instanceof String ? ((String) cached).split("\\|", -1) : null;
+        if (out == null || out.length != 3) {
+            TagReader.Tags tags = TagReader.read(path);
+            out = new String[] { String.valueOf(parseYear(tags.year)), tags.genre.replace("|", "/"), "" };
+        }
+        boolean noYear = needsYear && out[0].equals("0");
+        boolean noGenre = needsGenre && out[1].isEmpty();
+        if ((noYear || noGenre) && out[2].isEmpty()) {
+            long year = Long.parseLong(out[0]);
             MediaMetadataRetriever r = new MediaMetadataRetriever();
             try {
                 r.setDataSource(path);
                 if (year == 0) year = parseYear(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR));
                 if (year == 0) year = parseYear(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE));
                 String g = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE);
-                if (genre.isEmpty() && g != null && !g.trim().matches("\\(?\\d+\\)?")) genre = g.trim().replace("|", "/");
+                if (out[1].isEmpty() && g != null && !g.trim().matches("\\(?\\d+\\)?")) out[1] = g.trim().replace("|", "/");
             } catch (Exception ignored) {
                 // unreadable file: remember that it has nothing
             } finally {
@@ -77,15 +85,27 @@ final class MediaScanner {
                 } catch (Exception ignored) {
                 }
             }
+            out[0] = String.valueOf(year);
+            out[2] = "android";
+            Log.i("DopamineScan", "Read tags from file: " + path + " year=" + out[0] + " genre=" + out[1]);
         }
-        Log.i("DopamineScan", "Read tags from file: " + path + " year=" + year + " genre=" + genre);
-        String[] out = new String[] { String.valueOf(year), genre };
-        cache.edit().putString(key, out[0] + "|" + out[1]).apply();
+        now.put(key, out[0] + "|" + out[1] + "|" + out[2]);
         return out;
     }
 
+    /** Keeps what was read from the files, without the songs that changed or are gone. */
+    private static void save(SharedPreferences cache, Map<String, ?> before, Map<String, String> now) {
+        if (now.equals(before)) return;
+        SharedPreferences.Editor editor = cache.edit().clear();
+        for (Map.Entry<String, String> e : now.entrySet()) editor.putString(e.getKey(), e.getValue());
+        editor.apply();
+    }
+
     static JSArray scan(Context context) {
-        SharedPreferences cache = context.getSharedPreferences("tag_fallback_v2", Context.MODE_PRIVATE);
+        context.deleteSharedPreferences("tag_fallback_v2"); // from before all genres were read
+        SharedPreferences cache = context.getSharedPreferences("file_tags_v3", Context.MODE_PRIVATE);
+        Map<String, ?> before = cache.getAll();
+        Map<String, String> now = new HashMap<>();
         JSArray result = new JSArray();
         String[] projection = null; // all columns; some (album_artist, genre, bitrate) vary by Android version
         String selection = MediaStore.Audio.Media.IS_MUSIC + " != 0";
@@ -111,11 +131,11 @@ final class MediaScanner {
                 String genre = str(c, "genre");
                 long year = num(c, MediaStore.Audio.Media.YEAR);
                 if (year < 1000) year = 0;
-                if (year == 0 || genre.isEmpty()) {
-                    String[] fromFile = readFromFile(cache, path, num(c, MediaStore.Audio.Media.DATE_MODIFIED));
-                    if (year == 0) year = Long.parseLong(fromFile[0]);
-                    if (genre.isEmpty()) genre = fromFile[1];
-                }
+                String[] fromFile = readFromFile(before, now, path, num(c, MediaStore.Audio.Media.DATE_MODIFIED), year == 0, genre.isEmpty());
+                if (year == 0) year = Long.parseLong(fromFile[0]);
+                t.put("androidGenre", genre);
+                // Android's value stays for songs with one genre.
+                if (genre.isEmpty() || fromFile[1].contains(";")) genre = fromFile[1];
                 t.put("genre", genre);
                 t.put("year", year);
                 t.put("trackNumber", track % 1000);
@@ -129,6 +149,7 @@ final class MediaScanner {
                 t.put("mimeType", str(c, MediaStore.Audio.Media.MIME_TYPE));
                 result.put(t);
             }
+            save(cache, before, now);
         }
         return result;
     }
