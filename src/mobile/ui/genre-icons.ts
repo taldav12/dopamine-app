@@ -34,7 +34,7 @@ const GENRES: GenreDef[] = [
     { name: "Latin", color: '#DC2626', svg: '<ellipse cx="8" cy="8" rx="4" ry="4.5"/><ellipse cx="16" cy="9" rx="3.5" ry="4"/><path d="m9.5 12 3 8M15 13l-1 7"/>', image: 'assets/images/genres/latin.jpg', match: ["latin", "latino", "salsa", "bachata", "cumbia", "bossa nova", "samba", "flamenco", "tango", "latin pop"] },
     { name: "Soul", color: '#7E22CE', svg: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 6a6 6 0 0 1 6 6"/>', match: ["soul", "motown", "neo soul", "neo-soul", "gospel"] },
     { name: "World", color: '#15803D', svg: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18"/>', image: 'assets/images/genres/world.jpg', match: ["world", "world music", "worldbeat"] },
-    { name: "Soundtrack", color: '#334155', svg: '<rect x="3" y="9" width="18" height="11" rx="1.5"/><path d="m3 9 2-5 16 1-1.5 4M8 4.5 7 9M13 5l-1 4"/>', match: ["soundtrack", "score", "film score", "ost", "musical", "anime", "video game", "game", "soundtracks"] },
+    { name: "Soundtrack", color: '#334155', svg: '<rect x="3" y="9" width="18" height="11" rx="1.5"/><path d="m3 9 2-5 16 1-1.5 4M8 4.5 7 9M13 5l-1 4"/>', image: 'assets/images/genres/soundtrack.jpg', match: ["soundtrack", "score", "film score", "ost", "musical", "anime", "video game", "game", "soundtracks"] },
     { name: "Ambient", color: '#0F766E', svg: '<path d="M3 9c3-3 6 3 9 0s6 3 9 0M3 15c3-3 6 3 9 0s6 3 9 0"/>', match: ["ambient", "chill", "chillout", "new age", "downtempo", "meditation", "relax", "sleep"] },
 ];
 

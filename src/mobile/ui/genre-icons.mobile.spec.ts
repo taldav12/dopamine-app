@@ -31,6 +31,7 @@ describe('genreIcon', () => {
         expect(genreIcon('Hip Hop').image).toBe('assets/images/genres/hip-hop.jpg');
         expect(genreIcon('R&B').image).toBe('assets/images/genres/rnb.jpg');
         expect(genreIcon('World').image).toBe('assets/images/genres/world.jpg');
+        expect(genreIcon('Soundtrack').image).toBe('assets/images/genres/soundtrack.jpg');
         expect(genreIcon('Soul').image).toBeUndefined();
         const style = genreIconStyle('Metal');
         expect(style['background-image']).toContain('assets/images/genres/metal.jpg');
