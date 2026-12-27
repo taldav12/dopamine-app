@@ -1,8 +1,18 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, ElementRef, Input, NgZone, OnChanges, OnDestroy, ViewEncapsulation } from '@angular/core';
+import {
+    afterNextRender,
+    ChangeDetectionStrategy,
+    Component,
+    ElementRef,
+    Input,
+    NgZone,
+    OnChanges,
+    OnDestroy,
+    ViewEncapsulation,
+} from '@angular/core';
 import { prefersLessMotion } from './glide';
 import { MARQUEE_ROUNDS, MarqueeLine, planMarquee, readsRightToLeft } from './marquee';
 
-const FADE = '14px';
+const FADE = '8px';
 /** The fade at the beginning comes and goes over this part of the way. */
 const FADE_TIME = 0.05;
 
@@ -14,10 +24,16 @@ const FADE_TIME = 0.05;
     encapsulation: ViewEncapsulation.None,
     template: `
         <div class="m-mini__title m-marquee">
-            <div><span>{{ title }}</span><span class="m-marquee__again" aria-hidden="true">{{ title }}</span></div>
+            <div>
+                <span>{{ title }}</span
+                ><span class="m-marquee__again" aria-hidden="true">{{ title }}</span>
+            </div>
         </div>
         <div class="m-mini__sub m-marquee">
-            <div><span>{{ artist }}</span><span class="m-marquee__again" aria-hidden="true">{{ artist }}</span></div>
+            <div>
+                <span>{{ artist }}</span
+                ><span class="m-marquee__again" aria-hidden="true">{{ artist }}</span>
+            </div>
         </div>
     `,
     styles: [
@@ -45,8 +61,20 @@ const FADE_TIME = 0.05;
                 display: none;
             }
             .m-marquee.is-long {
-                -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--m-fade-left), #000 calc(100% - var(--m-fade-right)), transparent 100%);
-                mask-image: linear-gradient(90deg, transparent 0, #000 var(--m-fade-left), #000 calc(100% - var(--m-fade-right)), transparent 100%);
+                -webkit-mask-image: linear-gradient(
+                    90deg,
+                    transparent 0,
+                    #000 var(--m-fade-left),
+                    #000 calc(100% - var(--m-fade-right)),
+                    transparent 100%
+                );
+                mask-image: linear-gradient(
+                    90deg,
+                    transparent 0,
+                    #000 var(--m-fade-left),
+                    #000 calc(100% - var(--m-fade-right)),
+                    transparent 100%
+                );
             }
             .m-marquee.is-long .m-marquee__again {
                 display: inline;

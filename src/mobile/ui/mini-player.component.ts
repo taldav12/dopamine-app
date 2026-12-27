@@ -33,17 +33,32 @@ import { SongLinesComponent } from './song-lines.component';
                     @if (swipe.previous; as p) {
                         <div class="m-mini__song m-mini__song--prev" aria-hidden="true">
                             <app-mobile-album-art class="m-mini__art" [track]="p"></app-mobile-album-art>
-                            <app-mobile-song-lines class="m-mini__text" [title]="p.title" [artist]="library.performerOf(p)" [still]="true"></app-mobile-song-lines>
+                            <app-mobile-song-lines
+                                class="m-mini__text"
+                                [title]="p.title"
+                                [artist]="library.performerOf(p)"
+                                [still]="true"
+                            ></app-mobile-song-lines>
                         </div>
                     }
                     <div class="m-mini__song">
                         <app-mobile-album-art class="m-mini__art" [track]="track"></app-mobile-album-art>
-                        <app-mobile-song-lines class="m-mini__text" [title]="track.title" [artist]="library.performerOf(track)" [still]="covered"></app-mobile-song-lines>
+                        <app-mobile-song-lines
+                            class="m-mini__text"
+                            [title]="track.title"
+                            [artist]="library.performerOf(track)"
+                            [still]="covered"
+                        ></app-mobile-song-lines>
                     </div>
                     @if (swipe.next; as n) {
                         <div class="m-mini__song m-mini__song--next" aria-hidden="true">
                             <app-mobile-album-art class="m-mini__art" [track]="n"></app-mobile-album-art>
-                            <app-mobile-song-lines class="m-mini__text" [title]="n.title" [artist]="library.performerOf(n)" [still]="true"></app-mobile-song-lines>
+                            <app-mobile-song-lines
+                                class="m-mini__text"
+                                [title]="n.title"
+                                [artist]="library.performerOf(n)"
+                                [still]="true"
+                            ></app-mobile-song-lines>
                         </div>
                     }
                 </div>
@@ -54,21 +69,17 @@ import { SongLinesComponent } from './song-lines.component';
                     aria-label="Previous"
                     (click)="$event.stopPropagation(); playback.playPreviousAsync()"
                 >
-                    <i icon="previous"></i>
+                    <i icon="previous-slim"></i>
                 </button>
                 <button
                     class="m-iconbtn m-iconbtn--big"
                     [attr.aria-label]="playback.canPause ? 'Pause' : 'Play'"
                     (click)="$event.stopPropagation(); playback.togglePlaybackAsync()"
                 >
-                    <i [icon]="playback.canPause ? 'pause' : 'play'"></i>
+                    <i [icon]="playback.canPause ? 'pause-slim' : 'play-slim'"></i>
                 </button>
-                <button
-                    class="m-iconbtn m-iconbtn--big"
-                    aria-label="Next"
-                    (click)="$event.stopPropagation(); playback.playNextAsync()"
-                >
-                    <i icon="next"></i>
+                <button class="m-iconbtn m-iconbtn--big" aria-label="Next" (click)="$event.stopPropagation(); playback.playNextAsync()">
+                    <i icon="next-slim"></i>
                 </button>
             </div>
         </div>

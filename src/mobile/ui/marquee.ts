@@ -33,7 +33,9 @@ export function planMarquee(widths: number[], room: number): Marquee {
     return {
         duration,
         lines: widths.map((w) =>
-            w > room ? { gap, distance: w + gap, from: PAUSE / duration, to: Math.min(1, (PAUSE + ((w + gap) / SPEED) * 1000) / duration) } : undefined,
+            w > room
+                ? { gap, distance: w + gap, from: PAUSE / duration, to: Math.min(1, (PAUSE + ((w + gap) / SPEED) * 1000) / duration) }
+                : undefined,
         ),
     };
 }
