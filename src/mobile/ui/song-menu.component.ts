@@ -6,7 +6,7 @@ import { MobileLibraryService } from './mobile-library.service';
 import { SheetDirective } from './sheet.directive';
 import { SongVolumeService } from './song-volume.service';
 
-export type SongMenuAction = 'play' | 'next' | 'queue' | 'playlist' | 'love' | 'album' | 'artist' | 'volume' | 'unqueue' | 'remove';
+export type SongMenuAction = 'play' | 'next' | 'queue' | 'playlist' | 'love' | 'album' | 'artist' | 'volume' | 'details' | 'unqueue' | 'remove';
 
 /** What a long press on a song opens. Its looks are in shell-styles/_sheets.scss. */
 @Component({
@@ -40,6 +40,7 @@ export type SongMenuAction = 'play' | 'next' | 'queue' | 'playlist' | 'love' | '
                 <button class="m-sheet__item" (click)="pick.emit('volume')">
                     <i icon="volume"></i> Song volume…<span class="m-sheet__value">{{ songVolumes.get(track.path) }}%</span>
                 </button>
+                <button class="m-sheet__item" (click)="pick.emit('details')"><i icon="info"></i> Song details</button>
                 @if (queued) {
                     <button class="m-sheet__item" (click)="pick.emit('unqueue')"><i icon="playlist-remove"></i> Remove from queue</button>
                 }

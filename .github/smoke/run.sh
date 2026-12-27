@@ -85,6 +85,16 @@ shot 07-stats-top-lists
 tapText "Settings" 3 || tap 360 786 3
 shot 08-settings
 
+# A song's menu, then its details: the values come from the file itself (Library is still on the album)
+tap 154 786 3
+tapText "Song options" 3 || tap 384 483 3
+shot 08c-song-menu
+tap 120 775 3 # by position: the screen can't be read as text while the progress bar moves
+shot 08d-song-details
+adb shell input swipe $(px 200) $(px 700) $(px 200) $(px 250) 300; sleep 2
+shot 08e-song-details-end
+adb shell input keyevent KEYCODE_BACK; sleep 2
+
 # Screen off and on: playback should keep going
 adb shell input keyevent KEYCODE_HOME; sleep 2
 adb shell input keyevent KEYCODE_POWER; sleep 20

@@ -1,5 +1,5 @@
 import { WebPlugin } from '@capacitor/core';
-import { MediaTrack, NowPlayingInfo, SleepTimerMode, SleepTimerState, WidgetState } from './native';
+import { MediaTrack, NowPlayingInfo, SleepTimerMode, SleepTimerState, SongFileDetails, WidgetState } from './native';
 
 // Browser stand-in for the Android plugin, used to run and test the app outside a phone.
 // It reports a small fake music library and simulates playback with a clock.
@@ -105,6 +105,37 @@ export class DopamineNativeWeb extends WebPlugin {
         ctx.fillStyle = '#fff';
         ctx.fillRect(16, 16, 32, 32);
         return { base64: canvas.toDataURL('image/png').split(',')[1] };
+    }
+
+    public async getSongDetails(o: { path: string }): Promise<SongFileDetails> {
+        const track = (await this.scanAudio()).tracks.find((t) => t.path === o.path);
+        if (!track) throw new Error('File not found');
+        return {
+            title: track.title,
+            artist: track.artist,
+            album: track.album,
+            albumArtist: track.albumArtist,
+            genre: track.genre,
+            year: String(track.year),
+            track: `${track.trackNumber}/12`,
+            disc: '',
+            composer: '',
+            bpm: '125',
+            lyrics: false,
+            tagType: 'ID3v2.3',
+            coverWidth: 600,
+            coverHeight: 600,
+            coverType: 'image/jpeg',
+            mimeType: 'audio/mpeg',
+            codec: 'audio/mpeg',
+            bitrate: 320000,
+            sampleRate: 44100,
+            bitDepth: 0,
+            channels: 2,
+            durationMs: track.duration,
+            size: track.size,
+            modified: track.dateModified,
+        };
     }
 
     private tick(): void {
@@ -392,6 +423,10 @@ export class DopamineNativeWeb extends WebPlugin {
         } catch {
             return {};
         }
+    }
+
+    public async setClipboardText(o: { text: string }): Promise<void> {
+        await navigator.clipboard.writeText(o.text);
     }
 
     private stopsAtSongEnd(): boolean {

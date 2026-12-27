@@ -188,6 +188,19 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
         });
     }
 
+    /** Tags, sound and file information for the Song details sheet. */
+    @PluginMethod
+    public void getSongDetails(PluginCall call) {
+        String path = call.getString("path", "");
+        io.execute(() -> {
+            try {
+                call.resolve(SongDetails.read(path));
+            } catch (Exception e) {
+                call.reject("Could not read the song: " + e.getMessage(), e);
+            }
+        });
+    }
+
     // ---- Playback ----
 
     private interface ControllerAction {
@@ -623,6 +636,17 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
             Log.w("DopamineNative", "clipboard", e);
         }
         call.resolve(r);
+    }
+
+    @PluginMethod
+    public void setClipboardText(PluginCall call) {
+        try {
+            ClipboardManager cm = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("Dopamine", call.getString("text", "")));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not copy: " + e.getMessage(), e);
+        }
     }
 
     // ---- Files and links ----
