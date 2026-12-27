@@ -85,10 +85,9 @@ shot 07-stats-top-lists
 tapText "Settings" 3 || tap 360 786 3
 shot 08-settings
 
-# Hold a song for its menu, then open its details: the values come from the file itself
+# A song's menu, then its details: the values come from the file itself (Library is still on the album)
 tap 154 786 3
-tapText "songs" 2
-adb shell input swipe $(px 120) $(px $(( 300 + TOP ))) $(px 120) $(px $(( 300 + TOP ))) 1200; sleep 2
+tapText "Song options" 3
 shot 08c-song-menu
 tapText "Song details" 3
 shot 08d-song-details
