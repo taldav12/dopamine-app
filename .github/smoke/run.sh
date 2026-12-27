@@ -50,6 +50,14 @@ tap 154 786 2
 tapText "albums" 2 || tap 120 88 2
 shot 01-library
 
+# Songs with several genres are in each of them: Folk has "Low Tide" and "Golden Hour".
+tapText "genres" 3
+shot 01b-genres
+tapText "Folk" 3
+shot 01c-genre-folk
+adb shell input keyevent KEYCODE_BACK; sleep 2
+tapText "albums" 2
+
 tap 303 302 3
 shot 02-album
 
@@ -99,12 +107,6 @@ tapText "folders" 3 || tap 380 88 3
 shot 10-folders
 tapText "songs" 2 || tap 230 88 2
 shot 11-songs
-# Songs with several genres are in each of them: Folk has "Low Tide" and "Golden Hour".
-tapText "genres" 3
-shot 11b-genres
-tapText "Folk" 3
-shot 11c-genre-folk
-adb shell input keyevent KEYCODE_BACK; sleep 2
 tap 51 786 2
 shot 12-home-after-playing
 
