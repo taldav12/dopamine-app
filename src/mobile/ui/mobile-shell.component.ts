@@ -9,7 +9,6 @@ import { PlaylistModel } from '../../app/services/playlist/playlist-model';
 import { PlaylistServiceBase } from '../../app/services/playlist/playlist.service.base';
 import { PlaylistFolderModel } from '../../app/services/playlist-folder/playlist-folder-model';
 import { App } from '@capacitor/app';
-import { DialogServiceBase } from '../../app/services/dialog/dialog.service.base';
 import { IndexingService } from '../../app/services/indexing/indexing.service';
 import { FavoritesKeeperService } from './favorites-keeper.service';
 import { CollectionServiceBase } from '../../app/services/collection/collection.service.base';
@@ -39,6 +38,8 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Mix, MixSet } from './mixes';
 import { MixesService } from './mixes.service';
 import { MobilePlaylistExportComponent, MobilePlaylistImportComponent } from './playlist-transfer.component';
+import { MobileDeletePlaylistComponent, MobilePlaylistNameComponent, SavedPlaylist } from './playlist-sheets.component';
+import { MobileSmartPlaylistComponent } from './smart-playlist.component';
 import { CoverTints } from './cover-tint';
 import { genreIcon, genreIconStyle } from './genre-icons';
 import { MobilePlaylistArtComponent } from './playlist-art.component';
@@ -65,6 +66,9 @@ type Tab = 'home' | 'library' | 'stats' | 'settings';
 /** The bottom bar's tabs, left to right as in the template. */
 const NAV_ORDER: Tab[] = ['home', 'library', 'stats', 'settings'];
 type LibraryTab = 'playlists' | 'albums' | 'artists' | 'songs' | 'genres' | 'folders';
+
+/** Naming a playlist (new or renamed), setting a smart playlist's rules, or deleting one. */
+type PlaylistSheet = { kind: 'name' | 'smart'; playlist?: PlaylistModel } | { kind: 'delete'; playlist: PlaylistModel; tracks: TrackModel[] };
 
 /** A tile in the grid at the top of Home. */
 interface Shortcut {
@@ -118,6 +122,9 @@ type View =
         MobileAlbumArtComponent,
         MobilePlaylistExportComponent,
         MobilePlaylistImportComponent,
+        MobileDeletePlaylistComponent,
+        MobilePlaylistNameComponent,
+        MobileSmartPlaylistComponent,
         MobileSpotifyImportComponent,
         MobileSpotifySyncComponent,
         SpotifyIconComponent,
@@ -185,6 +192,9 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     private spotifyMissingMemo?: { key: string; tracks: ChartSong[] };
     /** The "Add a playlist" sheet: new, smart or import. */
     public addPlaylistOpen: boolean = false;
+    /** The open sheet for making, changing or deleting a playlist. */
+    public playlistSheet: PlaylistSheet | undefined;
+    @ViewChild(MobileSmartPlaylistComponent) private smartSheet?: MobileSmartPlaylistComponent;
     @ViewChild('playlistFileInput') public playlistFileInput?: ElementRef<HTMLInputElement>;
     public menu: { track: TrackModel; list: TrackModel[]; index: number; playlist?: PlaylistModel; inQueue?: boolean } | undefined;
     public toast: Toast | undefined;
@@ -200,7 +210,6 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         public library: MobileLibraryService,
         public playback: PlaybackService,
         private playlistService: PlaylistServiceBase,
-        private dialogService: DialogServiceBase,
         private indexingService: IndexingService,
         private collectionService: CollectionServiceBase,
         private bridge: MobileBridgeService,
@@ -457,6 +466,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         }
         if (this.addPlaylistOpen) {
             this.addPlaylistOpen = false;
+            return true;
+        }
+        if (this.playlistSheet) {
+            if (!this.smartSheet?.back()) this.playlistSheet = undefined;
             return true;
         }
         if (this.exporting) {
@@ -913,28 +926,34 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         void this.playlistPictures.loadAsync(this.playlists);
     }
 
-    public async newPlaylistAsync(): Promise<void> {
-        await this.dialogService.showCreatePlaylistDialogAsync();
-        await this.loadPlaylistsAsync();
+    public editPlaylist(playlist: PlaylistModel): void {
+        this.playlistSheet = { kind: playlist.isSmartPlaylist ? 'smart' : 'name', playlist };
     }
 
-    public async newSmartPlaylistAsync(): Promise<void> {
-        await this.dialogService.showCreateSmartPlaylistDialogAsync();
+    public async onPlaylistSavedAsync(saved: SavedPlaylist): Promise<void> {
+        const before = this.playlistSheet?.playlist;
+        this.playlistSheet = undefined;
         await this.loadPlaylistsAsync();
+        const playlist = this.playlists.find((p) => p.path === saved.path);
+        if (playlist == undefined) return;
+        if (before) await this.replacePlaylistPageAsync(before, playlist);
+        this.showToast(saved.created ? `Created "${playlist.name}"` : `Saved "${playlist.name}"`);
     }
 
-    public async editPlaylistAsync(playlist: PlaylistModel): Promise<void> {
-        await this.dialogService.showEditPlaylistDialogAsync(playlist);
-        await this.loadPlaylistsAsync();
-        this.back();
+    /** The playlist's open page goes on under its new name, with the songs its new rules find. */
+    private async replacePlaylistPageAsync(before: PlaylistModel, playlist: PlaylistModel): Promise<void> {
+        const tracks = (await this.playlistService.getTracksAsync([playlist])).tracks;
+        for (const tab of Object.keys(this.stacks) as Tab[]) {
+            this.stacks[tab] = this.stacks[tab].map((v) => (v.kind === 'playlist' && v.playlist.path === before.path ? { ...v, playlist, tracks } : v));
+        }
     }
 
     public async deletePlaylistAsync(playlist: PlaylistModel): Promise<void> {
-        const ok = await this.dialogService.showConfirmationDialogAsync('Delete playlist', `Delete "${playlist.name}"? Your songs stay on your phone.`);
-        if (!ok) return;
+        this.playlistSheet = undefined;
         await this.playlistService.deletePlaylistAsync(playlist);
-        this.back();
+        if (this.view.kind === 'playlist' && this.view.playlist.path === playlist.path) this.back();
         await this.loadPlaylistsAsync();
+        this.showToast(`Deleted "${playlist.name}"`);
     }
 
     public openExport(playlist: PlaylistModel, tracks: TrackModel[]): void {

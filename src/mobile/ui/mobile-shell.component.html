@@ -501,8 +501,8 @@
                                 <div class="m-hero__meta">{{ $any(view).playlist.isSmartPlaylist ? 'Smart playlist' : 'Playlist' }} · {{ trackCountLabel($any(view).tracks.length) }}</div>
                                 <div class="m-hero__actions">
                                     <button class="m-iconbtn" aria-label="Export playlist" (click)="openExport($any(view).playlist, $any(view).tracks)"><i icon="share"></i></button>
-                                    <button class="m-iconbtn" aria-label="Edit playlist" (click)="editPlaylistAsync($any(view).playlist)"><i icon="edit"></i></button>
-                                    <button class="m-iconbtn" aria-label="Delete playlist" (click)="deletePlaylistAsync($any(view).playlist)"><i icon="delete"></i></button>
+                                    <button class="m-iconbtn" aria-label="Edit playlist" (click)="editPlaylist($any(view).playlist)"><i icon="edit"></i></button>
+                                    <button class="m-iconbtn" aria-label="Delete playlist" (click)="playlistSheet = { kind: 'delete', playlist: $any(view).playlist, tracks: $any(view).tracks }"><i icon="delete"></i></button>
                                     <span class="m-header__spacer"></span>
                                     <button class="m-iconbtn" aria-label="Shuffle" (click)="shuffleAsync(pageTracks)"><i icon="shuffle"></i></button>
                                     <button class="m-bigplay" aria-label="Play" (click)="playPageAsync()"><i icon="play"></i></button>
@@ -599,11 +599,11 @@
         <div class="m-sheet">
             <div class="m-sheet__handle"></div>
             <div class="m-sheet__header"><span>Add a playlist</span></div>
-            <button class="m-sheet__item m-addpl" (click)="addPlaylistOpen = false; newPlaylistAsync()">
+            <button class="m-sheet__item m-addpl" (click)="addPlaylistOpen = false; playlistSheet = { kind: 'name' }">
                 <span class="m-addpl__icon"><i icon="plus"></i></span>
                 <span class="m-row__text"><span class="m-row__title">New playlist</span><span class="m-row__sub">Pick the songs yourself</span></span>
             </button>
-            <button class="m-sheet__item m-addpl" (click)="addPlaylistOpen = false; newSmartPlaylistAsync()">
+            <button class="m-sheet__item m-addpl" (click)="addPlaylistOpen = false; playlistSheet = { kind: 'smart' }">
                 <span class="m-addpl__icon"><i icon="smart"></i></span>
                 <span class="m-row__text"><span class="m-row__title">New smart playlist</span><span class="m-row__sub">Fills itself from rules you set</span></span>
             </button>
@@ -616,6 +616,15 @@
                 <span class="m-row__text"><span class="m-row__title">From a Spotify link</span><span class="m-row__sub">Rebuild it from songs you have</span></span>
             </button>
         </div>
+    }
+    @if (playlistSheet; as s) {
+        @if (s.kind === 'delete') {
+            <app-mobile-delete-playlist [playlist]="s.playlist" [tracks]="s.tracks" (close)="playlistSheet = undefined" (confirm)="deletePlaylistAsync(s.playlist)"></app-mobile-delete-playlist>
+        } @else if (s.kind === 'smart') {
+            <app-mobile-smart-playlist [playlist]="s.playlist" (close)="playlistSheet = undefined" (saved)="onPlaylistSavedAsync($event)"></app-mobile-smart-playlist>
+        } @else {
+            <app-mobile-playlist-name [playlist]="s.playlist" (close)="playlistSheet = undefined" (saved)="onPlaylistSavedAsync($event)"></app-mobile-playlist-name>
+        }
     }
     @if (exporting; as x) {
         <app-mobile-playlist-export [playlist]="x.playlist" [trackCount]="x.trackCount" (close)="exporting = undefined" (toast)="showToast($event)"></app-mobile-playlist-export>

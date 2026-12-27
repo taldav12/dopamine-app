@@ -1,0 +1,274 @@
+// The delete, new, edit and smart playlist sheets.
+
+.m-sheet.m-ask {
+    background: var(--m-bg);
+    // Only the middle scrolls: the title and the buttons stay in sight.
+    overflow: hidden;
+}
+// A list to pick from, over the sheet it belongs to. Toasts (40) still go above it.
+.m-sheet-backdrop--over {
+    z-index: 36;
+}
+.m-sheet--over {
+    z-index: 37;
+}
+.m-ask__card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 4px 16px 0;
+    padding: 12px;
+    border-radius: 20px;
+    background: var(--m-card);
+}
+.m-ask__art {
+    width: 56px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    overflow: hidden;
+}
+.m-ask__body {
+    padding: 4px 16px 0;
+    &--scroll {
+        flex: 0 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+}
+.m-ask__input {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    height: calc(26px + 24px * var(--m-ts));
+    padding: 0 14px;
+    border: 1px solid var(--m-line);
+    border-radius: 12px;
+    background: var(--m-card);
+    color: var(--m-text);
+    font-size: 16px;
+    user-select: text;
+    outline: 0;
+    &::placeholder {
+        color: var(--m-text2);
+        opacity: 1;
+    }
+    &:focus {
+        border-color: var(--m-accent);
+    }
+}
+.m-ask__error {
+    padding: 8px 2px 0;
+    font-size: 14px;
+    color: #ff8a80;
+    &--foot {
+        padding: 10px 18px 0;
+        flex-shrink: 0;
+    }
+}
+.m-ask__buttons {
+    display: flex;
+    flex-shrink: 0;
+    gap: 10px;
+    padding: 16px 16px 10px;
+}
+.m-ask__btn {
+    flex: 1;
+    min-height: 48px;
+    border-radius: 999px;
+    font-size: 16px;
+    font-weight: 600;
+    background: var(--m-card-hi);
+    transition: var(--m-press);
+    &:active {
+        transform: scale(0.97);
+    }
+    &--accent {
+        background: var(--m-accent);
+        color: var(--m-on-accent);
+        &:disabled {
+            background: var(--m-card);
+            color: color-mix(in srgb, var(--m-text) 55%, var(--m-bg));
+            transform: none;
+        }
+    }
+    &--danger {
+        background: #ff8a80;
+        color: #2b0b08;
+    }
+}
+
+// Smart playlist rules
+.m-seg.m-rules__match {
+    margin: 14px 0 12px;
+}
+.m-rules__join {
+    padding: 5px 0;
+    text-align: center;
+    font-size: 14px;
+    color: var(--m-text2);
+}
+.m-rule {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 20px;
+    background: var(--m-card);
+}
+.m-rule__top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.m-drop {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 0 8px 0 14px;
+    border-radius: 999px;
+    background: var(--m-card-hi);
+    font-size: 14px;
+    font-weight: 500;
+    span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    i {
+        font-size: 20px;
+    }
+}
+.m-rule__remove {
+    width: 44px;
+    height: 44px;
+    margin-right: -8px;
+    font-size: 22px;
+}
+.m-rule__value {
+    background: var(--m-bg);
+}
+.m-rule__stars {
+    display: flex;
+    align-items: center;
+    button {
+        position: relative;
+        width: 48px;
+        height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--m-text2);
+    }
+    svg {
+        width: 30px;
+        height: 30px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        stroke-linejoin: round;
+    }
+    .m-rule__star {
+        position: absolute;
+        color: var(--m-accent);
+        fill: currentColor;
+    }
+}
+.m-rule__rating {
+    flex: 1;
+    padding-right: 6px;
+    text-align: right;
+    font-size: 14px;
+    color: var(--m-text2);
+}
+.m-rule__love {
+    display: flex;
+    gap: 8px;
+    button {
+        flex: 1;
+        min-height: 44px;
+        border-radius: 999px;
+        font-size: 14px;
+        font-weight: 500;
+        background: var(--m-card-hi);
+        &.is-on {
+            background: var(--m-accent);
+            color: var(--m-on-accent);
+        }
+    }
+}
+.m-rules__add {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    margin: 4px 0;
+    padding: 0 6px;
+    font-weight: 500;
+    color: var(--m-accent-text);
+    i {
+        font-size: 22px;
+    }
+}
+.m-rules__limit {
+    padding: 0 16px;
+    border-radius: 20px;
+    background: var(--m-card);
+}
+.m-rules__limitrow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 60px;
+    span {
+        display: block;
+    }
+}
+.m-rules__limitsub {
+    font-size: 14px;
+    color: var(--m-text2);
+}
+.m-rules__size {
+    display: flex;
+    gap: 8px;
+    padding: 2px 0 14px;
+    .m-ask__input {
+        width: calc(56px + 40px * var(--m-ts));
+        flex-shrink: 0;
+        height: auto;
+        min-height: 44px;
+    }
+}
+.m-picker {
+    padding-bottom: 10px;
+}
+.m-picker__list {
+    border-radius: 20px;
+    overflow: hidden;
+    background: var(--m-card);
+}
+.m-picker__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 50px;
+    padding: 8px 16px;
+    text-align: left;
+    & + & {
+        box-shadow: inset 0 1px 0 var(--m-line);
+    }
+    &.is-on {
+        color: var(--m-accent-text);
+    }
+    &:active {
+        background: var(--m-hover);
+    }
+    i {
+        font-size: 22px;
+    }
+}
