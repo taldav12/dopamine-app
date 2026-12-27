@@ -38,6 +38,14 @@ describe('genreIcon', () => {
         expect(style['background-size']).toBe('cover, 100% 100%');
     });
 
+    it('gives Israeli music its own picture, in English or Hebrew', () => {
+        const israeli = genreIcon('Israeli');
+        expect(israeli.image).toBe('assets/images/genres/israeli.jpg');
+        for (const name of ['Israeli Pop', 'Israeli Rock', 'Israeli Hip Hop', 'Hebrew', 'Mizrahi', 'ישראלי', 'מוזיקה ישראלית', 'מזרחית']) {
+            expect(genreIcon(name)).toBe(israeli);
+        }
+    });
+
     it('shares one picture between close genres', () => {
         expect(genreIcon('Gangsta Rap')).toBe(genreIcon('Hip Hop'));
         expect(genreIcon('Pop Punk')).toBe(genreIcon('Rock'));
