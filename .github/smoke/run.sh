@@ -99,6 +99,12 @@ tapText "folders" 3 || tap 380 88 3
 shot 10-folders
 tapText "songs" 2 || tap 230 88 2
 shot 11-songs
+# Songs with several genres are in each of them: Folk has "Low Tide" and "Golden Hour".
+tapText "genres" 3
+shot 11b-genres
+tapText "Folk" 3
+shot 11c-genre-folk
+adb shell input keyevent KEYCODE_BACK; sleep 2
 tap 51 786 2
 shot 12-home-after-playing
 
@@ -157,7 +163,7 @@ for i in $(seq 1 15); do
 done
 shot 16-after-broken-songs
 
-adb shell content query --uri content://media/external/audio/media --projection title:year > $OUT/mediastore-years.txt || true
+adb shell content query --uri content://media/external/audio/media --projection title:year:genre > $OUT/mediastore-years.txt || true
 adb logcat -d > $OUT/logcat-full.txt
 grep -E "DopamineScan" $OUT/logcat-full.txt > $OUT/scan-fallback.txt || true
 grep -iE "Capacitor|chromium|AndroidRuntime|FATAL|ExoPlayer|PlaybackService|MediaSession|Dopamine|console|Player command|went wrong" $OUT/logcat-full.txt | grep -v "OnlineAlbumArtworkGetter" | tail -400 > $OUT/logcat.txt

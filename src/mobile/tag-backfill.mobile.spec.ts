@@ -1,6 +1,6 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const initSqlJs = require('sql.js');
-import { backfillMissingTags, BackfillDb, splitJoinedArtists } from './tag-backfill';
+import { addMissingGenres, backfillMissingTags, BackfillDb, splitJoinedArtists } from './tag-backfill';
 
 // Minimal better-sqlite3 style wrapper over sql.js, like the app's shim.
 function wrap(db: any): BackfillDb {
@@ -72,6 +72,39 @@ describe('splitJoinedArtists', () => {
             ['/m/acdc.mp3', ';AC/DC;', 2],
             ['/m/edited.mp3', ';Someone Else;', 1],
             ['/m/remember.mp3', ';Fort Minor;;Styles of Beyond;', 5],
+        ]);
+    });
+});
+
+describe('addMissingGenres', () => {
+    it('gives songs indexed with one genre all of them, and leaves other genres alone', async () => {
+        const SQL = await initSqlJs();
+        const raw = new SQL.Database();
+        raw.run('CREATE TABLE Track (Path TEXT, Genres TEXT, PlayCount INTEGER)');
+        raw.run("INSERT INTO Track VALUES ('/m/first.mp3', ';Dance;', 5)");
+        raw.run("INSERT INTO Track VALUES ('/m/joined.mp3', ';Dance/Pop;', 4)");
+        raw.run("INSERT INTO Track VALUES ('/m/looked-up.mp3', ';Techno;', 3)");
+        raw.run("INSERT INTO Track VALUES ('/m/single.mp3', ';Rock;', 2)");
+        raw.run("INSERT INTO Track VALUES ('/m/done.mp3', ';Dance;;Pop;', 1)");
+
+        const tracks = [
+            { path: '/m/first.mp3', year: 0, genre: 'Dance;Pop; House', androidGenre: 'Dance' },
+            { path: '/m/joined.mp3', year: 0, genre: 'Dance;Pop', androidGenre: 'Dance/Pop' },
+            { path: '/m/looked-up.mp3', year: 0, genre: 'Dance;Pop', androidGenre: 'Dance' },
+            { path: '/m/single.mp3', year: 0, genre: 'Jazz', androidGenre: 'Jazz' },
+            { path: '/m/done.mp3', year: 0, genre: 'Dance;Pop', androidGenre: 'Dance' },
+            { path: '/m/not-in-library.mp3', year: 0, genre: 'Dance;Pop', androidGenre: 'Dance' },
+        ];
+        expect(addMissingGenres(wrap(raw), tracks)).toBe(2);
+        expect(addMissingGenres(wrap(raw), tracks)).toBe(0);
+
+        const rows = raw.exec('SELECT Path, Genres, PlayCount FROM Track ORDER BY PlayCount DESC')[0].values;
+        expect(rows).toEqual([
+            ['/m/first.mp3', ';Dance;;Pop;;House;', 5],
+            ['/m/joined.mp3', ';Dance;;Pop;', 4],
+            ['/m/looked-up.mp3', ';Techno;', 3],
+            ['/m/single.mp3', ';Rock;', 2],
+            ['/m/done.mp3', ';Dance;;Pop;', 1],
         ]);
     });
 });

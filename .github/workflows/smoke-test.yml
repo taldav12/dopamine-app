@@ -68,6 +68,15 @@ jobs:
                   t 659 224 "Low Tide" "Low Tide" "The Harbors" "" 1 2004 Rock ""
                   t 700 90 "Zz Date Test" "Sundial" "Ara Okafor" "Ara Okafor" 3 2024-12-06 Indie sundial.jpg
                   for i in $(seq 1 12); do t $((300 + i * 20)) 150 "Filler $i" "Shrek" "Various" "Various Artists" $((i + 2)) 2001 Soundtrack shrek.jpg; done
+                  # Songs with several genres, as separate values (Android itself reports only one of them).
+                  pip install -q mutagen
+                  python3 - <<'PY'
+                  from mutagen.id3 import ID3, TCON
+                  for name, genres in (("Low Tide", ["Rock", "Indie", "Folk"]), ("Golden Hour", ["Indie; Folk"])):
+                      tags = ID3(f"songs/{name}.mp3")
+                      tags.setall("TCON", [TCON(encoding=3, text=genres)])
+                      tags.save()
+                  PY
                   ls -la songs
 
             - name: Run on emulator
