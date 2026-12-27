@@ -29,7 +29,7 @@
     gap: 10px;
     height: var(--m-mini-h);
     box-sizing: border-box;
-    padding: 0 4px 0 10px;
+    padding: 0 0 0 10px;
     border-radius: 20px;
     overflow: hidden;
     background: var(--m-card-hi);
@@ -41,16 +41,61 @@
     &:active:not(:has(button:active)) {
         transform: scale(0.98);
     }
+}
+.m-mini__buttons {
+    display: flex;
+    flex-shrink: 0;
+    align-self: stretch;
+    // The empty edge of the back button is all the space the song's text needs.
+    margin-left: -10px;
     // As tall as the bar, corners included: a tap just off the icon must not open the player.
+    // The press shows as a circle behind the icon, not as the whole button.
     .m-iconbtn {
-        align-self: stretch;
+        position: relative;
+        width: 38px;
         height: auto;
         border-radius: 0;
         font-size: 30px;
+        // Reaches the bar's edge.
+        &:last-child {
+            width: 40px;
+            padding-right: 2px;
+        }
+        &::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: calc(50% - 19px);
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            background: var(--m-text);
+            opacity: 0;
+            transform: scale(0.7);
+            // Fades out slowly, so a quick tap is seen too.
+            transition:
+                opacity 0.35s ease-out,
+                transform 0.35s ease-out;
+        }
+        i {
+            position: relative;
+            transition: var(--m-press);
+        }
+        &:active {
+            background: none;
+            transform: none;
+            &::before {
+                opacity: 0.2;
+                transform: none;
+                transition:
+                    opacity 0.06s,
+                    var(--m-press);
+            }
+            i {
+                transform: scale(0.88);
+            }
+        }
     }
-}
-.m-mini__next {
-    margin-left: -6px;
 }
 .m-mini__progress {
     position: absolute;
@@ -113,18 +158,14 @@
     flex: 1;
     min-width: 0;
 }
+// Text that doesn't fit scrolls by: song-lines.component.ts.
 .m-mini__title {
+    font-size: 14px;
     font-weight: 500;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 .m-mini__sub {
-    font-size: 14px;
+    font-size: 12px;
     color: var(--m-text2);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 // Bottom navigation: a see-through floating bar. The open tab's icon is filled in, and a

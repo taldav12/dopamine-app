@@ -537,7 +537,7 @@
     <div class="m-dock">
         <!-- Mini player -->
         @if (playback.currentTrack; as t) {
-            <app-mobile-mini-player [track]="t" [tint]="miniTint" (open)="nowPlayingOpen = true"></app-mobile-mini-player>
+            <app-mobile-mini-player [track]="t" [tint]="miniTint" [covered]="nowPlayingOpen" (open)="nowPlayingOpen = true"></app-mobile-mini-player>
         }
 
         <!-- Bottom navigation: the grey pill slides to the open tab. -->
