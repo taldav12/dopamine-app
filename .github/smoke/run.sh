@@ -85,6 +85,17 @@ shot 07-stats-top-lists
 tapText "Settings" 3 || tap 360 786 3
 shot 08-settings
 
+# Hold a song for its menu, then open its details: the values come from the file itself
+tap 154 786 3
+tapText "songs" 2
+adb shell input swipe $(px 120) $(px $(( 300 + TOP ))) $(px 120) $(px $(( 300 + TOP ))) 1200; sleep 2
+shot 08c-song-menu
+tapText "Song details" 3
+shot 08d-song-details
+adb shell input swipe $(px 200) $(px 700) $(px 200) $(px 250) 300; sleep 2
+shot 08e-song-details-end
+adb shell input keyevent KEYCODE_BACK; sleep 2
+
 # Screen off and on: playback should keep going
 adb shell input keyevent KEYCODE_HOME; sleep 2
 adb shell input keyevent KEYCODE_POWER; sleep 20
