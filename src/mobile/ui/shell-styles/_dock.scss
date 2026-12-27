@@ -41,16 +41,57 @@
     &:active:not(:has(button:active)) {
         transform: scale(0.98);
     }
+}
+.m-mini__buttons {
+    display: flex;
+    flex-shrink: 0;
+    align-self: stretch;
     // As tall as the bar, corners included: a tap just off the icon must not open the player.
+    // The press shows as a circle behind the icon, not as the whole button.
     .m-iconbtn {
-        align-self: stretch;
+        position: relative;
+        width: 44px;
         height: auto;
         border-radius: 0;
         font-size: 30px;
+        + .m-iconbtn {
+            margin-left: -6px;
+        }
+        &::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: calc(50% - 22px);
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: var(--m-text);
+            opacity: 0;
+            transform: scale(0.7);
+            // Fades out slowly, so a quick tap is seen too.
+            transition:
+                opacity 0.35s ease-out,
+                transform 0.35s ease-out;
+        }
+        i {
+            position: relative;
+            transition: var(--m-press);
+        }
+        &:active {
+            background: none;
+            transform: none;
+            &::before {
+                opacity: 0.2;
+                transform: none;
+                transition:
+                    opacity 0.06s,
+                    var(--m-press);
+            }
+            i {
+                transform: scale(0.88);
+            }
+        }
     }
-}
-.m-mini__next {
-    margin-left: -6px;
 }
 .m-mini__progress {
     position: absolute;

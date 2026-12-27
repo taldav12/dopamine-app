@@ -56,20 +56,29 @@ import { MobileLibraryService } from './mobile-library.service';
                     }
                 </div>
             </div>
-            <button
-                class="m-iconbtn m-iconbtn--big"
-                [attr.aria-label]="playback.canPause ? 'Pause' : 'Play'"
-                (click)="$event.stopPropagation(); playback.togglePlaybackAsync()"
-            >
-                <i [icon]="playback.canPause ? 'pause' : 'play'"></i>
-            </button>
-            <button
-                class="m-iconbtn m-iconbtn--big m-mini__next"
-                aria-label="Next"
-                (click)="$event.stopPropagation(); playback.playNextAsync()"
-            >
-                <i icon="next"></i>
-            </button>
+            <div class="m-mini__buttons">
+                <button
+                    class="m-iconbtn m-iconbtn--big"
+                    aria-label="Previous"
+                    (click)="$event.stopPropagation(); playback.playPreviousAsync()"
+                >
+                    <i icon="previous"></i>
+                </button>
+                <button
+                    class="m-iconbtn m-iconbtn--big"
+                    [attr.aria-label]="playback.canPause ? 'Pause' : 'Play'"
+                    (click)="$event.stopPropagation(); playback.togglePlaybackAsync()"
+                >
+                    <i [icon]="playback.canPause ? 'pause' : 'play'"></i>
+                </button>
+                <button
+                    class="m-iconbtn m-iconbtn--big"
+                    aria-label="Next"
+                    (click)="$event.stopPropagation(); playback.playNextAsync()"
+                >
+                    <i icon="next"></i>
+                </button>
+            </div>
         </div>
     `,
     styles: [':host { display: contents; }'],
