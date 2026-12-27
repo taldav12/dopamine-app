@@ -7,12 +7,13 @@ import { TrackModel } from '../../app/services/track/track-model';
 import { MobileAlbumArtComponent } from './album-art.component';
 import { IconComponent } from './icon.component';
 import { MobileLibraryService } from './mobile-library.service';
+import { SongLinesComponent } from './song-lines.component';
 
 /** The playing song above the tabs: tap to open the player, swipe to skip. Its looks are in shell-styles/_dock.scss. */
 @Component({
     selector: 'app-mobile-mini-player',
     standalone: true,
-    imports: [IconComponent, MobileAlbumArtComponent],
+    imports: [IconComponent, MobileAlbumArtComponent, SongLinesComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <div
@@ -32,26 +33,17 @@ import { MobileLibraryService } from './mobile-library.service';
                     @if (swipe.previous; as p) {
                         <div class="m-mini__song m-mini__song--prev" aria-hidden="true">
                             <app-mobile-album-art class="m-mini__art" [track]="p"></app-mobile-album-art>
-                            <div class="m-mini__text">
-                                <div class="m-mini__title">{{ p.title }}</div>
-                                <div class="m-mini__sub">{{ library.performerOf(p) }}</div>
-                            </div>
+                            <app-mobile-song-lines class="m-mini__text" [title]="p.title" [artist]="library.performerOf(p)" [still]="true"></app-mobile-song-lines>
                         </div>
                     }
                     <div class="m-mini__song">
                         <app-mobile-album-art class="m-mini__art" [track]="track"></app-mobile-album-art>
-                        <div class="m-mini__text">
-                            <div class="m-mini__title">{{ track.title }}</div>
-                            <div class="m-mini__sub">{{ library.performerOf(track) }}</div>
-                        </div>
+                        <app-mobile-song-lines class="m-mini__text" [title]="track.title" [artist]="library.performerOf(track)" [still]="covered"></app-mobile-song-lines>
                     </div>
                     @if (swipe.next; as n) {
                         <div class="m-mini__song m-mini__song--next" aria-hidden="true">
                             <app-mobile-album-art class="m-mini__art" [track]="n"></app-mobile-album-art>
-                            <div class="m-mini__text">
-                                <div class="m-mini__title">{{ n.title }}</div>
-                                <div class="m-mini__sub">{{ library.performerOf(n) }}</div>
-                            </div>
+                            <app-mobile-song-lines class="m-mini__text" [title]="n.title" [artist]="library.performerOf(n)" [still]="true"></app-mobile-song-lines>
                         </div>
                     }
                 </div>
@@ -87,6 +79,8 @@ export class MobileMiniPlayerComponent {
     @Input({ required: true }) public track!: TrackModel;
     /** The color of the song's cover. */
     @Input() public tint: string = '';
+    /** Now playing is open over it. */
+    @Input() public covered: boolean = false;
     @Output() public open: EventEmitter<void> = new EventEmitter();
     private progress: PlaybackProgress;
 
