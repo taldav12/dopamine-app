@@ -55,6 +55,7 @@ import { isCsvFile, parseSpotifyCsv, SpotifyPlaylist, spotifyPlaylistId, spotify
 import { SpotifyPlaylistsService, SpotifySyncOutcome } from './spotify-playlists.service';
 import { MobileMiniPlayerComponent } from './mini-player.component';
 import { MobileMissingSongsComponent } from './missing-songs.component';
+import { MobileSongDetailsComponent } from './song-details.component';
 import { MobileSongMenuComponent, SongMenuAction } from './song-menu.component';
 import { MobileTopChartsComponent } from './top-charts.component';
 import { PlaylistPicturesService } from './playlist-pictures.service';
@@ -107,6 +108,7 @@ type View =
         IconComponent,
         MobileMiniPlayerComponent,
         MobileMissingSongsComponent,
+        MobileSongDetailsComponent,
         MobileSongMenuComponent,
         MobileTopChartsComponent,
         SheetDirective,
@@ -175,6 +177,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public addToPlaylistTracks: TrackModel[] | undefined;
     /** The song whose volume sheet is open. */
     public songVolumeTrack: TrackModel | undefined;
+    public songDetailsTrack: TrackModel | undefined;
     public sleepTimerOpen: boolean = false;
     /** The playlist whose export sheet is open, with its song count. */
     public exporting: { playlist: PlaylistModel; trackCount: number } | undefined;
@@ -454,6 +457,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         }
         if (this.songVolumeTrack) {
             this.songVolumeTrack = undefined;
+            return true;
+        }
+        if (this.songDetailsTrack) {
+            this.songDetailsTrack = undefined;
             return true;
         }
         if (this.sleepTimerOpen) {
@@ -890,6 +897,9 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 break;
             case 'volume':
                 this.songVolumeTrack = m.track;
+                break;
+            case 'details':
+                this.songDetailsTrack = m.track;
                 break;
             case 'remove':
                 if (m.playlist) {

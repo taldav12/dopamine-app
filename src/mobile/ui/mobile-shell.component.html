@@ -587,6 +587,9 @@
     @if (songVolumeTrack) {
         <app-mobile-song-volume [track]="songVolumeTrack" (close)="songVolumeTrack = undefined"></app-mobile-song-volume>
     }
+    @if (songDetailsTrack) {
+        <app-mobile-song-details [track]="songDetailsTrack" (close)="songDetailsTrack = undefined" (toast)="showToast($event)"></app-mobile-song-details>
+    }
     @if (sleepTimerOpen) {
         <app-mobile-sleep-timer (close)="sleepTimerOpen = false"></app-mobile-sleep-timer>
     }

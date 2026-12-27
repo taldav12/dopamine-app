@@ -23,6 +23,38 @@ export interface MediaTrack {
     mimeType: string;
 }
 
+/** What a music file says about itself (SongDetails.java). Text is empty and numbers 0 or missing when unknown. */
+export interface SongFileDetails {
+    title: string;
+    artist: string;
+    album: string;
+    albumArtist: string;
+    /** As written in the file, so several can be in one: "Hip House; Dance". */
+    genre: string;
+    year: string;
+    /** "1" or "1/10" */
+    track: string;
+    disc: string;
+    composer: string;
+    bpm: string;
+    /** The file holds lyrics. */
+    lyrics: boolean;
+    /** "ID3v2.3", "Vorbis comments", "MP4", "ID3v1" */
+    tagType: string;
+    coverWidth?: number;
+    coverHeight?: number;
+    coverType?: string;
+    mimeType: string;
+    codec?: string;
+    bitrate: number; // bits per second
+    sampleRate?: number;
+    bitDepth: number;
+    channels?: number;
+    durationMs: number;
+    size: number; // bytes
+    modified: number; // ms since epoch
+}
+
 export interface NowPlayingInfo {
     path: string;
     title: string;
@@ -71,6 +103,8 @@ export interface DopamineNativePlugin {
     requestAudioPermission(): Promise<{ granted: boolean }>;
     scanAudio(): Promise<{ tracks: MediaTrack[] }>;
     getEmbeddedArtwork(options: { path: string; maxSize?: number }): Promise<{ base64?: string }>;
+    /** Reads one file's tags, sound and file information. Rejects when the file isn't there. */
+    getSongDetails(options: { path: string }): Promise<SongFileDetails>;
     /** How the phone is connected right now. */
     getNetworkType(): Promise<{ type: 'wifi' | 'cellular' | 'other' | 'none' }>;
 
@@ -139,6 +173,7 @@ export interface DopamineNativePlugin {
     getSharedText(): Promise<{ text?: string }>;
     /** What's on the clipboard, if it's text. */
     getClipboardText(): Promise<{ text?: string }>;
+    setClipboardText(options: { text: string }): Promise<void>;
 
     addListener(event: 'playerEnded', fn: (e: { path: string }) => void): Promise<PluginListenerHandle>;
     addListener(event: 'playerTransitioned', fn: (e: { path: string; at?: number; reason?: 'auto' | 'next' | 'previous' | 'error' }) => void): Promise<PluginListenerHandle>;
