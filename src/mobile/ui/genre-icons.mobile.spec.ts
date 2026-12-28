@@ -46,6 +46,14 @@ describe('genreIcon', () => {
         }
     });
 
+    it('gives comedy its own picture', () => {
+        const comedy = genreIcon('Comedy');
+        expect(comedy.image).toBe('assets/images/genres/comedy.jpg');
+        for (const name of ['Stand-Up Comedy', 'Standup', 'Humor', 'Humour', 'Parody', 'Comedy Rock', 'סטנדאפ']) {
+            expect(genreIcon(name)).toBe(comedy);
+        }
+    });
+
     it('shares one picture between close genres', () => {
         expect(genreIcon('Gangsta Rap')).toBe(genreIcon('Hip Hop'));
         expect(genreIcon('Pop Punk')).toBe(genreIcon('Rock'));
