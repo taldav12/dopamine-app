@@ -36,6 +36,7 @@ const GENRES: GenreDef[] = [
     { name: "World", color: '#15803D', svg: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18"/>', image: 'assets/images/genres/world.jpg', match: ["world", "world music", "worldbeat"] },
     { name: "Israeli", color: '#0E7490', svg: '<path d="M12 3 19.8 16.5H4.2ZM12 21 4.2 7.5h15.6Z"/>', image: 'assets/images/genres/israeli.jpg', match: ["israeli", "israel", "hebrew", "mizrahi", "mizrachi", "israeli hip hop", "israeli hip-hop", "israeli alternative", "israeli electronic", "ישראלי", "ישראלית", "מזרחי", "מזרחית", "עברי", "עברית"] },
     { name: "Soundtrack", color: '#334155', svg: '<rect x="3" y="9" width="18" height="11" rx="1.5"/><path d="m3 9 2-5 16 1-1.5 4M8 4.5 7 9M13 5l-1 4"/>', image: 'assets/images/genres/soundtrack.jpg', match: ["soundtrack", "score", "film score", "ost", "musical", "anime", "video game", "game", "soundtracks"] },
+    { name: "Comedy", color: '#A21CAF', svg: '<circle cx="12" cy="12" r="9"/><path d="M7.5 13.5h9a4.5 4.5 0 0 1-9 0ZM7.5 9.5q1.2-1.6 2.6 0M13.9 9.5q1.4-1.6 2.6 0"/>', image: 'assets/images/genres/comedy.jpg', match: ["comedy", "comedian", "stand-up", "stand up", "standup", "humor", "humour", "parody", "קומדיה", "סטנדאפ", "הומור"] },
     { name: "Ambient", color: '#0F766E', svg: '<path d="M3 9c3-3 6 3 9 0s6 3 9 0M3 15c3-3 6 3 9 0s6 3 9 0"/>', match: ["ambient", "chill", "chillout", "new age", "downtempo", "meditation", "relax", "sleep"] },
 ];
 
