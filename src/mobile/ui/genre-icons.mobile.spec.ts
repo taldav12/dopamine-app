@@ -54,6 +54,44 @@ describe('genreIcon', () => {
         }
     });
 
+    it('gives Christmas its own picture', () => {
+        const christmas = genreIcon('Christmas');
+        expect(christmas.image).toBe('assets/images/genres/christmas.jpg');
+        for (const name of ['Xmas', 'Holiday', 'Christmas Pop', 'Christmas Carols', 'כריסמס']) {
+            expect(genreIcon(name)).toBe(christmas);
+        }
+    });
+
+    it('gives Adult Contemporary its own picture', () => {
+        const adult = genreIcon('Adult Contemporary');
+        expect(adult.image).toBe('assets/images/genres/adult-contemporary.jpg');
+        for (const name of ['AC', 'Hot AC', 'Adult Contemporary Pop', 'Easy Listening']) {
+            expect(genreIcon(name)).toBe(adult);
+        }
+        expect(genreIcon('Contemporary R&B')).toBe(genreIcon('R&B'));
+    });
+
+    it('gives Eurovision its own picture', () => {
+        const eurovision = genreIcon('Eurovision');
+        expect(eurovision.image).toBe('assets/images/genres/eurovision.jpg');
+        for (const name of ['Eurovision Song Contest', 'Eurovision 2026', 'Eurovision Pop', 'אירוויזיון']) {
+            expect(genreIcon(name)).toBe(eurovision);
+        }
+    });
+
+    it('shows house and big room as electronic', () => {
+        for (const name of ['House', 'Deep House', 'Tech House', 'Progressive House', 'Funky House', 'Big Room', 'Big Room House']) {
+            expect(genreIcon(name)).toBe(genreIcon('EDM'));
+        }
+        expect(genreIcon('Dance')).not.toBe(genreIcon('EDM'));
+    });
+
+    it('shows reggaeton as latin, not reggae', () => {
+        expect(genreIcon('Reggaeton')).toBe(genreIcon('Latin'));
+        expect(genreIcon('Reggaetón')).toBe(genreIcon('Latin'));
+        expect(genreIcon('Reggae')).not.toBe(genreIcon('Latin'));
+    });
+
     it('shares one picture between close genres', () => {
         expect(genreIcon('Gangsta Rap')).toBe(genreIcon('Hip Hop'));
         expect(genreIcon('Pop Punk')).toBe(genreIcon('Rock'));
