@@ -54,6 +54,27 @@ describe('genreIcon', () => {
         }
     });
 
+    it('gives Christmas its own picture', () => {
+        const christmas = genreIcon('Christmas');
+        expect(christmas.image).toBe('assets/images/genres/christmas.jpg');
+        for (const name of ['Xmas', 'Holiday', 'Christmas Pop', 'Christmas Carols', 'כריסמס']) {
+            expect(genreIcon(name)).toBe(christmas);
+        }
+    });
+
+    it('shows house and big room as electronic', () => {
+        for (const name of ['House', 'Deep House', 'Tech House', 'Progressive House', 'Funky House', 'Big Room', 'Big Room House']) {
+            expect(genreIcon(name)).toBe(genreIcon('EDM'));
+        }
+        expect(genreIcon('Dance')).not.toBe(genreIcon('EDM'));
+    });
+
+    it('shows reggaeton as latin, not reggae', () => {
+        expect(genreIcon('Reggaeton')).toBe(genreIcon('Latin'));
+        expect(genreIcon('Reggaetón')).toBe(genreIcon('Latin'));
+        expect(genreIcon('Reggae')).not.toBe(genreIcon('Latin'));
+    });
+
     it('shares one picture between close genres', () => {
         expect(genreIcon('Gangsta Rap')).toBe(genreIcon('Hip Hop'));
         expect(genreIcon('Pop Punk')).toBe(genreIcon('Rock'));
