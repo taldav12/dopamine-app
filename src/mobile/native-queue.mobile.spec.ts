@@ -147,6 +147,66 @@ describe('NativeAudioPlayer upcoming songs', () => {
     });
 });
 
+describe('NativeAudioPlayer songs before the current one', () => {
+    const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+    const sent = (): any[] => calls.filter((c) => c.method === 'playerSetPrevious').map((c) => c.options);
+    const paths = (tracks: any[]): string[] => tracks.map((t) => t.path);
+    const songs = ['a', 'b', 'c', 'd', 'e'].map((p) => track(p));
+
+    let player: NativeAudioPlayer;
+
+    beforeEach(async () => {
+        calls.length = 0;
+        player = new NativeAudioPlayer(zone);
+        await settle();
+        await player.playAsync(songs[2]);
+        player.preloadUpcoming(songs.slice(3));
+        player.setSongsBefore(songs.slice(0, 2));
+        await settle();
+    });
+
+    afterEach(() => player.stop());
+
+    it('gives the player the songs before a song the app just loaded', () => {
+        expect(sent().length).toBe(1);
+        expect(paths(sent()[0].tracks)).toEqual(['a', 'b']);
+        expect(sent()[0].beforePath).toBe('c');
+    });
+
+    it('sends nothing while the player moves through the queue by itself', async () => {
+        listeners['playerTransitioned']({ path: 'd', at: 1, reason: 'next' });
+        player.setSongsBefore(songs.slice(0, 3));
+        listeners['playerTransitioned']({ path: 'c', at: 2, reason: 'previous' });
+        player.setSongsBefore(songs.slice(0, 2));
+        await settle();
+        expect(sent().length).toBe(1);
+    });
+
+    it('follows "previous" to a song that was not played before', () => {
+        const started: string[] = [];
+        player.playingPreloadedTrack$.subscribe((t) => started.push(t.path));
+        listeners['playerTransitioned']({ path: 'b', at: 1, reason: 'previous' });
+        listeners['playerTransitioned']({ path: 'a', at: 2, reason: 'previous' });
+        expect(started).toEqual(['b', 'a']);
+    });
+
+    it('sends the songs again when the queue before the current song changed', async () => {
+        player.setSongsBefore([songs[1], songs[0]]);
+        player.setSongsBefore([]);
+        await settle();
+        expect(sent().map((o) => paths(o.tracks))).toEqual([['a', 'b'], ['b', 'a'], []]);
+    });
+
+    it('ignores where the song before stopped, so pressing previous twice goes back', async () => {
+        const long = { ...track('long'), durationInMilliseconds: 200000 };
+        await player.playAsync(long);
+        listeners['playerState']({ isPlaying: false, playWhenReady: true, positionMs: 100000, at: 1 });
+        expect(player.progressSeconds).toBeLessThan(0.5);
+        listeners['playerState']({ isPlaying: true, playWhenReady: true, positionMs: 20, at: 2 });
+        expect(player.progressSeconds).toBeLessThan(0.5);
+    });
+});
+
 describe('NativeAudioPlayer pauses from outside the app', () => {
     it('passes on when the player paused and resumed, with the times it reported', async () => {
         const player = new NativeAudioPlayer(zone);

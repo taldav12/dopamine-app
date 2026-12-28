@@ -22,6 +22,8 @@ export interface IAudioPlayer {
     preloadNext(track: TrackModel): void;
     /** Optional: several songs to play after the current one (the phone's native player). */
     preloadUpcoming?(tracks: TrackModel[]): void;
+    /** Optional (phone): the songs before the current one, nearest last, for "previous" outside the app. */
+    setSongsBefore?(tracks: TrackModel[]): void;
     /** Optional: when the preloaded song really started (ms since epoch), if the player reports it. */
     readonly lastTransitionAt?: number;
     /** Optional: why the player moved to the preloaded song: it ended ("auto"), next/previous, or it can't be played ("error"). */

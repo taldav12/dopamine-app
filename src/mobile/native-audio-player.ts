@@ -9,7 +9,7 @@ import { songMainArtist } from '../app/common/utils/artist-names';
 // Plays audio through Android's own media player (ExoPlayer, in a foreground service) instead
 // of the WebView. That gives screen-off playback, lock screen and notification controls, and
 // gapless transitions to the preloaded next track even when the app is in the background.
-/** Songs played before the current one that "previous" can go back to without the app. */
+/** Songs the native player keeps before the current one (HISTORY in PlaybackService.java). */
 const HISTORY = 100;
 
 export class NativeAudioPlayer implements IAudioPlayer {
@@ -37,9 +37,13 @@ export class NativeAudioPlayer implements IAudioPlayer {
     private upcomingKnown: boolean = true;
     public lastTransitionAt?: number;
     public lastTransitionReason?: TransitionReason;
-    // Songs played before the current one, newest last: the native player can go back to them
-    // on its own ("previous" on the widget or lock screen).
+    // Songs the native player has before the current one, nearest last: it goes back to them on
+    // its own ("previous" in the notification, on the widget or lock screen).
     private history: TrackModel[] = [];
+    // Whether `history` is exactly what the native player has before the current song.
+    private historyKnown: boolean = true;
+    // The songs the app's queue has before the current one (see setSongsBefore).
+    private wantedBefore: TrackModel[] = [];
     private _isPaused: boolean = false;
     private _isPlaying: boolean = false;
     private positionMs: number = 0;
@@ -134,6 +138,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
             await DopamineNative.addListener('playerQueueReplaced', this.inZone(() => {
                 this.upcoming = [];
                 this.upcomingKnown = false;
+                this.historyKnown = false;
                 this.queueReplaced.next();
             })),
         );
@@ -200,9 +205,19 @@ export class NativeAudioPlayer implements IAudioPlayer {
 
     private setCurrent(track: TrackModel): void {
         if (this.current && this.current !== track) {
-            this.history = [...this.history.filter((t) => t !== track), this.current].slice(-HISTORY);
+            this.history = [...this.history, this.current].slice(-HISTORY);
         }
         this.current = track;
+    }
+
+    /** A freshly loaded song: the native player has nothing before or after it yet. */
+    private setLoaded(track: TrackModel): void {
+        this.current = track;
+        this.history = [];
+        this.historyKnown = true;
+        this.wantedBefore = [];
+        this.upcoming = [];
+        this.upcomingKnown = true;
     }
 
     public async getNativeQueueAsync(): Promise<{ paths: string[]; index: number } | undefined> {
@@ -228,6 +243,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
      */
     public adopt(track: TrackModel, positionMs: number, isPlaying: boolean): void {
         this.setCurrent(track);
+        this.historyKnown = false;
         this.upcoming = [];
         this.upcomingKnown = false;
         this.durationMs = track.durationInMilliseconds;
@@ -262,11 +278,13 @@ export class NativeAudioPlayer implements IAudioPlayer {
     }
 
     public async playAsync(track: TrackModel): Promise<void> {
-        this.setCurrent(track);
-        this.upcoming = [];
-        this.upcomingKnown = true;
+        this.setLoaded(track);
         this.durationMs = track.durationInMilliseconds;
         this._isPaused = false;
+        // The song before it may still report where it stopped. Taken for this song's position,
+        // "previous" pressed twice in a row would restart the song twice instead of going back.
+        this.seekTargetMs = 0;
+        this.seekGuardUntil = performance.now() + 2500;
         this.setPosition(0, true);
         const load = ++this.loadCounter;
         let failed = false;
@@ -289,9 +307,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
     }
 
     public async startPausedAsync(track: TrackModel, skipSeconds: number): Promise<void> {
-        this.setCurrent(track);
-        this.upcoming = [];
-        this.upcomingKnown = true;
+        this.setLoaded(track);
         this.durationMs = track.durationInMilliseconds;
         this._isPaused = true;
         this.setPosition(skipSeconds * 1000, false);
@@ -376,6 +392,36 @@ export class NativeAudioPlayer implements IAudioPlayer {
                 }
             } catch (e) {
                 this.upcomingKnown = false;
+                throw e;
+            }
+        });
+    }
+
+    /**
+     * Hands the native player the songs before the current one in the queue, nearest last, so
+     * "previous" in the notification, on the widget and lock screen goes to the same song as in
+     * the app. Without them a song the app just loaded would have nothing before it.
+     * Usually the player has them already, from playing through the queue.
+     */
+    public setSongsBefore(tracks: TrackModel[]): void {
+        this.wantedBefore = tracks;
+        const has: TrackModel[] = tracks.length > 0 ? this.history.slice(-tracks.length) : this.history;
+        if (this.historyKnown && has.length === tracks.length && has.every((t: TrackModel, i: number) => t.path === tracks[i].path)) {
+            return;
+        }
+
+        this.history = [...tracks];
+        this.historyKnown = true;
+        const current: TrackModel | undefined = this.current;
+        const load = this.loadCounter;
+        void this.run('setPrevious', async () => {
+            if (load !== this.loadCounter) return;
+            try {
+                await DopamineNative.playerSetPrevious({ tracks: tracks.map((t) => this.info(t)), beforePath: current?.path ?? '' });
+            } catch (e) {
+                this.historyKnown = false;
+                // The player had just moved on to another song: give it the songs before that one.
+                if (this.current !== current) this.setSongsBefore(this.wantedBefore);
                 throw e;
             }
         });

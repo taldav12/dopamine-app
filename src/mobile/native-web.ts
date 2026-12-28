@@ -272,6 +272,11 @@ export class DopamineNativeWeb extends WebPlugin {
         this.upcoming = [...list];
     }
 
+    public async playerSetPrevious(o: { tracks: NowPlayingInfo[]; beforePath: string }): Promise<void> {
+        if (this.current?.path !== o.beforePath) throw new Error('The player is on another song');
+        this.played = [...o.tracks];
+    }
+
     public async playerSetSongVolumes(): Promise<void> {
         // The browser stand-in plays nothing, so there is nothing to turn up or down.
     }

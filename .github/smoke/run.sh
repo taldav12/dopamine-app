@@ -120,6 +120,15 @@ shot 11-songs
 tap 51 786 2
 shot 12-home-after-playing
 
+# "Previous" from the notification or widget in the first seconds goes to the song before, also
+# right after a song the app itself started. Expected: another song, then the first one again.
+now() { adb shell dumpsys media_session | grep -E "description=" | head -1 >> $OUT/previous-button.txt; }
+now
+adb shell input tap $(( W - $(px 21) )) $(px $(( 725 + TOP ))); sleep 1
+now
+adb shell cmd media_session dispatch previous; sleep 2
+now
+
 # Background playback: start near the end of a song, lock the screen, and check the app keeps
 # lining up the following songs (setNext/load) while it is not on screen.
 tap 180 725 3
