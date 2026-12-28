@@ -118,6 +118,8 @@ export interface DopamineNativePlugin {
      * the app thinks is playing; if the player has already moved on, it keeps only what follows.
      * With `append`, the songs are added after the ones the player already has.
      */
+    /** The songs before the playing one, nearest last. Fails when the player is no longer on `beforePath`. */
+    playerSetPrevious(options: { tracks: NowPlayingInfo[]; beforePath: string }): Promise<void>;
     playerSetNext(options: { track?: NowPlayingInfo; tracks?: NowPlayingInfo[]; afterPath?: string; append?: boolean }): Promise<void>;
     /** Song volume: the level of every song that isn't at 100% (path → percent, 50 to 200). */
     playerSetSongVolumes(options: { volumes: Record<string, number> }): Promise<void>;

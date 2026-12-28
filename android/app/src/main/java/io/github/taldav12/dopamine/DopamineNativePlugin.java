@@ -339,6 +339,35 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
         });
     }
 
+    /**
+     * The songs before the playing one in Dopamine's queue, nearest last, so "previous" in the
+     * notification, on the widget and lock screen goes to the same song as in the app.
+     */
+    @PluginMethod
+    public void playerSetPrevious(PluginCall call) {
+        List<MediaItem> items = new ArrayList<>();
+        JSArray list = call.getArray("tracks", new JSArray());
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject o = list.optJSONObject(i);
+            if (o == null) continue;
+            try {
+                items.add(toMediaItem(JSObject.fromJSONObject(o)));
+            } catch (Exception ignored) {
+            }
+        }
+        String beforePath = call.getString("beforePath", "");
+        withController(call, c -> {
+            MediaItem playing = c.getCurrentMediaItem();
+            if (playing == null || !playing.mediaId.equals(beforePath)) {
+                throw new IllegalStateException("The player is on another song");
+            }
+            // The playing song stays as it is; only what comes before it changes.
+            int current = c.getCurrentMediaItemIndex();
+            if (current > 0) c.removeMediaItems(0, current);
+            if (!items.isEmpty()) c.addMediaItems(0, items);
+        });
+    }
+
     /** Song volume: { volumes: { path: percent } } for every song that isn't at 100%. */
     @PluginMethod
     public void playerSetSongVolumes(PluginCall call) {

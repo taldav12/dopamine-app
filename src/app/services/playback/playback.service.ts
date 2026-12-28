@@ -57,9 +57,13 @@ export class PlaybackService {
     private _queueSaveTimeoutId: NodeJS.Timeout | number | undefined;
     // Phone app: the next pass through the queue, planned ahead so the native player can carry on
     // into it by itself while the app sleeps. `basis` is the queue order it was planned after.
+    // Phone app: the pass through the queue before this one, once the queue has started over, so
+    // "previous" on its first song goes back to the song that played before it.
+    private _lastRound?: { queue: TrackModel[]; isShuffled: boolean; order: readonly TrackModel[] };
     private _nextRound?: { basis: TrackModel[]; isShuffled: boolean; tracks: TrackModel[] };
     /** Phone app: how many songs ahead the native player gets. Enough to skip on practically forever. */
     private static readonly nativeUpcomingCount: number = 1000;
+    private static readonly nativePreviousCount: number = 30;
     /** Phone app: after this many unplayable songs in a row the music stops (the memory card is out, say). */
     private static readonly maxUnplayableInARow: number = 10;
     /** A song that broke off before this wasn't really heard, so it leaves no trace in the stats. */
@@ -344,6 +348,7 @@ export class PlaybackService {
 
     public toggleIsShuffled(): void {
         this._isShuffled = !this._isShuffled;
+        this._lastRound = undefined;
 
         if (this._isShuffled) {
             this.queue.shuffle();
@@ -361,6 +366,7 @@ export class PlaybackService {
 
     public forceShuffled(): void {
         this._isShuffled = true;
+        this._lastRound = undefined;
         this.queue.shuffle();
         this.scheduleQueueSave();
         this.refreshUpcomingOnMobile();
@@ -446,8 +452,7 @@ export class PlaybackService {
         if (this.currentTrack != undefined && this.audioPlayer.progressSeconds > 3) {
             trackToPlay = this.currentTrack;
         } else {
-            const allowWrapAround: boolean = this.loopMode === LoopMode.All;
-            trackToPlay = this.queue.getPreviousTrack(this.currentTrack, allowWrapAround);
+            trackToPlay = this.goToTrackBefore();
         }
 
         // At the start of the queue there's no song before this one: play it again from the
@@ -469,7 +474,65 @@ export class PlaybackService {
             return undefined;
         }
 
+        return this.findTrackBefore();
+    }
+
+    private findTrackBefore(): TrackModel | undefined {
+        const lastRound: readonly TrackModel[] = this.lastRoundIfAtStart();
+        if (lastRound.length > 0) {
+            return lastRound[lastRound.length - 1];
+        }
+
         return this.queue.getPreviousTrack(this.currentTrack, this.loopMode === LoopMode.All);
+    }
+
+    /** The song before the current one, with the queue back in the order it had when that song played. */
+    private goToTrackBefore(): TrackModel | undefined {
+        const previous: TrackModel | undefined = this.findTrackBefore();
+        this.returnToLastRoundIfAtStart();
+
+        return previous;
+    }
+
+    /** The previous pass through the queue, when the current song is the first of this one. */
+    private lastRoundIfAtStart(): readonly TrackModel[] {
+        if (this.currentTrack == undefined || this.queue.getPlaybackOrderIndex(this.currentTrack) !== 0) {
+            return [];
+        }
+
+        return this.lastRoundOrder();
+    }
+
+    /** The previous pass through the queue; empty when the queue hasn't started over, or is a new one. */
+    private lastRoundOrder(): readonly TrackModel[] {
+        if (this._lastRound == undefined || this._lastRound.queue !== this.queue.tracks) {
+            return [];
+        }
+        if (!this._lastRound.isShuffled) {
+            return this.queue.tracksInPlaybackOrder;
+        }
+
+        // Without the songs removed from the queue since.
+        const inQueue: Set<TrackModel> = new Set(this.queue.tracks);
+
+        return this._lastRound.order.filter((t: TrackModel): boolean => inQueue.has(t));
+    }
+
+    private returnToLastRoundIfAtStart(): void {
+        const lastRound: readonly TrackModel[] = this.lastRoundIfAtStart();
+        if (lastRound.length === 0) {
+            return;
+        }
+
+        const thisRound: TrackModel[] = [...this.queue.tracksInPlaybackOrder];
+        const wasShuffled: boolean = this._lastRound!.isShuffled;
+        this._lastRound = undefined;
+        // Songs added since aren't in the old order: then the queue keeps the order it has now.
+        if (wasShuffled && this.queue.setPlaybackOrder([...lastRound])) {
+            // Playing on from here comes to the same songs again.
+            this._nextRound = { basis: [...lastRound], isShuffled: true, tracks: thisRound };
+        }
+        this.scheduleQueueSave();
     }
 
     /** The song "next" would play, looked up without changing the queue (the mini player's swipe). */
@@ -497,7 +560,7 @@ export class PlaybackService {
 
     /** Plays the song before the current one, even when the current one has played for a while. */
     public async playTrackBeforeCurrentAsync(): Promise<void> {
-        const previous: TrackModel | undefined = this.trackBeforeCurrent;
+        const previous: TrackModel | undefined = this.currentTrack != undefined ? this.goToTrackBefore() : undefined;
         if (previous != undefined) {
             await this.stopAndPlayAsync(previous, true);
         }
@@ -529,6 +592,7 @@ export class PlaybackService {
      * planned earlier (the one the native player was already given), so the app and the player agree.
      */
     private startNextRound(): void {
+        this._lastRound = { queue: this.queue.tracks, isShuffled: this._isShuffled, order: this.queue.tracksInPlaybackOrder };
         if (this._isShuffled) {
             const planned: TrackModel[] = this.plannedNextRound();
             this._nextRound = undefined;
@@ -697,6 +761,30 @@ export class PlaybackService {
     }
 
     /**
+     * The songs playPreviousAsync() would go back through, nearest last, up to `max`: none at the
+     * start of the queue, unless it has started over or repeats.
+     */
+    private songsBeforeCurrent(max: number): TrackModel[] {
+        const order: readonly TrackModel[] = this.queue.tracksInPlaybackOrder;
+        const index: number = this.currentTrack != undefined ? this.queue.getPlaybackOrderIndex(this.currentTrack) : -1;
+        if (index < 0) {
+            return order.slice(0, 1);
+        }
+
+        const before: TrackModel[] = order.slice(Math.max(0, index - max), index);
+        if (before.length >= max) {
+            return before;
+        }
+
+        let earlier: readonly TrackModel[] = this.lastRoundOrder();
+        if (earlier.length === 0 && this.loopMode === LoopMode.All) {
+            earlier = order.slice(index);
+        }
+
+        return [...earlier.slice(before.length - max), ...before];
+    }
+
+    /**
      * Phone app: the native player gets the next songs of the queue, so it keeps playing through
      * them by itself even when Android puts the app to sleep in the background. Called whenever
      * the song or the queue changes, so the list always matches the queue.
@@ -712,6 +800,7 @@ export class PlaybackService {
             clearTimeout(this._preloadTimeoutId);
         }
         this._audioPlayer.preloadUpcoming(this.loopMode === LoopMode.One ? [] : this.upcomingTracks(PlaybackService.nativeUpcomingCount));
+        this._audioPlayer.setSongsBefore?.(this.songsBeforeCurrent(PlaybackService.nativePreviousCount));
         return true;
     }
 
@@ -896,6 +985,11 @@ export class PlaybackService {
             return;
         }
 
+        // The native player went back past the start of the queue, into the pass before this one.
+        if (reason === 'previous') {
+            this.returnToLastRoundIfAtStart();
+        }
+
         // The native player went on past the end of the queue into the next pass (planned earlier).
         if (
             AppConfig.mobile &&
@@ -922,7 +1016,11 @@ export class PlaybackService {
      */
     private settleCurrentTrack(completed: boolean, at?: number, endPositionMs?: number): void {
         if (this.currentTrack == undefined || this.playCounter.currentPath !== this.currentTrack.path) {
-            this.logger.info(`Nothing to count: current='${this.currentTrack?.path}' counter='${this.playCounter.currentPath}'`, 'PlaybackService', 'settleCurrentTrack');
+            this.logger.info(
+                `Nothing to count: current='${this.currentTrack?.path}' counter='${this.playCounter.currentPath}'`,
+                'PlaybackService',
+                'settleCurrentTrack',
+            );
             return;
         }
 
@@ -1198,7 +1296,9 @@ export class PlaybackService {
             numberOfAddedTracks === 1
                 ? this.notificationService.singleTrackAddedToPlaybackQueueAsync()
                 : this.notificationService.multipleTracksAddedToPlaybackQueueAsync(numberOfAddedTracks);
-        notified.catch((e: unknown) => this.logger.error(e, 'Could not show notification', 'PlaybackService', 'notifyOfTracksAddedToPlaybackQueue'));
+        notified.catch((e: unknown) =>
+            this.logger.error(e, 'Could not show notification', 'PlaybackService', 'notifyOfTracksAddedToPlaybackQueue'),
+        );
     }
 
     public async RestoreQueueIfNeededAsync(): Promise<void> {
@@ -1298,7 +1398,9 @@ export class PlaybackService {
             return true;
         }
 
-        let track: TrackModel | undefined = takePlayerQueue ? undefined : this.queue.tracks.find((t: TrackModel): boolean => t.path === state.path);
+        let track: TrackModel | undefined = takePlayerQueue
+            ? undefined
+            : this.queue.tracks.find((t: TrackModel): boolean => t.path === state.path);
         let tookPlayerQueue: boolean = false;
         if (track == undefined) {
             // A song that isn't in the queue: the player was given other songs (in the car).
@@ -1334,7 +1436,9 @@ export class PlaybackService {
             return undefined;
         }
 
-        const byPath: Map<string, TrackModel> = new Map(this.trackService.getVisibleTracks().tracks.map((t: TrackModel): [string, TrackModel] => [t.path, t]));
+        const byPath: Map<string, TrackModel> = new Map(
+            this.trackService.getVisibleTracks().tracks.map((t: TrackModel): [string, TrackModel] => [t.path, t]),
+        );
         if (!byPath.has(playingPath)) {
             return undefined;
         }
