@@ -39,6 +39,8 @@ const GENRES: GenreDef[] = [
     { name: "Soundtrack", color: '#334155', svg: '<rect x="3" y="9" width="18" height="11" rx="1.5"/><path d="m3 9 2-5 16 1-1.5 4M8 4.5 7 9M13 5l-1 4"/>', image: 'assets/images/genres/soundtrack.jpg', match: ["soundtrack", "score", "film score", "ost", "musical", "anime", "video game", "game", "soundtracks"] },
     { name: "Comedy", color: '#A21CAF', svg: '<circle cx="12" cy="12" r="9"/><path d="M7.5 13.5h9a4.5 4.5 0 0 1-9 0ZM7.5 9.5q1.2-1.6 2.6 0M13.9 9.5q1.4-1.6 2.6 0"/>', image: 'assets/images/genres/comedy.jpg', match: ["comedy", "comedian", "stand-up", "stand up", "standup", "humor", "humour", "parody", "קומדיה", "סטנדאפ", "הומור"] },
     { name: "Christmas", color: '#0F766E', svg: '<path d="M12 6 6 13h3l-4 5h14l-4-5h3zM12 18v3M12 2v4M10 4h4"/>', image: 'assets/images/genres/christmas.jpg', match: ["christmas", "xmas", "x-mas", "holiday", "holidays", "carols", "christmas carols", "כריסמס", "חג המולד"] },
+    { name: "Adult Contemporary", color: '#9F1239', svg: '<path d="M4 11h15a2 2 0 0 1 0 4H4zM6 15v6M17 15v6M7 11 17 3v8"/>', image: 'assets/images/genres/adult-contemporary.jpg', match: ["adult contemporary", "adult contemporary r&b", "ac", "hot ac", "adult pop", "easy listening"] },
+    { name: "Eurovision", color: '#4338CA', svg: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/>', image: 'assets/images/genres/eurovision.jpg', match: ["eurovision", "eurovision song contest", "esc", "אירוויזיון", "אירווזיון"] },
     { name: "Ambient", color: '#0F766E', svg: '<path d="M3 9c3-3 6 3 9 0s6 3 9 0M3 15c3-3 6 3 9 0s6 3 9 0"/>', match: ["ambient", "chill", "chillout", "new age", "downtempo", "meditation", "relax", "sleep"] },
 ];
 

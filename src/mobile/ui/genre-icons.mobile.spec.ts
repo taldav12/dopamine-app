@@ -62,6 +62,23 @@ describe('genreIcon', () => {
         }
     });
 
+    it('gives Adult Contemporary its own picture', () => {
+        const adult = genreIcon('Adult Contemporary');
+        expect(adult.image).toBe('assets/images/genres/adult-contemporary.jpg');
+        for (const name of ['AC', 'Hot AC', 'Adult Contemporary Pop', 'Easy Listening']) {
+            expect(genreIcon(name)).toBe(adult);
+        }
+        expect(genreIcon('Contemporary R&B')).toBe(genreIcon('R&B'));
+    });
+
+    it('gives Eurovision its own picture', () => {
+        const eurovision = genreIcon('Eurovision');
+        expect(eurovision.image).toBe('assets/images/genres/eurovision.jpg');
+        for (const name of ['Eurovision Song Contest', 'Eurovision 2026', 'Eurovision Pop', 'אירוויזיון']) {
+            expect(genreIcon(name)).toBe(eurovision);
+        }
+    });
+
     it('shows house and big room as electronic', () => {
         for (const name of ['House', 'Deep House', 'Tech House', 'Progressive House', 'Funky House', 'Big Room', 'Big Room House']) {
             expect(genreIcon(name)).toBe(genreIcon('EDM'));
