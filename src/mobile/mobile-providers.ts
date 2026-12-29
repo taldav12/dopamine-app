@@ -8,6 +8,8 @@ import { MobileDesktop } from './mobile-desktop';
 import { MobileApplication } from './mobile-application';
 import { MobileFileMetadataFactory } from './mobile-file-metadata.factory';
 import { MobileImageProcessor } from './mobile-image-processor';
+import { SmartPlaylistQueryBuilder } from '../app/services/playlist/smart-playlist-query-builder';
+import { GenreTreeQueryBuilder } from './genre-tree-query-builder';
 
 // Listed after the desktop providers in AppModule, so on Android these win.
 export const MOBILE_PROVIDERS: Provider[] = AppConfig.mobile
@@ -16,5 +18,6 @@ export const MOBILE_PROVIDERS: Provider[] = AppConfig.mobile
           { provide: ApplicationBase, useClass: MobileApplication },
           { provide: FileMetadataFactoryBase, useClass: MobileFileMetadataFactory },
           { provide: ImageProcessor, useClass: MobileImageProcessor },
+          { provide: SmartPlaylistQueryBuilder, useClass: GenreTreeQueryBuilder },
       ]
     : [];

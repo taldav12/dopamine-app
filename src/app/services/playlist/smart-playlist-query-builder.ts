@@ -97,7 +97,7 @@ export class SmartPlaylistQueryBuilder {
         return whereClause;
     }
 
-    private buildRuleClause(rule: SmartPlaylistRule): string {
+    protected buildRuleClause(rule: SmartPlaylistRule): string {
         const column = this.fieldToColumn[rule.field];
 
         if (column == undefined) {

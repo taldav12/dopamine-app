@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { CarTab, cleanCarTabs } from './car-library';
 import { DopamineNative } from '../native';
+import { GenreMoves } from './genre-tree';
 import { cleanSongSort, SongSort } from './song-sort';
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
 const vfs = require('../shims/vfs');
@@ -40,6 +41,8 @@ interface MobileSettingsData {
     trendingYearUs: number;
     // The order of the Songs list.
     songSort: SongSort;
+    // Genres put under another main genre than the tree's own.
+    genreMoves: GenreMoves;
 }
 
 const DEFAULTS: MobileSettingsData = {
@@ -61,6 +64,7 @@ const DEFAULTS: MobileSettingsData = {
     trendingYear: 0,
     trendingYearUs: 0,
     songSort: 'title',
+    genreMoves: {},
 };
 
 /** Settings that only exist in the Android version. */
@@ -201,6 +205,16 @@ export class MobileSettingsStore {
 
     public set songSort(v: SongSort) {
         this.data.songSort = v;
+        this.save();
+    }
+
+    public get genreMoves(): GenreMoves {
+        const moves = this.data.genreMoves ?? {};
+        return Object.fromEntries(Object.entries(moves).filter(([, main]) => typeof main === 'string'));
+    }
+
+    public set genreMoves(v: GenreMoves) {
+        this.data.genreMoves = { ...v };
         this.save();
     }
 

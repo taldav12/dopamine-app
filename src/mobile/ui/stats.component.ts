@@ -24,8 +24,10 @@ import { slidePages } from './page-slide';
 import { MobileAlbumArtComponent } from './album-art.component';
 import { MobileLibraryService } from './mobile-library.service';
 import { genreIconStyle } from './genre-icons';
+import { topOf } from './genre-tree';
+import { GenreTreeService } from './genre-tree.service';
 import { IconComponent } from './icon.component';
-import { EMPTY_REPORT, periodFileLabel, periodName, playsText, TOP } from './stats-figures';
+import { EMPTY_REPORT, periodFileLabel, periodName, playsText, TOP, withGenreTree } from './stats-figures';
 import { MobileStatsListComponent, StatsRow } from './stats-list.component';
 import { StatsMediaService } from './stats-media.service';
 import { StatsPictureService } from './stats-picture.service';
@@ -214,8 +216,8 @@ type Drill = { kind: 'artist'; artist: ArtistStat } | { kind: 'album'; album: Al
                         Skip ratios start from {{ logStartText }}.
                     }
                     A song counts as played after a minute of listening; songs shorter than a minute count when played start to end.
-                    Compilation songs count toward the song's own artist. A song with several genres counts in each of them
-                    in the Genres list, and only in its first one in the Summary, so the percentages add up. Listens older than about 12 months are shown as totals per calendar year. Every single listen is still kept, and is part of your
+                    Compilation songs count toward the song's own artist. In the Genres list a song counts in each of its
+                    genres and in the ones they are part of, so Metal includes Nu Metal. In the Summary it counts only in its first genre, so the percentages add up. Listens older than about 12 months are shown as totals per calendar year. Every single listen is still kept, and is part of your
                     backups.
                 </div>
                 <div class="m-list-spacer"></div>
@@ -427,6 +429,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
         public library: MobileLibraryService,
         public media: StatsMediaService,
         private picture: StatsPictureService,
+        private genres: GenreTreeService,
         private zone: NgZone,
     ) {}
 
@@ -559,7 +562,7 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
 
     private load(): void {
         try {
-            this.report = this.history.getReport(this.period);
+            this.report = withGenreTree(this.history.getReport(this.period), this.genres.tree);
             this.extras = this.history.getExtras(this.period, this.report);
             const start = this.history.getListenLogStart();
             this.logStartText = start
@@ -695,15 +698,16 @@ export class MobileStatsComponent implements OnInit, OnDestroy {
     }
 
     private genreRow(g: GenreStat, i: number): StatsRow {
+        const node = this.genres.tree.find(g.genre);
         return {
             id: 'g:' + g.genre,
             rank: i + 1,
             title: g.genre,
-            sub: '',
+            sub: node?.up ? `in ${topOf(node).name}` : '',
             time: formatPlaytime(g.playtimeMs),
             meta: playsText(g.plays),
             artLabel: '',
-            iconStyle: genreIconStyle(g.genre),
+            iconStyle: node ? this.genres.style(node) : genreIconStyle(g.genre),
             round: false,
             open: () => undefined,
         };

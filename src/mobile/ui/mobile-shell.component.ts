@@ -2,7 +2,6 @@ import { ChangeDetectorRef, Component, ElementRef, HostListener, NgZone, OnDestr
 import { Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import { AlbumModel } from '../../app/services/album/album-model';
-import { GenreModel } from '../../app/services/genre/genre-model';
 import { PlaybackService } from '../../app/services/playback/playback.service';
 import { TrackModel } from '../../app/services/track/track-model';
 import { PlaylistModel } from '../../app/services/playlist/playlist-model';
@@ -43,7 +42,10 @@ import { MobilePlaylistExportComponent, MobilePlaylistImportComponent } from './
 import { MobileDeletePlaylistComponent, MobilePlaylistNameComponent, SavedPlaylist } from './playlist-sheets.component';
 import { MobileSmartPlaylistComponent } from './smart-playlist.component';
 import { CoverTints } from './cover-tint';
-import { genreIcon, genreIconStyle } from './genre-icons';
+import { GenreMoves, trailOf } from './genre-tree';
+import { GenreTreeService } from './genre-tree.service';
+import { MobileGenreEditComponent } from './genre-edit.component';
+import { MobileGenreListComponent } from './genre-list.component';
 import { MobilePlaylistArtComponent } from './playlist-art.component';
 import { mosaicTracks } from './playlist-mosaic';
 import { ArtPalette, isLightColor } from './art-colors';
@@ -84,6 +86,17 @@ interface Shortcut {
     covers: TrackModel[];
 }
 
+/** A genre's page: what's around it in the tree. */
+interface GenrePage {
+    style: Record<string, string>;
+    color: string;
+    /** The genres it's in, main one first. */
+    trail: string[];
+    /** The genre whose kinds are offered above the songs, and those kinds. */
+    base: string;
+    kinds: string[];
+}
+
 /** The message at the bottom of the screen, with a way back when there is one. */
 interface Toast {
     text: string;
@@ -97,7 +110,8 @@ type View =
     | { kind: 'search' }
     | { kind: 'album'; album: AlbumModel; tracks: TrackModel[] }
     | { kind: 'artist'; artist: MobileArtist; albums: AlbumModel[] }
-    | { kind: 'genre'; genre: GenreModel; tracks: TrackModel[] }
+    | { kind: 'genre'; name: string; tracks: TrackModel[] }
+    | { kind: 'genre-edit' }
     | { kind: 'folder'; folder: MobileFolder }
     | { kind: 'playlist'; playlist: PlaylistModel; tracks: TrackModel[] }
     | { kind: 'favorites' }
@@ -109,6 +123,8 @@ type View =
     imports: [
         IconComponent,
         MobileMiniPlayerComponent,
+        MobileGenreEditComponent,
+        MobileGenreListComponent,
         MobileMissingSongsComponent,
         MobileSongDetailsComponent,
         MobileSongMenuComponent,
@@ -202,6 +218,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     /** The open sheet for making, changing or deleting a playlist. */
     public playlistSheet: PlaylistSheet | undefined;
     @ViewChild(MobileSmartPlaylistComponent) private smartSheet?: MobileSmartPlaylistComponent;
+    @ViewChild(MobileGenreEditComponent) private genreEdit?: MobileGenreEditComponent;
     @ViewChild('playlistFileInput') public playlistFileInput?: ElementRef<HTMLInputElement>;
     public menu: { track: TrackModel; list: TrackModel[]; index: number; playlist?: PlaylistModel; inQueue?: boolean } | undefined;
     public toast: Toast | undefined;
@@ -235,6 +252,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         private settingsStore: MobileSettingsStore,
         public playlistPictures: PlaylistPicturesService,
         private scrollMemory: ScrollMemory,
+        private genres: GenreTreeService,
     ) {}
 
     public async ngOnInit(): Promise<void> {
@@ -419,7 +437,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 this.openAlbum(hit.album);
                 break;
             case 'genre':
-                this.openGenre(hit.genre);
+                this.openGenre(hit.genre.name);
                 break;
             case 'favorites':
                 this.openFavorites();
@@ -503,6 +521,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             else this.nowPlayingOpen = false;
             return true;
         }
+        if (this.view.kind === 'genre-edit' && this.genreEdit?.back()) return true;
         if (this.canGoBack) {
             slidePages(this.zone, 'back');
             this.stacks[this.tab] = this.stacks[this.tab].slice(0, -1);
@@ -526,7 +545,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         for (const tab of Object.keys(this.stacks) as Tab[]) {
             this.stacks[tab] = this.stacks[tab].map((v) => {
                 if (v.kind === 'album') return { ...v, tracks: this.library.tracksForAlbum(v.album) };
-                if (v.kind === 'genre') return { ...v, tracks: this.library.tracksForGenre(v.genre) };
+                if (v.kind === 'genre') return { ...v, tracks: this.genres.tracksOf(v.name) };
                 return v;
             });
         }
@@ -540,12 +559,60 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         this.push({ kind: 'artist', artist, albums: this.library.albumsForArtist(artist) });
     }
 
-    public genreStyle(name: string): Record<string, string> {
-        return genreIconStyle(name);
+    public openGenre(name: string): void {
+        this.push({ kind: 'genre', name, tracks: this.genres.tracksOf(name) });
     }
 
-    public openGenre(genre: GenreModel): void {
-        this.push({ kind: 'genre', genre, tracks: this.library.tracksForGenre(genre) });
+    /** Another genre on the same page: Back still leaves the page. */
+    public switchGenre(name: string): void {
+        this.stacks[this.tab] = [...this.stacks[this.tab].slice(0, -1), { kind: 'genre', name, tracks: this.genres.tracksOf(name) }];
+    }
+
+    /** What's around the open genre in the tree, or undefined once it has no songs left. */
+    public get genrePage(): GenrePage | undefined {
+        const v = this.view;
+        if (v.kind !== 'genre') return undefined;
+        return this.cached(
+            'genrePage',
+            () => {
+                const node = this.genres.tree.find(v.name);
+                if (!node) return undefined;
+                // A genre with none under it keeps showing its neighbours, to go from one to the next.
+                const base = node.kids.length === 0 && node.up ? node.up : node;
+                return {
+                    style: this.genres.style(node),
+                    color: this.genres.color(node),
+                    trail: trailOf(node)
+                        .slice(0, -1)
+                        .map((n) => n.name),
+                    base: base.name,
+                    kinds: base.kids.map((n) => n.name),
+                };
+            },
+            `${this.genres.version}|${v.name}`,
+        );
+    }
+
+    /** On a genre's page: which of the genres there the song is. */
+    public trackArtistGenre = (t: TrackModel): string => {
+        const v = this.view;
+        const own = v.kind === 'genre' ? this.genres.tree.genresOf(t.path).find((n) => trailOf(n).some((x) => x.name === v.name)) : undefined;
+        const artist = this.library.performerOf(t);
+        return own ? `${artist} · ${own.name}` : artist;
+    };
+
+    /** A genre was put somewhere else: open pages and smart playlists follow. */
+    public onGenreMoved(e: { text: string; before: GenreMoves }): void {
+        this.genresChanged();
+        this.showToast(e.text, () => {
+            this.genres.restore(e.before);
+            this.genresChanged();
+        });
+    }
+
+    private genresChanged(): void {
+        this.refreshOpenViews();
+        void this.playlistPictures.loadAsync(this.playlists, true);
     }
 
     public openFolder(folder: MobileFolder): void {
@@ -709,7 +776,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 return this.paletteFor(v.artist.tracks[0]);
             case 'genre':
                 // The genre's icon color, as on its tile.
-                return this.tints.forColor(genreIcon(v.genre.displayName).color, this.isLight);
+                return this.genrePage && this.tints.forColor(this.genrePage.color, this.isLight);
             case 'mix':
                 return this.tints.forColor(v.mix.colors[0], this.isLight);
             case 'favorites':
@@ -728,7 +795,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             case 'artist':
                 return v.artist.name;
             case 'genre':
-                return v.genre.displayName;
+                return v.name;
             case 'playlist':
                 return v.playlist.name;
             case 'mix':
@@ -1135,7 +1202,6 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public trackByKey = (_: number, a: AlbumModel): string => a.albumKey;
     public trackRow = (_: number, row: AlbumModel[]): string => row.map((a) => a.albumKey).join('|');
     public trackArtistName = (_: number, a: MobileArtist): string => a.name;
-    public trackGenre = (_: number, g: GenreModel): string => g.name;
 
     /** The library's tab row scrolls; keeps the open tab in the middle of it. */
     @ViewChild('libraryTabBar') private set libraryTabBar(bar: ElementRef<HTMLElement> | undefined) {

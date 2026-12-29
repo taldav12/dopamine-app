@@ -1,6 +1,8 @@
 import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
 import { PlaylistModel } from '../../app/services/playlist/playlist-model';
 import { IconComponent } from './icon.component';
+import { descendants, NO_GENRE, NOT_PLACED } from './genre-tree';
+import { GenreTreeService } from './genre-tree.service';
 import { PlaylistEditorService } from './playlist-editor.service';
 import { NAME_TAKEN, SavedPlaylist } from './playlist-sheets.component';
 import { SheetDirective } from './sheet.directive';
@@ -13,6 +15,7 @@ import {
     newRule,
     operatorsFor,
     Option,
+    picksGenre,
     ratingLabel,
     RULE_FIELDS,
     SmartPlaylistDraft,
@@ -21,10 +24,17 @@ import {
     withField,
 } from './smart-rules';
 
+interface PickerOption extends Option {
+    /** How far down the genre tree. */
+    depth?: number;
+    /** Genres: how many songs. */
+    count?: number;
+}
+
 /** A list to pick one thing from, over the sheet. */
 interface Picker {
     title: string;
-    options: Option[];
+    options: PickerOption[];
     current: string;
     pick: (id: string) => void;
 }
@@ -89,6 +99,20 @@ interface Picker {
                                 </div>
                             }
                             @default {
+                                @if (picksGenre(rule)) {
+                                    <button class="m-drop m-drop--genre" aria-haspopup="dialog" [attr.aria-label]="'Genre: ' + (rule.value || 'none picked')" [class.is-empty]="!rule.value" (click)="pickGenre(rule)">
+                                        <span dir="auto">{{ rule.value || 'Pick a genre' }}</span><i icon="down"></i>
+                                    </button>
+                                    @if (underText(rule); as under) {
+                                        <label class="m-rule__under">
+                                            <span class="m-row__text">
+                                                <span>Include everything under it</span>
+                                                <span class="m-rules__limitsub">{{ under }}</span>
+                                            </span>
+                                            <input type="checkbox" class="m-switch" role="switch" [checked]="rule.under === 'yes'" (change)="rule.under = $any($event.target).checked ? 'yes' : 'no'" />
+                                        </label>
+                                    }
+                                } @else {
                                 <input
                                     class="m-ask__input m-rule__value"
                                     type="text"
@@ -100,6 +124,7 @@ interface Picker {
                                     [value]="rule.value"
                                     (input)="typeValue(rule, $any($event.target))"
                                 />
+                                }
                             }
                         }
                     </div>
@@ -147,8 +172,11 @@ interface Picker {
                 <div class="m-ask__body m-ask__body--scroll m-picker">
                     <div class="m-picker__list">
                         @for (o of p.options; track o.id) {
-                            <button class="m-picker__item" [class.is-on]="o.id === p.current" [attr.aria-pressed]="o.id === p.current" (click)="choose(o.id)">
-                                <span>{{ o.label }}</span>
+                            <button class="m-picker__item" [class.is-on]="o.id === p.current" [attr.aria-pressed]="o.id === p.current" [style.padding-left.px]="16 + (o.depth ?? 0) * 22" (click)="choose(o.id)">
+                                <span class="m-row__text" dir="auto">{{ o.label }}</span>
+                                @if (o.count !== undefined) {
+                                    <span class="m-rules__limitsub">{{ o.count }}</span>
+                                }
                                 @if (o.id === p.current) {
                                     <i icon="check"></i>
                                 }
@@ -168,6 +196,7 @@ export class MobileSmartPlaylistComponent implements OnInit {
 
     public readonly loveValues = LOVE_VALUES;
     public readonly fieldOf = fieldOf;
+    public readonly picksGenre = picksGenre;
     public readonly tapStar = tapStar;
     public readonly ratingLabel = ratingLabel;
     public readonly starPath = 'M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.9l-5.4 3 1.1-6.1-4.5-4.2 6.1-.8z';
@@ -177,7 +206,10 @@ export class MobileSmartPlaylistComponent implements OnInit {
     public picker?: Picker;
     public error: string = '';
 
-    public constructor(private editor: PlaylistEditorService) {}
+    public constructor(
+        private editor: PlaylistEditorService,
+        private genres: GenreTreeService,
+    ) {}
 
     public ngOnInit(): void {
         if (!this.playlist) return;
@@ -250,11 +282,35 @@ export class MobileSmartPlaylistComponent implements OnInit {
         this.openPicker('How to compare', operatorsFor(fieldOf(rule).input), rule.operator, (id) => (rule.operator = id));
     }
 
+    public pickGenre(rule: SmartRule): void {
+        const options = this.genres.tree
+            .all()
+            .filter(({ node }) => node.name !== NOT_PLACED && node.name !== NO_GENRE)
+            .map(({ node, depth }) => ({
+                id: node.name,
+                label: node.name,
+                // Under "Not placed yet", which isn't in this list.
+                depth: node.up?.name === NOT_PLACED ? 0 : depth,
+                count: node.paths.size,
+            }));
+        this.openPicker('Genre', options, rule.value, (id) => {
+            rule.value = id;
+            rule.under ??= 'yes';
+        });
+    }
+
+    /** The genres under a rule's genre, or '' when there are none. */
+    public underText(rule: SmartRule): string {
+        const node = rule.value ? this.genres.tree.find(rule.value) : undefined;
+        const names = node ? descendants(node).map((n) => n.name) : [];
+        return names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(', ');
+    }
+
     public pickUnit(): void {
         this.openPicker('Limit by', LIMIT_UNITS, this.draft.limitUnit, (id) => (this.draft.limitUnit = id));
     }
 
-    private openPicker(title: string, options: Option[], current: string, pick: (id: string) => void): void {
+    private openPicker(title: string, options: PickerOption[], current: string, pick: (id: string) => void): void {
         // The keyboard would cover the list.
         (document.activeElement as HTMLElement | null)?.blur();
         this.picker = { title, options, current, pick };

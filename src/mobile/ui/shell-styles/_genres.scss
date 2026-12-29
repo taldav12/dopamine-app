@@ -1,0 +1,220 @@
+// The genre tree: the Genres list in the library, a genre's page, and Edit tree.
+
+app-mobile-genre-list,
+app-mobile-genre-edit {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+.m-gtree {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding-right: 8px;
+    &--kid {
+        height: calc(22px + 24px * var(--m-ts));
+    }
+    > .m-row {
+        padding-right: 8px;
+    }
+}
+.m-gtree__go {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    text-align: left;
+    &:not(.m-row) {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        &:active {
+            background: var(--m-hover);
+        }
+        .m-row__title {
+            flex: 1;
+        }
+    }
+}
+.m-gtree__name {
+    display: block;
+}
+.m-gtree__count {
+    font-size: 14px;
+    color: var(--m-text2);
+    font-variant-numeric: tabular-nums;
+    // In line with the counts of genres that have an arrow.
+    &.is-leaf {
+        padding-right: 48px;
+    }
+}
+.m-gtree__more {
+    height: 100%;
+    min-height: 44px;
+    border-radius: 12px;
+    i {
+        transition: transform 0.18s;
+    }
+    &.is-open i {
+        transform: rotate(180deg);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        i {
+            transition: none;
+        }
+    }
+}
+// The lines that tie a genre to the one above it.
+.m-gtree__line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: color-mix(in srgb, var(--m-text) 38%, var(--m-bg));
+    &.is-last {
+        bottom: auto;
+        height: calc(50% - 10px);
+    }
+}
+.m-gtree__elbow {
+    position: absolute;
+    box-sizing: border-box;
+    top: calc(50% - 11px);
+    width: 14px;
+    height: 12px;
+    border: solid color-mix(in srgb, var(--m-text) 38%, var(--m-bg));
+    border-width: 0 0 2px 2px;
+    border-bottom-left-radius: 9px;
+}
+
+// A genre's page: where it sits, and the genres under it.
+.m-trail {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 0 -8px;
+    button {
+        display: flex;
+        align-items: center;
+        min-height: 40px;
+        padding: 0 0 0 8px;
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--m-accent-text);
+    }
+    i {
+        font-size: 18px;
+        color: var(--m-text2);
+    }
+}
+.m-kinds {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 4px 16px 10px;
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+        display: none;
+    }
+    button {
+        flex: none;
+        min-height: 44px;
+        padding: 0 16px;
+        border-radius: 999px;
+        font-size: 14px;
+        font-weight: 500;
+        white-space: nowrap;
+        background: color-mix(in srgb, var(--m-text) 13%, transparent);
+        &.is-on {
+            background: color-mix(in srgb, var(--m-text) 34%, transparent);
+        }
+    }
+}
+
+// Edit tree
+.m-gedit__head {
+    padding: 18px 16px 10px;
+    h2 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+    }
+}
+.m-gedit__sub {
+    display: block;
+    white-space: normal;
+}
+.m-gedit__card {
+    margin: 0 16px;
+    border-radius: 20px;
+    overflow: hidden;
+    background: var(--m-card);
+    > * + * {
+        box-shadow: inset 0 1px 0 var(--m-line);
+    }
+}
+.m-gedit__row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 62px;
+    padding: 9px 14px 9px 16px;
+    text-align: left;
+    .m-row__title {
+        display: block;
+    }
+    > i {
+        font-size: 22px;
+        color: var(--m-text2);
+    }
+}
+button.m-gedit__row:active {
+    background: var(--m-hover);
+}
+.m-gedit__place {
+    flex: none;
+    padding: 9px 16px;
+    border-radius: 999px;
+    background: var(--m-card-hi);
+    font-size: 14px;
+    font-weight: 500;
+}
+.m-gedit__more {
+    width: 100%;
+    min-height: 48px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--m-accent-text);
+}
+.m-gedit__pic {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    margin-right: 14px;
+    border-radius: 8px;
+}
+
+// Picking a genre for a smart playlist
+.m-drop.m-drop--genre {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: calc(26px + 24px * var(--m-ts));
+    border-radius: 12px;
+    background: var(--m-bg);
+    font-size: 16px;
+    font-weight: 400;
+    text-align: left;
+    &.is-empty {
+        color: var(--m-text2);
+    }
+}
+.m-rule__under {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    span {
+        display: block;
+    }
+}

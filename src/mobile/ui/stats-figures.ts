@@ -1,4 +1,5 @@
-import { formatPlaytime, StatsExtras, StatsPeriod, StatsReport } from '../../app/services/play-history/play-stats';
+import { formatPlaytime, GenreStat, StatsExtras, StatsPeriod, StatsReport } from '../../app/services/play-history/play-stats';
+import { GenreTree, NO_GENRE, NOT_PLACED } from './genre-tree';
 import { splitColors } from './genre-split';
 
 /** How many artists, songs and genres the short lists show. */
@@ -42,7 +43,12 @@ export interface GenrePiece {
     name: string;
     ms: number;
     color: string;
+    /** The genres in it, most listened first: right under the main genre, or the smaller main genres in "Other". */
+    kinds: Array<{ name: string; ms: number }>;
 }
+
+/** How many kinds a piece lists by name. */
+const KINDS = 6;
 
 const OTHER_COLOR = '#85858a';
 
@@ -154,17 +160,68 @@ export function clockChart(extras: StatsExtras): ClockChart {
     };
 }
 
+/** The report's genres on the tree: whatever their spelling, with a main genre counting everything under it. */
+export function withGenreTree(report: StatsReport, tree: GenreTree): StatsReport {
+    const genres = new Map<string, GenreStat>();
+    const mainGenres = new Map<string, GenreStat>();
+    const add = (to: Map<string, GenreStat>, genre: string, ms: number, plays: number): void => {
+        const g = to.get(genre) ?? { genre, playtimeMs: 0, plays: 0 };
+        g.playtimeMs += ms;
+        g.plays += plays;
+        to.set(genre, g);
+    };
+    for (const s of report.songs) {
+        for (const genre of tree.countedIn(s.genres)) add(genres, genre, s.playtimeMs, s.plays);
+        add(mainGenres, tree.firstPlace(s.genres).main, s.playtimeMs, s.plays);
+    }
+    // What has no place isn't anyone's top genre.
+    const last = (g: GenreStat): number => (g.genre === NOT_PLACED ? 1 : 0);
+    const sorted = (map: Map<string, GenreStat>): GenreStat[] =>
+        [...map.values()].sort(
+            (a, b) => last(a) - last(b) || b.playtimeMs - a.playtimeMs || b.plays - a.plays || a.genre.localeCompare(b.genre),
+        );
+    const mains = sorted(mainGenres);
+    return {
+        ...report,
+        genres: sorted(genres).filter((g) => g.genre !== NOT_PLACED && g.genre !== NO_GENRE),
+        mainGenres: mains[0]?.genre === NOT_PLACED ? [] : mains,
+    };
+}
+
 /** The genre bar: the top main genres (each song counts once) and the rest. `colors` remembers which color a genre has. */
-export function genrePieces(r: StatsReport, colors: Map<string, string>): GenrePiece[] {
-    const top = r.mainGenres.slice(0, TOP).filter((g) => g.playtimeMs > 0);
+export function genrePieces(r: StatsReport, colors: Map<string, string>, tree?: GenreTree): GenrePiece[] {
+    const top = r.mainGenres.slice(0, TOP).filter((g) => g.playtimeMs > 0 && g.genre !== NOT_PLACED);
     if (top.length === 0) return [];
     const picked = splitColors(
         top.map((g) => g.genre),
         colors,
     );
-    const pieces = top.map((g, i) => ({ name: g.genre, ms: g.playtimeMs, color: picked[i] }));
+    const kinds = new Map<string, Map<string, number>>();
+    for (const s of tree ? r.songs : []) {
+        const { main, kind } = tree!.firstPlace(s.genres);
+        const of = kinds.get(main) ?? new Map<string, number>();
+        const name = kind === main ? `Just ${main}` : kind;
+        of.set(name, (of.get(name) ?? 0) + s.playtimeMs);
+        kinds.set(main, of);
+    }
+    const pieces = top.map((g, i) => {
+        const of = [...(kinds.get(g.genre) ?? [])].map(([name, ms]) => ({ name, ms }));
+        // Nothing to open when it's all the main genre itself.
+        const split = of.some((k) => k.name !== `Just ${g.genre}`);
+        return { name: g.genre, ms: g.playtimeMs, color: picked[i], kinds: split ? shortened(of) : [] };
+    });
     const other = r.playtimeMs - top.reduce((sum, g) => sum + g.playtimeMs, 0);
     // Under half a percent it would read "0%".
-    if (other > r.playtimeMs / 200) pieces.push({ name: 'Other', ms: other, color: OTHER_COLOR });
+    if (other > r.playtimeMs / 200) {
+        const rest = r.mainGenres.filter((g) => !top.includes(g)).map((g) => ({ name: g.genre, ms: g.playtimeMs }));
+        pieces.push({ name: 'Other', ms: other, color: OTHER_COLOR, kinds: tree ? shortened(rest) : [] });
+    }
     return pieces;
+}
+
+/** The biggest ones by name, and one line for all the others. */
+function shortened(kinds: Array<{ name: string; ms: number }>): Array<{ name: string; ms: number }> {
+    const sorted = kinds.filter((k) => k.ms > 0).sort((a, b) => b.ms - a.ms || a.name.localeCompare(b.name));
+    if (sorted.length <= KINDS + 1) return sorted;
+    return [...sorted.slice(0, KINDS), { name: 'Everything else', ms: sorted.slice(KINDS).reduce((sum, k) => sum + k.ms, 0) }];
 }
