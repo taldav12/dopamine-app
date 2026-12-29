@@ -26,6 +26,16 @@ describe('smart playlist rules', () => {
         expect(draftFrom(read(xml))).toEqual(draft);
     });
 
+    it('keeps whether a genre comes with everything under it', () => {
+        const rules = [
+            { field: 'genre', operator: 'is', value: 'R&B, Soul & Funk', under: 'yes' as const },
+            { field: 'genre', operator: 'isnot', value: 'House', under: 'no' as const },
+        ];
+        expect(draftFrom(read(smartPlaylistXml('a', { ...newDraft(), rules }))).rules).toEqual(rules);
+        const typed = smartPlaylistXml('a', { ...newDraft(), rules: [{ field: 'genre', operator: 'contains', value: 'x', under: 'yes' }] });
+        expect(typed).not.toContain('under');
+    });
+
     it('leaves the limit out when it is off', () => {
         const xml = smartPlaylistXml('a', newDraft());
         expect(xml).not.toContain('<limit');

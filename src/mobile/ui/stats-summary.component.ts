@@ -20,6 +20,7 @@ import {
 } from '../../app/services/play-history/play-stats';
 import { MobileAlbumArtComponent } from './album-art.component';
 import { heroTint, imageMainColorAsync } from './art-colors';
+import { GenreTreeService } from './genre-tree.service';
 import { genreIconStyle } from './genre-icons';
 import { IconComponent } from './icon.component';
 import {
@@ -237,11 +238,33 @@ const tintCache = new Map<string, string>();
                     </div>
                     <div class="s-split-names">
                         @for (g of genreSplit; track $index) {
-                            <button (click)="openList.emit('genres')">
-                                <i [style.background]="g.color"></i>
-                                <span>{{ g.name }}</span>
+                            <button
+                                [attr.aria-expanded]="g.kinds.length > 0 ? openGenre === g.name : null"
+                                (click)="g.kinds.length > 0 ? (openGenre = openGenre === g.name ? '' : g.name) : openList.emit('genres')"
+                            >
+                                <i class="s-split-dot" [style.background]="g.color"></i>
+                                <span dir="auto">{{ g.name }}</span>
                                 <b>{{ percent(g.ms) }}</b>
+                                <i
+                                    class="s-split-more"
+                                    [class.is-open]="openGenre === g.name"
+                                    [style.visibility]="g.kinds.length > 0 ? null : 'hidden'"
+                                    icon="down"
+                                ></i>
                             </button>
+                            @if (openGenre === g.name) {
+                                <div class="s-kinds">
+                                    @for (k of g.kinds; track k.name) {
+                                        <div>
+                                            <span dir="auto">{{ k.name }}</span>
+                                            <span class="s-kinds__bar"
+                                                ><span [style.width.%]="share(k.ms, longestKind(g))" [style.background]="g.color"></span
+                                            ></span>
+                                            <b>{{ percent(k.ms) }}</b>
+                                        </div>
+                                    }
+                                </div>
+                            }
                         }
                     </div>
                 </section>
@@ -696,27 +719,73 @@ const tintCache = new Map<string, string>();
                 min-width: 4px;
                 transition: flex-grow var(--s-move);
             }
-            .s-split-names {
-                display: grid;
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-                column-gap: 28px;
-                padding: 0 16px;
-            }
             .s-split-names button {
                 display: flex;
                 align-items: center;
-                gap: 8px;
-                min-width: 0;
-                min-height: 48px;
+                gap: 12px;
+                width: 100%;
+                min-height: 50px;
+                padding: 0 12px 0 16px;
+                text-align: left;
+            }
+            .s-split-names > * + button {
+                box-shadow: inset 0 1px 0 var(--m-line);
+            }
+            .s-split-names button:active {
+                background: var(--m-card-hi);
+            }
+            .s-split-more {
+                font-size: 22px;
+                color: var(--m-text2);
+                transition: transform 0.18s;
+            }
+            .s-split-more.is-open {
+                transform: rotate(180deg);
+            }
+            .s-kinds {
+                padding-bottom: 12px;
+            }
+            .s-kinds > div {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                min-height: 34px;
+                padding: 0 16px 0 40px;
                 font-size: 14px;
             }
-            .s-split-names i {
+            .s-kinds > div > span:first-child {
+                flex: none;
+                width: 42%;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            .s-kinds__bar {
+                flex: 1;
+                height: 6px;
+                border-radius: 3px;
+                overflow: hidden;
+                background: var(--m-card-hi);
+            }
+            .s-kinds__bar span {
+                display: block;
+                height: 100%;
+                border-radius: 3px;
+            }
+            .s-kinds b {
+                flex: none;
+                min-width: 34px;
+                text-align: right;
+                font-weight: 400;
+                font-variant-numeric: tabular-nums;
+            }
+            .s-split-names .s-split-dot {
                 flex: none;
                 width: 12px;
                 height: 12px;
                 border-radius: 4px;
             }
-            .s-split-names span {
+            .s-split-names button > span {
                 flex: 1;
                 min-width: 0;
                 white-space: nowrap;
@@ -877,6 +946,8 @@ export class MobileStatsSummaryComponent implements OnChanges {
     public listenedLabel: string = '';
     public genreShare: string = '';
     public genreSplit: GenrePiece[] = [];
+    /** The genre of the bar whose kinds show. */
+    public openGenre: string = '';
     public topArtists: ArtistStat[] = [];
     public topSongs: SongStat[] = [];
     public topArtist?: ArtistStat;
@@ -888,6 +959,7 @@ export class MobileStatsSummaryComponent implements OnChanges {
 
     public constructor(
         public media: StatsMediaService,
+        private genres: GenreTreeService,
         private cd: ChangeDetectorRef,
     ) {
         media.photoFound$.pipe(takeUntilDestroyed()).subscribe(() => cd.markForCheck());
@@ -918,7 +990,7 @@ export class MobileStatsSummaryComponent implements OnChanges {
         this.topSongs = r.songs.slice(0, TOP);
         this.topArtist = r.artists[0];
         this.topGenre = r.mainGenres[0]?.genre ?? '–';
-        this.genreSplit = genrePieces(r, this.media.genreColors);
+        this.genreSplit = genrePieces(r, this.media.genreColors, this.genres.tree);
         this.genreShare = r.mainGenres.length > 0 ? `${this.percent(r.mainGenres[0].playtimeMs)} of listening` : '';
         this.change = changeLine(r, this.extras, this.period).long;
         this.listenedLabel = listenedLabel(this.period);
@@ -949,6 +1021,10 @@ export class MobileStatsSummaryComponent implements OnChanges {
     /** A bar's length in percent of the longest one. */
     public share(value: number, max: number): number {
         return max > 0 ? Math.max(2, Math.round((value / max) * 100)) : 0;
+    }
+
+    public longestKind(g: GenrePiece): number {
+        return Math.max(...g.kinds.map((k) => k.ms));
     }
 
     /** Share of the period's listening time, as "34%". */

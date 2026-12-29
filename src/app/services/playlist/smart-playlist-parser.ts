@@ -6,6 +6,8 @@ export interface SmartPlaylistRule {
     field: string;
     operator: string;
     value: string;
+    /** Genre picked from the phone app's tree: 'yes' with every genre under it, 'no' for just that one. */
+    under?: 'yes' | 'no';
 }
 
 export interface SmartPlaylistDefinition {
@@ -47,10 +49,12 @@ export class SmartPlaylistParser {
                 : [ruleEntries as Record<string, unknown>];
 
             for (const rule of ruleArray) {
+                const under = rule['@_under'];
                 rules.push({
                     field: String(rule['@_field'] ?? ''),
                     operator: String(rule['@_operator'] ?? ''),
                     value: String(rule['#text'] ?? ''),
+                    ...(under === 'yes' || under === 'no' ? { under } : {}),
                 });
             }
         }

@@ -15,6 +15,8 @@ export interface SmartRule {
     field: string;
     operator: string;
     value: string;
+    /** Genre picked from the tree: with every genre under it ('yes'), or just that one ('no'). */
+    under?: 'yes' | 'no';
 }
 export interface SmartPlaylistDraft {
     matchAny: boolean;
@@ -64,6 +66,11 @@ export const LOVE_VALUES: Option[] = [
 
 export function fieldOf(rule: SmartRule): RuleField {
     return RULE_FIELDS.find((f) => f.id === rule.field) ?? RULE_FIELDS[0];
+}
+
+/** "Genre is" and "is not" are picked from the tree; "contains" is typed. */
+export function picksGenre(rule: SmartRule): boolean {
+    return rule.field === 'genre' && (rule.operator === 'is' || rule.operator === 'isnot');
 }
 
 export function operatorsFor(input: RuleInput): Option[] {
@@ -140,7 +147,8 @@ export function smartPlaylistXml(name: string, draft: SmartPlaylistDraft): strin
     lines.push(`  <match>${draft.matchAny ? 'any' : 'all'}</match>`);
     if (draft.limited) lines.push(`  <limit type="${draft.limitUnit}">${Number(draft.limitValue)}</limit>`);
     for (const rule of draft.rules) {
-        lines.push(`  <rule field="${rule.field}" operator="${rule.operator}">${escapeXml(rule.value.trim())}</rule>`);
+        const under = picksGenre(rule) && rule.under ? ` under="${rule.under}"` : '';
+        lines.push(`  <rule field="${rule.field}" operator="${rule.operator}"${under}>${escapeXml(rule.value.trim())}</rule>`);
     }
     lines.push('</smartplaylist>');
     return lines.join('\n');

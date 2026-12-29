@@ -24,6 +24,8 @@
             </h1>
         } @else if (view.kind === 'folder') {
             <h1 class="m-title m-title--small">{{ $any(view).folder.name }}</h1>
+        } @else if (view.kind === 'genre-edit') {
+            <h1 class="m-title m-title--small">Genre tree</h1>
         } @else if (view.kind === 'search') {
             <div class="m-search">
                 <input
@@ -292,17 +294,9 @@
                                 ></app-mobile-track-list>
                             }
                         </div>
-                        <div class="m-layer" [class.is-on]="libraryTab === 'genres'">
+                        <div class="m-layer m-layer--column" [class.is-on]="libraryTab === 'genres'">
                             @if (visitedTabs.has('genres')) {
-                                <cdk-virtual-scroll-viewport class="m-scroll" appKeepScroll="library/genres" [itemSize]="rowHeight" [minBufferPx]="600" [maxBufferPx]="1200">
-                                    <button *cdkVirtualFor="let g of library.genres; trackBy: trackGenre" class="m-row m-row--fixed" (click)="openGenre(g)">
-                                        <div class="m-avatar m-avatar--square" [style]="genreStyle(g.displayName)"></div>
-                                        <div class="m-row__text"><div class="m-row__title">{{ g.displayName }}</div></div>
-                                    </button>
-                                    @if (library.genres.length === 0) {
-                                        <div class="m-empty">No genres</div>
-                                    }
-                                </cdk-virtual-scroll-viewport>
+                                <app-mobile-genre-list (pick)="openGenre($event)" (edit)="push({ kind: 'genre-edit' })"></app-mobile-genre-list>
                             }
                         </div>
                         <div class="m-layer m-layer--column" [class.is-on]="libraryTab === 'folders'">
@@ -398,15 +392,22 @@
                     <app-mobile-track-list
                         [scrollKey]="pageKey"
                         [tracks]="$any(view).tracks"
-                        [subtitle]="trackArtistAlbum"
+                        [subtitle]="trackArtistGenre"
                         [cover]="trackCover"
                         (play)="playListAsync($any(view).tracks, $event)"
                         (menu)="openMenu($event, $any(view).tracks)"
                     >
                         <div class="m-hero">
-                            <div class="m-hero__art m-hero__art--icon" [style]="genreStyle($any(view).genre.displayName)"></div>
+                            <div class="m-hero__art m-hero__art--icon" [style]="genrePage?.style"></div>
                             <div class="m-hero__text">
-                                <h2 class="m-hero__title">{{ $any(view).genre.displayName }}</h2>
+                                @if (genrePage?.trail?.length) {
+                                    <nav class="m-trail" aria-label="Where this genre sits">
+                                        @for (name of genrePage!.trail; track name) {
+                                            <button (click)="switchGenre(name)">{{ name }}<i icon="right"></i></button>
+                                        }
+                                    </nav>
+                                }
+                                <h2 class="m-hero__title" dir="auto">{{ $any(view).name }}</h2>
                                 <div class="m-hero__meta">Genre · {{ trackCountLabel($any(view).tracks.length) }}</div>
                                 <div class="m-hero__actions">
                                     <span class="m-header__spacer"></span>
@@ -415,7 +416,18 @@
                                 </div>
                             </div>
                         </div>
+                        @if (genrePage?.kinds?.length) {
+                            <div class="m-kinds" role="group" [attr.aria-label]="'Kinds of ' + genrePage!.base">
+                                <button [class.is-on]="$any(view).name === genrePage!.base" [attr.aria-pressed]="$any(view).name === genrePage!.base" (click)="switchGenre(genrePage!.base)">All</button>
+                                @for (name of genrePage!.kinds; track name) {
+                                    <button dir="auto" [class.is-on]="$any(view).name === name" [attr.aria-pressed]="$any(view).name === name" (click)="switchGenre(name)">{{ name }}</button>
+                                }
+                            </div>
+                        }
                     </app-mobile-track-list>
+                }
+                @case ('genre-edit') {
+                    <app-mobile-genre-edit [scrollKey]="pageKey" (moved)="onGenreMoved($event)"></app-mobile-genre-edit>
                 }
                 @case ('folder') {
                     <ng-container *ngTemplateOutlet="folderBody; context: { $implicit: $any(view).folder, scrollKey: pageKey }"></ng-container>

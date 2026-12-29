@@ -41,6 +41,8 @@ export interface SongStat extends Totals {
     /** Which album and artist entries the song counts toward (AlbumStat.key, ArtistStat.key). */
     albumKey: string;
     artistKey: string;
+    /** As stored: ;Rock;;Indie; */
+    genres: string;
 }
 
 export interface AlbumStat extends Totals {
@@ -202,7 +204,7 @@ export function buildStatsReport(rows: SongTotalsRow[]): StatsReport {
         const albumKey = `${album.toLowerCase()}|${albumArtist.toLowerCase()}`;
         const artistName = creditedArtist(r);
         const artistKey = artistName.toLowerCase();
-        songs.push({ path: r.path, song: songName(r), album, artist: albumArtist, albumKey, artistKey, ...totals });
+        songs.push({ path: r.path, song: songName(r), album, artist: albumArtist, albumKey, artistKey, genres: r.genres, ...totals });
         playtimeMs += r.playtimeMs;
         plays += r.plays;
 

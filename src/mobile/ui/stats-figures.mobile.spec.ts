@@ -1,5 +1,6 @@
 import { StatsExtras, StatsReport } from '../../app/services/play-history/play-stats';
-import { changeLine, clockChart, EMPTY_REPORT, genrePieces, percentOf, weekChart } from './stats-figures';
+import { changeLine, clockChart, EMPTY_REPORT, genrePieces, percentOf, weekChart, withGenreTree } from './stats-figures';
+import { GenreTree } from './genre-tree';
 
 const HOUR = 3_600_000;
 const extras = (more: Partial<StatsExtras>): StatsExtras => ({ weekdayMs: [], weekdayCount: [], hourMs: [], ...more }) as StatsExtras;
@@ -41,5 +42,21 @@ describe('Stats figures', () => {
         expect(genrePieces(report({ mainGenres: genres.slice(0, 2), playtimeMs: 2 * HOUR }), new Map()).length).toBe(2);
         expect(percentOf(HOUR, report({ playtimeMs: 4 * HOUR }))).toBe('25%');
         expect(percentOf(HOUR, EMPTY_REPORT)).toBe('–');
+    });
+
+    it('counts genres by their place in the tree', () => {
+        const song = (genres: string, hours: number): never => ({ genres, playtimeMs: hours * HOUR, plays: hours }) as never;
+        const songs = [song(';Rap;;Pop;', 3), song(';Hip Hop;', 2), song(';Trap;', 1), song('', 4)];
+        const tree = new GenreTree([';Rap;', ';Trap;', ';Pop;', ''].map((genres, i) => ({ path: String(i), genres })));
+        const r = withGenreTree(report({ songs, playtimeMs: 10 * HOUR }), tree);
+        expect(r.genres.map((g) => [g.genre, g.playtimeMs / HOUR])).toEqual([
+            ['Hip-Hop', 6],
+            ['Pop', 3],
+            ['Trap', 1],
+        ]);
+        expect(r.mainGenres.map((g) => g.genre)).toEqual(['Hip-Hop', 'Not placed yet']);
+        const [hipHop, other] = genrePieces(r, new Map(), tree);
+        expect(hipHop.kinds.map((k) => k.name)).toEqual(['Just Hip-Hop', 'Trap']);
+        expect(other.kinds.map((k) => k.name)).toEqual(['Not placed yet']);
     });
 });

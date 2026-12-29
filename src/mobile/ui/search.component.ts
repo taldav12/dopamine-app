@@ -2,11 +2,11 @@ import { ScrollingModule } from '@angular/cdk/scrolling';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, EventEmitter, Input, NgZone, OnInit, Output } from '@angular/core';
 import { AlbumModel } from '../../app/services/album/album-model';
-import { GenreModel } from '../../app/services/genre/genre-model';
 import { PlaylistModel } from '../../app/services/playlist/playlist-model';
 import { TrackModel } from '../../app/services/track/track-model';
 import { MobileAlbumArtComponent } from './album-art.component';
-import { genreIconStyle } from './genre-icons';
+import { GenreTreeService } from './genre-tree.service';
+import { GenreNode, trailOf } from './genre-tree';
 import { IconComponent } from './icon.component';
 import { KeepScrollDirective } from './keep-scroll.directive';
 import { LibrarySearchService, SearchResults } from './library-search.service';
@@ -23,7 +23,7 @@ export type SearchHit =
     | { kind: 'album'; album: AlbumModel }
     | { kind: 'playlist'; playlist: PlaylistModel }
     | { kind: 'favorites' }
-    | { kind: 'genre'; genre: GenreModel };
+    | { kind: 'genre'; genre: GenreNode };
 
 interface Row {
     id: string;
@@ -164,7 +164,7 @@ const SHOWN_SONGS = 5;
                         <app-mobile-playlist-art class="m-avatar m-avatar--square m-avatar--art" kind="favorites"></app-mobile-playlist-art>
                     }
                     @case ('genre') {
-                        <div class="m-avatar m-avatar--square" [style]="genreStyle(r.title)"></div>
+                        <div class="m-avatar m-avatar--square" [style]="genres.style($any(r.hit).genre)"></div>
                     }
                 }
                 <div class="m-row__text">
@@ -201,10 +201,10 @@ export class MobileSearchComponent implements OnInit {
     ];
     public readonly shownSongs: number = SHOWN_SONGS;
     public readonly rowHeight: number = ROWS.row;
-    public genreStyle = genreIconStyle;
 
     public constructor(
         public library: MobileLibraryService,
+        public genres: GenreTreeService,
         private finder: LibrarySearchService,
         private host: ElementRef<HTMLElement>,
         private zone: NgZone,
@@ -293,7 +293,22 @@ export class MobileSearchComponent implements OnInit {
                         : { id: p.path, title: p.name, sub: this.playlistSub(p), hit: { kind: 'playlist', playlist: p } },
                 );
             case 'genres':
-                return from.genres.map((genre) => ({ id: genre.name, title: genre.displayName, sub: '', hit: { kind: 'genre', genre } }));
+                return from.genres.map((genre) => ({
+                    id: genre.name,
+                    title: genre.name,
+                    sub: [
+                        songs(genre.paths.size),
+                        ...(genre.up
+                            ? [
+                                  `in ${trailOf(genre)
+                                      .slice(0, -1)
+                                      .map((n) => n.name)
+                                      .join(' › ')}`,
+                              ]
+                            : []),
+                    ].join(' · '),
+                    hit: { kind: 'genre', genre },
+                }));
         }
     }
 
