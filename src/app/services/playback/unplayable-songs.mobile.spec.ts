@@ -21,6 +21,11 @@ function song(path: string): TrackModel {
 
 const logger = { info: (): void => undefined, warn: (): void => undefined, error: (e: Error): void => fail(e) } as never;
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
+/** Waits for it to come true (a slow machine can take long over it), then for anything that would wrongly follow. */
+async function until(done: () => boolean): Promise<void> {
+    for (const start = Date.now(); !done() && Date.now() - start < 4000; ) await settle();
+    await settle();
+}
 
 describe('Songs that cannot be played', () => {
     let broken: string[];
@@ -83,7 +88,7 @@ describe('Songs that cannot be played', () => {
     it('goes on to the next song that works, and leaves the broken ones out of the stats', async () => {
         broken = ['b', 'c'];
         await service.enqueueAndPlayTracksAsync(['b', 'c', 'd'].map(song));
-        await settle();
+        await until(() => service.currentTrack?.path === 'd' && skipped.length === 2);
         expect(service.currentTrack?.path).toBe('d');
         expect(service.isPlaying).toBe(true);
         expect(skipped).toEqual(['b', 'c']);
@@ -94,7 +99,7 @@ describe('Songs that cannot be played', () => {
     it('stops with a message when the only song is broken', async () => {
         broken = ['a'];
         await service.enqueueAndPlayTracksAsync([song('a')]);
-        await settle();
+        await until(() => dialogs > 0);
         expect(service.isPlaying).toBe(false);
         expect(played).toEqual(['a']);
         expect(skipped).toEqual([]);
@@ -104,8 +109,7 @@ describe('Songs that cannot be played', () => {
     it('stops after ten in a row instead of going round for ever', async () => {
         broken = Array.from({ length: 30 }, (_, i) => `x${i}`);
         await service.enqueueAndPlayTracksAsync(broken.map(song));
-        await settle();
-        await settle();
+        await until(() => dialogs > 0);
         expect(service.isPlaying).toBe(false);
         expect(played.length).toBe(10);
         expect(dialogs).toBe(1);
