@@ -166,9 +166,12 @@ export interface DopamineNativePlugin {
     playerGetQueue(): Promise<{ paths: string[]; index: number }>;
     /**
      * The lyrics file (.lrc) next to a song. needsAccess: Android doesn't let the app look in the
-     * song's folder until the user picks it once (pickLyricsFolder).
+     * song's folder until the user picks it once (pickLyricsFolder). Without a file, the lyrics in
+     * the song's own tags (fromTags).
      */
-    readLyricsFile(options: { path: string }): Promise<{ text?: string; needsAccess?: boolean }>;
+    readLyricsFile(options: { path: string }): Promise<{ text?: string; fromTags?: boolean; needsAccess?: boolean }>;
+    /** The same for several songs, in the order they were asked for. */
+    readLyricsOfSongs(options: { paths: string[] }): Promise<{ songs: Array<{ text?: string; fromTags?: boolean }> }>;
     /** Folders the app may read lyrics files from, as paths. */
     getLyricsFolders(): Promise<{ folders: string[] }>;
     /** Asks the user to pick their music folder, which Android then lets the app read. */

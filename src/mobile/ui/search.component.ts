@@ -10,12 +10,14 @@ import { GenreNode, trailOf } from './genre-tree';
 import { IconComponent } from './icon.component';
 import { KeepScrollDirective } from './keep-scroll.directive';
 import { LibrarySearchService, SearchResults } from './library-search.service';
+import { LyricsLibraryService } from './lyrics-library.service';
+import { LyricMatch } from './lyrics-search';
 import { MobileArtist, MobileLibraryService } from './mobile-library.service';
 import { MobilePlaylistArtComponent } from './playlist-art.component';
 import { ROWS } from './text-scale';
 import { MobileTrackListComponent, TrackMenuRequest } from './track-list.component';
 
-export type SearchScope = 'all' | keyof SearchResults;
+export type SearchScope = 'all' | 'lyrics' | keyof SearchResults;
 
 /** Something found that has a page of its own. */
 export type SearchHit =
@@ -33,15 +35,22 @@ interface Row {
 }
 
 interface Section {
-    scope: Exclude<SearchScope, 'all' | 'songs'>;
+    scope: Exclude<SearchScope, 'all' | 'songs' | 'lyrics'>;
     title: string;
     total: number;
     rows: Row[];
 }
 
+interface FoundByLyrics {
+    tracks: TrackModel[];
+    first: TrackModel[];
+    line: (t: TrackModel) => LyricMatch | undefined;
+}
+
 /** How many of each kind show under All, before "See all". */
 const SHOWN = 3;
 const SHOWN_SONGS = 5;
+const SHOWN_LYRICS = 5;
 
 /** Search results: a few of everything under All, or the full list of one kind. The search box is in the page's header. */
 @Component({
@@ -64,8 +73,22 @@ const SHOWN_SONGS = 5;
                 </button>
             }
         </div>
+        @if (scope === 'lyrics' || (scope === 'all' && query.trim() && nothing)) {
+            @if (lyrics.isCollecting) {
+                <div class="m-collecting">
+                    <i icon="lyrics"></i>
+                    <div class="m-collecting__text">
+                        <div>Still collecting lyrics</div>
+                        <div class="m-collecting__sub">
+                            {{ lyrics.progress.checked.toLocaleString() }} of {{ lyrics.progress.total.toLocaleString() }} songs checked
+                        </div>
+                        <div class="m-collecting__bar"><div [style.width.%]="(100 * lyrics.progress.checked) / lyrics.progress.total"></div></div>
+                    </div>
+                </div>
+            }
+        }
         @if (!query.trim()) {
-            <div class="m-empty">Search your songs, albums, artists, playlists and genres.</div>
+            <div class="m-empty">Search your songs, albums, artists, playlists and genres, or type a line you remember.</div>
         } @else if (scope === 'songs' && results.songs.length > 0) {
             <app-mobile-track-list
                 [scrollKey]="resultsKey"
@@ -75,7 +98,17 @@ const SHOWN_SONGS = 5;
                 (play)="play.emit({ tracks: results.songs, index: $event })"
                 (menu)="menu.emit({ request: $event, tracks: results.songs })"
             ></app-mobile-track-list>
-        } @else if (scope !== 'all' && scope !== 'songs' && rowsOf(scope).length > 0) {
+        } @else if (scope === 'lyrics' && found.tracks.length > 0) {
+            <app-mobile-track-list
+                [scrollKey]="resultsKey"
+                [tracks]="found.tracks"
+                [subtitle]="artistAndAlbum"
+                [cover]="cover"
+                [lyric]="found.line"
+                (play)="play.emit({ tracks: found.tracks, index: $event })"
+                (menu)="menu.emit({ request: $event, tracks: found.tracks })"
+            ></app-mobile-track-list>
+        } @else if (scope !== 'all' && scope !== 'songs' && scope !== 'lyrics' && rowsOf(scope).length > 0) {
             <cdk-virtual-scroll-viewport
                 class="m-scroll"
                 [appKeepScroll]="resultsKey"
@@ -87,7 +120,7 @@ const SHOWN_SONGS = 5;
                     <ng-container *ngTemplateOutlet="row; context: { $implicit: r }"></ng-container>
                 </ng-container>
             </cdk-virtual-scroll-viewport>
-        } @else if (scope === 'all' && (sections.length > 0 || results.songs.length > 0)) {
+        } @else if (scope === 'all' && !nothing) {
             <div class="m-scroll" [appKeepScroll]="resultsKey">
                 @for (s of sections; track s.scope) {
                     @if (s.scope === 'playlists') {
@@ -131,6 +164,23 @@ const SHOWN_SONGS = 5;
                     [cover]="cover"
                     (play)="play.emit({ tracks: results.songs, index: $event })"
                     (menu)="menu.emit({ request: $event, tracks: results.songs })"
+                ></app-mobile-track-list>
+            }
+            @if (found.tracks.length > 0) {
+                <div class="m-found__head">
+                    <h2>Lyrics</h2>
+                    @if (found.tracks.length > shownLyrics) {
+                        <button class="m-textbtn" (click)="show('lyrics')">See all {{ found.tracks.length }}</button>
+                    }
+                </div>
+                <app-mobile-track-list
+                    [tracks]="found.first"
+                    [plain]="true"
+                    [subtitle]="artistAndAlbum"
+                    [cover]="cover"
+                    [lyric]="found.line"
+                    (play)="play.emit({ tracks: found.tracks, index: $event })"
+                    (menu)="menu.emit({ request: $event, tracks: found.tracks })"
                 ></app-mobile-track-list>
             }
         </ng-template>
@@ -194,18 +244,21 @@ export class MobileSearchComponent implements OnInit {
     public readonly scopes: ReadonlyArray<{ id: SearchScope; label: string }> = [
         { id: 'all', label: 'All' },
         { id: 'songs', label: 'Songs' },
+        { id: 'lyrics', label: 'Lyrics' },
         { id: 'albums', label: 'Albums' },
         { id: 'artists', label: 'Artists' },
         { id: 'playlists', label: 'Playlists' },
         { id: 'genres', label: 'Genres' },
     ];
     public readonly shownSongs: number = SHOWN_SONGS;
+    public readonly shownLyrics: number = SHOWN_LYRICS;
     public readonly rowHeight: number = ROWS.row;
 
     public constructor(
         public library: MobileLibraryService,
         public genres: GenreTreeService,
         private finder: LibrarySearchService,
+        public lyrics: LyricsLibraryService,
         private host: ElementRef<HTMLElement>,
         private zone: NgZone,
     ) {}
@@ -251,10 +304,26 @@ export class MobileSearchComponent implements OnInit {
                 section('playlists', 'Playlists'),
                 section('genres', 'Genres'),
             ];
-            const any = from.songs.length > 0 || sections.some((s) => s.total > 0);
-            this.memo = { from, sections: any ? sections : [], firstSongs: from.songs.slice(0, SHOWN_SONGS), rows };
+            this.memo = { from, sections, firstSongs: from.songs.slice(0, SHOWN_SONGS), rows };
         }
         return this.memo;
+    }
+
+    /** Songs with the typed words in their lyrics, and the line to show under each. */
+    private lyricMemo?: { from: unknown; found: FoundByLyrics };
+    public get found(): FoundByLyrics {
+        const from = this.lyrics.search(this.query);
+        if (this.lyricMemo?.from !== from) {
+            const lines = new Map(from.map((h) => [h.song.path, h]));
+            const tracks = from.map((h) => h.song);
+            this.lyricMemo = { from, found: { tracks, first: tracks.slice(0, SHOWN_LYRICS), line: (t) => lines.get(t.path)?.match } };
+        }
+        return this.lyricMemo.found;
+    }
+
+    /** All has nothing to show. */
+    public get nothing(): boolean {
+        return this.results.songs.length === 0 && this.found.tracks.length === 0 && this.sections.every((s) => s.total === 0);
     }
 
     public get sections(): Section[] {

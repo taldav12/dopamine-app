@@ -165,6 +165,42 @@ app-mobile-search {
     }
 }
 
+// Search: how far along the lyrics are.
+.m-collecting {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 8px 16px;
+    padding: 12px 16px;
+    border-radius: 20px;
+    background: var(--m-card);
+    > i {
+        font-size: 24px;
+        color: var(--m-text2);
+    }
+}
+.m-collecting__text {
+    flex: 1;
+    min-width: 0;
+}
+.m-collecting__sub {
+    font-size: 14px;
+    color: var(--m-text2);
+}
+.m-collecting__bar {
+    height: 4px;
+    margin-top: 8px;
+    border-radius: 2px;
+    overflow: hidden;
+    background: var(--m-card-hi);
+    div {
+        height: 100%;
+        border-radius: 2px;
+        background: var(--m-accent);
+    }
+}
+
 // Plain tabs (Library, and the lists in Stats). All tabs in a row are equally wide, so the
 // line under the open one slides with a transform alone.
 .m-tabs {

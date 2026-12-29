@@ -388,8 +388,12 @@ export class DopamineNativeWeb extends WebPlugin {
     // Lyrics files: Golden Hour has one. Like a phone, the Music folder has to be allowed first
     // (browser tests can set lyricsFolders to skip that).
     public lyricsFolders: string[] = [];
+    /** Browser tests: lyrics inside the songs themselves, by file name. */
+    public taggedLyrics: Record<string, string> = {};
 
-    public async readLyricsFile(o: { path: string }): Promise<{ text?: string; needsAccess?: boolean }> {
+    public async readLyricsFile(o: { path: string }): Promise<{ text?: string; fromTags?: boolean; needsAccess?: boolean }> {
+        const words = this.taggedLyrics[o.path.substring(o.path.lastIndexOf('/') + 1)];
+        if (words) return { text: words, fromTags: true, needsAccess: false };
         if (!this.lyricsFolders.some((f) => o.path.startsWith(f + '/'))) return { needsAccess: true };
         if (!o.path.endsWith('Golden Hour.mp3')) return {};
         const lines = [
@@ -399,6 +403,10 @@ export class DopamineNativeWeb extends WebPlugin {
         ];
         const lrc = ['[ar:Ara Okafor]', '[ti:Golden Hour]', '[00:00.00]', ...lines.map((l, i) => `[00:${String(4 + i * 4).padStart(2, '0')}.50]${l}`)];
         return { text: lrc.join('\n') };
+    }
+
+    public async readLyricsOfSongs(o: { paths: string[] }): Promise<{ songs: Array<{ text?: string; fromTags?: boolean }> }> {
+        return { songs: await Promise.all(o.paths.map((path) => this.readLyricsFile({ path }))) };
     }
 
     public async getLyricsFolders(): Promise<{ folders: string[] }> {

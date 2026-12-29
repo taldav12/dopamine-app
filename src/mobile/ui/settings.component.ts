@@ -2,6 +2,7 @@ import { Component, EventEmitter, OnDestroy, OnInit, Output } from '@angular/cor
 import { Subscription } from 'rxjs';
 import { SettingsBase } from '../../app/common/settings/settings.base';
 import { IndexingService } from '../../app/services/indexing/indexing.service';
+import { LyricsLibraryService } from './lyrics-library.service';
 import { MobileLyricsService } from './mobile-lyrics.service';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { MetadataLookupService } from './metadata-lookup.service';
@@ -67,14 +68,6 @@ import { SheetDirective } from './sheet.directive';
                     </div>
                     <i icon="right" class="m-set__chevron"></i>
                 </button>
-                <button class="m-set m-set--action" (click)="lyricsFolderAsync()">
-                    <i icon="lyrics"></i>
-                    <div class="m-set__text">
-                        <div>Lyrics files (.lrc)</div>
-                        <div class="m-set__sub">{{ lyricsFoldersSummary }}</div>
-                    </div>
-                    <i icon="right" class="m-set__chevron"></i>
-                </button>
                 <label class="m-set">
                     <i icon="volume"></i>
                     <div class="m-set__text">
@@ -99,6 +92,38 @@ import { SheetDirective } from './sheet.directive';
                         class="m-switch"
                         [checked]="mobile.artColors"
                         (change)="mobile.artColors = $any($event.target).checked"
+                    />
+                </label>
+            </div>
+
+            <h2>Lyrics</h2>
+            <div class="m-setgroup">
+                <div class="m-set">
+                    <i icon="lyrics"></i>
+                    <div class="m-set__text">
+                        <div>Lyrics saved for search</div>
+                        <div class="m-set__sub">{{ lyricsSummary }}</div>
+                    </div>
+                </div>
+                <button class="m-set m-set--action" (click)="lyricsFolderAsync()">
+                    <i icon="folder-open"></i>
+                    <div class="m-set__text">
+                        <div>Lyrics files (.lrc)</div>
+                        <div class="m-set__sub">{{ lyricsFoldersSummary }}</div>
+                    </div>
+                    <i icon="right" class="m-set__chevron"></i>
+                </button>
+                <label class="m-set">
+                    <i icon="download"></i>
+                    <div class="m-set__text">
+                        <div>Find missing lyrics online</div>
+                        <div class="m-set__sub">{{ mobile.findLyricsOnline ? 'From LRCLIB, by title and artist' : 'Only lyrics from your files' }}</div>
+                    </div>
+                    <input
+                        type="checkbox"
+                        class="m-switch"
+                        [checked]="mobile.findLyricsOnline"
+                        (change)="setFindLyrics($any($event.target).checked)"
                     />
                 </label>
             </div>
@@ -268,7 +293,7 @@ import { SheetDirective } from './sheet.directive';
                     <i icon="wifi"></i>
                     <div class="m-set__text">
                         <div>Wi-Fi only</div>
-                        <div class="m-set__sub">Never use mobile data for these</div>
+                        <div class="m-set__sub">Covers, lyrics and song info wait for Wi-Fi</div>
                     </div>
                     <input
                         type="checkbox"
@@ -390,6 +415,7 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
         private backups: BackupService,
         private carLibrary: CarLibraryService,
         private lyrics: MobileLyricsService,
+        private savedLyrics: LyricsLibraryService,
         private favoritesKeeper: FavoritesKeeperService,
     ) {}
 
@@ -399,6 +425,17 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
         this.toast.emit(
             count === 0 ? 'No missing favorites found' : count === 1 ? 'Brought back 1 favorite' : `Brought back ${count} favorites`,
         );
+    }
+
+    public get lyricsSummary(): string {
+        const { withLyrics, checked, total } = this.savedLyrics.progress;
+        const have = `${withLyrics.toLocaleString()} of ${total.toLocaleString()} songs`;
+        return this.savedLyrics.isCollecting ? `${have}, ${(total - checked).toLocaleString()} still to check` : have;
+    }
+
+    public setFindLyrics(v: boolean): void {
+        this.mobile.findLyricsOnline = v;
+        if (v) this.savedLyrics.collectSoon(0);
     }
 
     public lyricsFolders: string[] = [];
@@ -452,6 +489,7 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
         this.opacity = this.mobile.widgetOpacity;
         this.crossfadeSeconds = this.mobile.crossfadeSeconds;
         this.refreshPending();
+        void this.savedLyrics.loadAsync();
         this.subscriptions.add(this.lookup.progress$.subscribe((p) => (this.lookupStatus = p)));
         this.subscriptions.add(this.lookup.applied$.subscribe(() => this.refreshPending()));
         this.subscriptions.add(this.indexing.indexingFinished$.subscribe(() => this.refreshPending()));

@@ -71,11 +71,15 @@ jobs:
                   # Songs with several genres, as separate values (Android itself reports only one of them).
                   pip install -q mutagen
                   python3 - <<'PY'
-                  from mutagen.id3 import ID3, TCON
+                  from mutagen.id3 import ID3, TCON, USLT
                   for name, genres in (("Low Tide", ["Rock", "Indie", "Folk"]), ("Golden Hour", ["Indie; Folk"])):
                       tags = ID3(f"songs/{name}.mp3")
                       tags.setall("TCON", [TCON(encoding=3, text=genres)])
                       tags.save()
+                  # Lyrics inside a song (made up), to find it by.
+                  tags = ID3("songs/Low Tide.mp3")
+                  tags.add(USLT(encoding=1, lang="eng", desc="", text="The harbor lamps are counting boats\nAnd every window hums a little"))
+                  tags.save()
                   PY
                   ls -la songs
 
