@@ -56,7 +56,8 @@ shot 01b-genres
 tapText "Folk" 3
 shot 01c-genre-folk
 adb shell input keyevent KEYCODE_BACK; sleep 2
-tapText "albums" 2
+tap 154 786 2
+tap 141 86 2
 
 tap 303 302 3
 shot 02-album
@@ -188,27 +189,23 @@ nearEnd() {
   done
   adb shell dumpsys media_session | grep -E "description=|state=PlaybackState" | head -2 | cut -c1-110 >> $OUT/crossfade-session.txt
 }
-adb shell am force-stop $PKG; sleep 2 # starts on Home, paused: the screen can only be read while nothing moves
+# Everything by position: the screen can't be read reliably here.
+adb shell am force-stop $PKG; sleep 2
 adb shell am start -n $PKG/.MainActivity; sleep 12
-tapText "Settings" 3
-for i in 1 2 3 4 5; do
-  tapText "Crossfade" 3 && break
-  adb shell input swipe $(px 200) $(px 600) $(px 200) $(px 400) 600; sleep 2
-done
+tap 360 786 3
+tap 200 511 3
 shot 17-crossfade-setting
-tapText "Library" 3
-tapText "albums" 3
-tapText "Shrek" 4
-tapText "Play" 4
+tap 154 786 3
+tap 141 86 3
+tap 303 212 4
+tap 368 410 4
 tap 180 725 3
 nearEnd album
-adb shell cmd media_session dispatch pause; sleep 1
 adb shell input keyevent KEYCODE_BACK; sleep 2
-tapText "Settings" 3
-tapText "Keep albums as recorded" 3
+tap 360 786 3
+tap 200 623 3
 shot 17b-crossfade-albums-too
 tap 180 725 3
-adb shell cmd media_session dispatch play; sleep 1
 nearEnd blend
 nearEnd pause
 adb shell input keyevent KEYCODE_BACK; sleep 2
