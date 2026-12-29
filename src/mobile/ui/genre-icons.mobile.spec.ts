@@ -79,8 +79,9 @@ describe('genreIcon', () => {
         }
     });
 
-    it('gives Reggae, Folk, Singer-Songwriter and Psychedelia their own pictures', () => {
+    it('gives Dance, Reggae, Folk, Singer-Songwriter and Psychedelia their own pictures', () => {
         expect(genreIcon('Reggae').image).toBe('assets/images/genres/reggae.jpg');
+        expect(genreIcon('Dance').image).toBe('assets/images/genres/dance.jpg');
         expect(genreIcon('Folk').image).toBe('assets/images/genres/folk.jpg');
         expect(genreIcon('Psychedelia').image).toBe('assets/images/genres/psychedelia.jpg');
         expect(genreIcon('Psychedelic Rock')).toBe(genreIcon('Psychedelia'));
