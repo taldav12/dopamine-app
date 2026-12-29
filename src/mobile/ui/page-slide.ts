@@ -8,8 +8,9 @@ let finish: (() => void) | undefined;
  * everything to the left (the new page comes in from the right), going back moves everything to
  * the right again. Call this just before switching pages. A still copy of the page being left
  * slides out while the real new page slides in beside it; the bottom bar and mini player stay put.
+ * `arrived` runs once the new page is in place, unless another slide cuts this one short.
  */
-export function slidePages(zone: NgZone, direction: 'open' | 'back'): void {
+export function slidePages(zone: NgZone, direction: 'open' | 'back', arrived?: () => void): void {
     // Pages switched quickly one after another: the earlier slide ends at once.
     finish?.();
     const app = document.querySelector<HTMLElement>('.m-app');
@@ -50,7 +51,10 @@ export function slidePages(zone: NgZone, direction: 'open' | 'back'): void {
             0,
             1,
             fade ? 180 : 380,
-            () => finish?.(),
+            () => {
+                finish?.();
+                arrived?.();
+            },
         );
         finish = () => {
             finish = undefined;

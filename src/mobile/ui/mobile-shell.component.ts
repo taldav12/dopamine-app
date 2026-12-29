@@ -421,9 +421,9 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public openSearch(): void {
         this.search = '';
         this.searchScope = 'all';
-        this.push({ kind: 'search' });
-        // Once the box is on the page, so the keyboard comes up with it.
-        setTimeout(() => this.searchInput?.nativeElement.focus(), 60);
+        // The keyboard comes up once the page is in place. Any earlier, the browser scrolls sideways
+        // to the box while it's still sliding in, and the keyboard resizes the page mid-slide.
+        this.push({ kind: 'search' }, () => this.searchInput?.nativeElement.focus({ preventScroll: true }));
     }
 
     /** Opens something the search found; Back returns to the results. */
@@ -448,8 +448,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         }
     }
 
-    public push(view: View): void {
-        slidePages(this.zone, 'open');
+    public push(view: View, arrived?: () => void): void {
+        slidePages(this.zone, 'open', arrived);
         this.stacks[this.tab] = [...this.stacks[this.tab], view];
         this.scrollMemory.forget(this.pageKey);
         this.pageScrolled = false;
