@@ -126,10 +126,12 @@
                         </div>
                         @if (recaps.cardYear; as year) {
                             <section class="m-recap" [attr.aria-label]="'Your ' + year + ' recap'">
-                                <app-mobile-equalizer class="m-recap__eq" [rows]="10" [columns]="6"></app-mobile-equalizer>
                                 <button class="m-recap__open" (click)="openRecap(year)">
-                                    <span class="m-recap__title">Your {{ year }}<br />recap is here</span>
-                                    <span class="m-recap__watch"><i icon="play"></i>Watch</span>
+                                    <span class="m-recap__text">
+                                        <span class="m-recap__title">Your {{ year }} recap</span>
+                                        <span class="m-recap__watch"><i icon="play"></i>Watch</span>
+                                    </span>
+                                    <app-mobile-equalizer class="m-recap__eq" [rows]="8" [columns]="5"></app-mobile-equalizer>
                                 </button>
                                 <button class="m-iconbtn m-recap__hide" aria-label="Hide this card" (click)="recaps.hideCard()"><i icon="close"></i></button>
                             </section>

@@ -111,37 +111,40 @@
     overflow: hidden;
     background: var(--m-card);
 }
-.m-recap__eq {
-    position: absolute;
-    right: 54px;
-    top: 16px;
-    bottom: 12px;
-    width: 133px;
-    --eq-off: var(--m-card-hi);
-}
 .m-recap__open {
-    position: relative;
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
     justify-content: space-between;
-    gap: 12px;
+    gap: 14px;
     width: 100%;
-    min-height: 128px;
-    padding: 16px 18px;
+    // As tall as the tiles above it.
+    height: calc(52px + 40px * var(--m-ts));
+    // The close button is on the right.
+    padding: 12px 54px 12px 14px;
     text-align: left;
     &:active {
         background: var(--m-hover);
     }
 }
+.m-recap__text {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+}
+// Gives way to the text when that's big.
+.m-recap__eq {
+    flex: 0 1 84px;
+    min-width: 0;
+    overflow: hidden;
+    --eq-col-gap: 4px;
+    --eq-off: var(--m-card-hi);
+}
 .m-recap__title {
     font-size: var(--m-fs-20);
     font-weight: 600;
     line-height: 1.2;
-    // Stays readable where big text reaches the picture.
-    text-shadow:
-        0 0 6px var(--m-card),
-        0 0 6px var(--m-card);
+    white-space: nowrap;
 }
 .m-recap__watch {
     display: flex;
