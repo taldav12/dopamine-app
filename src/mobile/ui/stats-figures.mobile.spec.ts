@@ -37,9 +37,10 @@ describe('Stats figures', () => {
     it('adds the rest of the genres as Other, unless it would read 0%', () => {
         const genre = (name: string, playtimeMs: number): never => ({ genre: name, playtimeMs, plays: 1 }) as never;
         const genres = ['a', 'b', 'c', 'd', 'e', 'f'].map((g) => genre(g, HOUR));
-        const pieces = genrePieces(report({ mainGenres: genres, playtimeMs: 6 * HOUR }), new Map());
+        const pieces = genrePieces(report({ mainGenres: genres, playtimeMs: 6 * HOUR }));
         expect(pieces.map((p) => p.name)).toEqual(['a', 'b', 'c', 'd', 'e', 'Other']);
-        expect(genrePieces(report({ mainGenres: genres.slice(0, 2), playtimeMs: 2 * HOUR }), new Map()).length).toBe(2);
+        expect(genrePieces(report({ mainGenres: genres.slice(0, 2), playtimeMs: 2 * HOUR })).length).toBe(2);
+        expect(pieces.map((p) => p.lit)).toEqual([15, 15, 15, 15, 15, 15]);
         expect(percentOf(HOUR, report({ playtimeMs: 4 * HOUR }))).toBe('25%');
         expect(percentOf(HOUR, EMPTY_REPORT)).toBe('–');
     });
@@ -55,8 +56,33 @@ describe('Stats figures', () => {
             ['Trap', 1],
         ]);
         expect(r.mainGenres.map((g) => g.genre)).toEqual(['Hip-Hop', 'Not placed yet']);
-        const [hipHop, other] = genrePieces(r, new Map(), tree);
+        const [hipHop, other] = genrePieces(r, tree);
         expect(hipHop.kinds.map((k) => k.name)).toEqual(['Just Hip-Hop', 'Trap']);
         expect(other.kinds.map((k) => k.name)).toEqual(['Not placed yet']);
+    });
+
+    it('scales the genre columns to the tallest, with short names and pictures', () => {
+        const genre = (name: string, hours: number): never => ({ genre: name, playtimeMs: hours * HOUR, plays: 1 }) as never;
+        const hours: Array<[string, number]> = [
+            ['Metal', 30],
+            ['Rock', 20],
+            ['R&B, Soul & Funk', 10],
+            ['Pop', 5],
+            ['Punk & Hardcore', 0.1],
+        ];
+        const four: Array<[string, number]> = [
+            ['Jazz', 0.05],
+            ['Blues', 0.05],
+            ['Latin', 0.05],
+            ['Folk', 0.05],
+            ['Not placed yet', 5],
+        ];
+        const all = [...hours, ...four];
+        const playtimeMs = all.reduce((sum, [, h]) => sum + h, 0) * HOUR;
+        const pieces = genrePieces(report({ mainGenres: all.map(([n, h]) => genre(n, h)), playtimeMs }));
+        expect(pieces.map((p) => p.lit)).toEqual([15, 10, 5, 3, 1, 3]);
+        expect(pieces.map((p) => p.label)).toEqual(['Metal', 'Rock', 'R&B', 'Pop', 'Punk', 'Other']);
+        expect(pieces[0].pictures).toEqual(['Metal']);
+        expect(pieces[5].pictures).toEqual(['Jazz', 'Blues', 'Latin', 'Folk']);
     });
 });

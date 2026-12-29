@@ -1,6 +1,5 @@
 import { formatPlaytime, GenreStat, StatsExtras, StatsPeriod, StatsReport } from '../../app/services/play-history/play-stats';
 import { GenreTree, NO_GENRE, NOT_PLACED } from './genre-tree';
-import { splitColors } from './genre-split';
 
 /** How many artists, songs and genres the short lists show. */
 export const TOP = 5;
@@ -38,19 +37,25 @@ export interface ClockChart {
     label: string;
 }
 
-/** One piece of the genre bar. */
+/** Lit blocks in the genre equalizer's tallest column. */
+export const EQ_BLOCKS = 15;
+
+/** One column of the genre equalizer. */
 export interface GenrePiece {
     name: string;
+    /** The name under the column, short enough to fit there. */
+    label: string;
     ms: number;
-    color: string;
+    /** How many of its EQ_BLOCKS are lit. */
+    lit: number;
+    /** The genres whose pictures it shows: its own, or up to four of those in "Other". */
+    pictures: string[];
     /** The genres in it, most listened first: right under the main genre, or the smaller main genres in "Other". */
     kinds: Array<{ name: string; ms: number }>;
 }
 
 /** How many kinds a piece lists by name. */
 const KINDS = 6;
-
-const OTHER_COLOR = '#85858a';
 
 // ---- The period, in words ----
 
@@ -188,14 +193,10 @@ export function withGenreTree(report: StatsReport, tree: GenreTree): StatsReport
     };
 }
 
-/** The genre bar: the top main genres (each song counts once) and the rest. `colors` remembers which color a genre has. */
-export function genrePieces(r: StatsReport, colors: Map<string, string>, tree?: GenreTree): GenrePiece[] {
+/** The genre equalizer: the top main genres (each song counts once) and the rest. */
+export function genrePieces(r: StatsReport, tree?: GenreTree): GenrePiece[] {
     const top = r.mainGenres.slice(0, TOP).filter((g) => g.playtimeMs > 0 && g.genre !== NOT_PLACED);
     if (top.length === 0) return [];
-    const picked = splitColors(
-        top.map((g) => g.genre),
-        colors,
-    );
     const kinds = new Map<string, Map<string, number>>();
     for (const s of tree ? r.songs : []) {
         const { main, kind } = tree!.firstPlace(s.genres);
@@ -204,19 +205,28 @@ export function genrePieces(r: StatsReport, colors: Map<string, string>, tree?: 
         of.set(name, (of.get(name) ?? 0) + s.playtimeMs);
         kinds.set(main, of);
     }
-    const pieces = top.map((g, i) => {
+    const pieces = top.map((g) => {
         const of = [...(kinds.get(g.genre) ?? [])].map(([name, ms]) => ({ name, ms }));
-        // Nothing to open when it's all the main genre itself.
+        // Nothing to show when it's all the main genre itself.
         const split = of.some((k) => k.name !== `Just ${g.genre}`);
-        return { name: g.genre, ms: g.playtimeMs, color: picked[i], kinds: split ? shortened(of) : [] };
+        return { name: g.genre, label: shortName(g.genre), ms: g.playtimeMs, pictures: [g.genre], kinds: split ? shortened(of) : [] };
     });
     const other = r.playtimeMs - top.reduce((sum, g) => sum + g.playtimeMs, 0);
     // Under half a percent it would read "0%".
     if (other > r.playtimeMs / 200) {
         const rest = r.mainGenres.filter((g) => !top.includes(g)).map((g) => ({ name: g.genre, ms: g.playtimeMs }));
-        pieces.push({ name: 'Other', ms: other, color: OTHER_COLOR, kinds: tree ? shortened(rest) : [] });
+        const named = rest.filter((g) => g.name !== NOT_PLACED).map((g) => g.name);
+        // Four make a square; with fewer, the biggest one fills it.
+        const pictures = named.length >= 4 ? named.slice(0, 4) : named.slice(0, 1);
+        pieces.push({ name: 'Other', label: 'Other', ms: other, pictures, kinds: tree ? shortened(rest) : [] });
     }
-    return pieces;
+    const max = Math.max(...pieces.map((p) => p.ms));
+    return pieces.map((p) => ({ ...p, lit: Math.max(1, Math.round((p.ms / max) * EQ_BLOCKS)) }));
+}
+
+/** The first of the names joined in one: "R&B" for "R&B, Soul & Funk". */
+function shortName(genre: string): string {
+    return genre.split(/, | & /)[0];
 }
 
 /** The biggest ones by name, and one line for all the others. */

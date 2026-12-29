@@ -29,6 +29,7 @@ import {
     clockChart,
     DAY_PARTS,
     EMPTY_REPORT,
+    EQ_BLOCKS,
     GenrePiece,
     genrePieces,
     listenedLabel,
@@ -45,6 +46,12 @@ export interface StatsPicks {
     day?: number;
     part?: number;
 }
+
+/** The equalizer's blocks from the bottom up, in the genre pictures' colors: purple, teal, mint. */
+const EQ_COLORS = Array.from({ length: EQ_BLOCKS }, (_, i) => {
+    const at = Math.round((i / (EQ_BLOCKS - 1)) * 200);
+    return at <= 100 ? `color-mix(in srgb, #2cc9d3 ${at}%, #a855f7)` : `color-mix(in srgb, #3bfcab ${at - 100}%, #2cc9d3)`;
+});
 
 /** Card colors already read from photos and covers, by url ('' = couldn't read). */
 const tintCache = new Map<string, string>();
@@ -231,42 +238,47 @@ const tintCache = new Map<string, string>();
                         <h3>Top genres</h3>
                         <button class="s-card__all" (click)="openList.emit('genres')">See all</button>
                     </div>
-                    <div class="s-split" aria-hidden="true">
-                        @for (g of genreSplit; track $index) {
-                            <span [style.flex-grow]="g.ms" [style.background]="g.color"></span>
-                        }
-                    </div>
-                    <div class="s-split-names">
+                    <div class="s-eq" role="group" aria-label="Listening by genre">
                         @for (g of genreSplit; track $index) {
                             <button
-                                [attr.aria-expanded]="g.kinds.length > 0 ? openGenre === g.name : null"
-                                (click)="g.kinds.length > 0 ? (openGenre = openGenre === g.name ? '' : g.name) : openList.emit('genres')"
+                                class="s-eq__col"
+                                [class.is-on]="g === shownGenre"
+                                [attr.aria-pressed]="g === shownGenre"
+                                [attr.aria-label]="g.name + ', ' + percent(g.ms)"
+                                (click)="openGenre = g.name"
                             >
-                                <i class="s-split-dot" [style.background]="g.color"></i>
-                                <span dir="auto">{{ g.name }}</span>
-                                <b>{{ percent(g.ms) }}</b>
-                                <i
-                                    class="s-split-more"
-                                    [class.is-open]="openGenre === g.name"
-                                    [style.visibility]="g.kinds.length > 0 ? null : 'hidden'"
-                                    icon="down"
-                                ></i>
-                            </button>
-                            @if (openGenre === g.name) {
-                                <div class="s-kinds">
-                                    @for (k of g.kinds; track k.name) {
-                                        <div>
-                                            <span dir="auto">{{ k.name }}</span>
-                                            <span class="s-kinds__bar"
-                                                ><span [style.width.%]="share(k.ms, longestKind(g))" [style.background]="g.color"></span
-                                            ></span>
-                                            <b>{{ percent(k.ms) }}</b>
-                                        </div>
+                                <span class="s-eq__bar">
+                                    @for (color of eqColors; track $index) {
+                                        <span [style.background]="$index < g.lit ? color : null"></span>
                                     }
-                                </div>
-                            }
+                                </span>
+                                <span class="s-eq__pic" [class.is-four]="g.pictures.length > 1">
+                                    @for (name of g.pictures; track $index) {
+                                        <span [style]="genreStyle(name)"></span>
+                                    }
+                                </span>
+                                <b>{{ percent(g.ms) }}</b>
+                                <span class="s-eq__name" dir="auto">{{ g.label }}</span>
+                            </button>
                         }
                     </div>
+                    @if (shownGenre; as g) {
+                        <div class="s-kinds" aria-live="polite">
+                            <div class="s-kinds__h">
+                                <span dir="auto">{{ g.name }}</span>
+                                <b>{{ percent(g.ms) }}</b>
+                            </div>
+                            @for (k of g.kinds; track $index) {
+                                <div>
+                                    <span dir="auto">{{ k.name }}</span>
+                                    <span class="s-kinds__bar"><span [style.width.%]="share(k.ms, longestKind(g))"></span></span>
+                                    <b>{{ percent(k.ms) }}</b>
+                                </div>
+                            } @empty {
+                                <div class="s-kinds__none">No smaller genres in your listening</div>
+                            }
+                        </div>
+                    }
                 </section>
             }
 
@@ -705,52 +717,74 @@ const tintCache = new Map<string, string>();
                 color: var(--m-text);
             }
 
-            /* Genres: one bar split by share, then the names. */
-            .s-split {
+            /* Genres: an equalizer on the genre pictures, then what's in the picked one. */
+            .s-eq {
                 display: flex;
-                gap: 2px;
-                height: 44px;
-                margin: 10px 16px 6px;
-                border-radius: 12px;
-                overflow: hidden;
+                justify-content: center;
+                padding: 10px 10px 0;
             }
-            .s-split span {
+            .s-sum .s-eq__col {
                 flex: 1 1 0;
-                min-width: 4px;
-                transition: flex-grow var(--s-move);
-            }
-            .s-split-names button {
                 display: flex;
+                flex-direction: column;
                 align-items: center;
-                gap: 12px;
-                width: 100%;
-                min-height: 50px;
-                padding: 0 12px 0 16px;
-                text-align: left;
+                min-width: 0;
+                max-width: 72px;
+                padding: 6px 3px 8px;
+                border-radius: 14px;
+                text-align: center;
+                transition: background 0.15s;
             }
-            .s-split-names > * + button {
-                box-shadow: inset 0 1px 0 var(--m-line);
-            }
-            .s-split-names button:active {
+            .s-eq__col.is-on {
                 background: var(--m-card-hi);
             }
-            .s-split-more {
-                font-size: 22px;
-                color: var(--m-text2);
-                transition: transform 0.18s;
+            .s-eq__bar {
+                display: flex;
+                flex-direction: column-reverse;
+                gap: 3px;
+                width: 100%;
+                margin-bottom: 8px;
             }
-            .s-split-more.is-open {
-                transform: rotate(180deg);
+            .s-eq__bar span {
+                height: 10px;
+                border-radius: 3px;
+                background: color-mix(in srgb, var(--m-text) 9%, transparent);
+                transition: background var(--s-move);
+            }
+            .s-eq__pic {
+                display: grid;
+                width: 100%;
+                aspect-ratio: 1;
+                border-radius: 10px;
+                overflow: hidden;
+                background: var(--m-card-hi);
+            }
+            .s-eq__pic.is-four {
+                grid-template: 1fr 1fr / 1fr 1fr;
+            }
+            .s-eq__col b {
+                margin-top: 7px;
+                font-size: 16px;
+                font-weight: 600;
+                line-height: 1.2;
+            }
+            .s-eq__name {
+                width: calc(100% + 6px);
+                font-size: 12px;
+                line-height: 1.35;
+                color: var(--m-text2);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
             }
             .s-kinds {
-                padding-bottom: 12px;
+                padding: 14px 16px 6px;
             }
             .s-kinds > div {
                 display: flex;
                 align-items: center;
                 gap: 12px;
                 min-height: 34px;
-                padding: 0 16px 0 40px;
                 font-size: 14px;
             }
             .s-kinds > div > span:first-child {
@@ -760,37 +794,40 @@ const tintCache = new Map<string, string>();
                 text-overflow: ellipsis;
                 white-space: nowrap;
             }
+            .s-kinds > .s-kinds__h {
+                font-size: 16px;
+                font-weight: 600;
+            }
+            .s-kinds > .s-kinds__h > span:first-child {
+                flex: 1;
+                width: auto;
+            }
+            .s-kinds > .s-kinds__none {
+                color: var(--m-text2);
+            }
             .s-kinds__bar {
                 flex: 1;
-                height: 6px;
-                border-radius: 3px;
+                height: 8px;
+                border-radius: 4px;
                 overflow: hidden;
                 background: var(--m-card-hi);
             }
             .s-kinds__bar span {
                 display: block;
                 height: 100%;
-                border-radius: 3px;
+                border-radius: 4px;
+                background: linear-gradient(90deg, #2cc9d3, #3bfcab);
+                transition: width var(--s-move);
             }
             .s-kinds b {
                 flex: none;
                 min-width: 34px;
                 text-align: right;
-                font-weight: 400;
+                font-weight: 500;
                 font-variant-numeric: tabular-nums;
             }
-            .s-split-names .s-split-dot {
-                flex: none;
-                width: 12px;
-                height: 12px;
-                border-radius: 4px;
-            }
-            .s-split-names button > span {
-                flex: 1;
-                min-width: 0;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
+            .s-kinds__h b {
+                font-weight: 600;
             }
 
             /* The most played song, with a big cover. */
@@ -936,6 +973,7 @@ export class MobileStatsSummaryComponent implements OnChanges {
     public readonly newText = newText;
     public readonly genreStyle = genreIconStyle;
     public readonly dayParts = DAY_PARTS;
+    public readonly eqColors = EQ_COLORS;
     /** Morning first, night last. */
     public readonly partOrder = [1, 2, 3, 0];
 
@@ -946,7 +984,7 @@ export class MobileStatsSummaryComponent implements OnChanges {
     public listenedLabel: string = '';
     public genreShare: string = '';
     public genreSplit: GenrePiece[] = [];
-    /** The genre of the bar whose kinds show. */
+    /** The genre tapped in the equalizer; until then, the first one's kinds show. */
     public openGenre: string = '';
     public topArtists: ArtistStat[] = [];
     public topSongs: SongStat[] = [];
@@ -990,7 +1028,7 @@ export class MobileStatsSummaryComponent implements OnChanges {
         this.topSongs = r.songs.slice(0, TOP);
         this.topArtist = r.artists[0];
         this.topGenre = r.mainGenres[0]?.genre ?? '–';
-        this.genreSplit = genrePieces(r, this.media.genreColors, this.genres.tree);
+        this.genreSplit = genrePieces(r, this.genres.tree);
         this.genreShare = r.mainGenres.length > 0 ? `${this.percent(r.mainGenres[0].playtimeMs)} of listening` : '';
         this.change = changeLine(r, this.extras, this.period).long;
         this.listenedLabel = listenedLabel(this.period);
@@ -1021,6 +1059,10 @@ export class MobileStatsSummaryComponent implements OnChanges {
     /** A bar's length in percent of the longest one. */
     public share(value: number, max: number): number {
         return max > 0 ? Math.max(2, Math.round((value / max) * 100)) : 0;
+    }
+
+    public get shownGenre(): GenrePiece | undefined {
+        return this.genreSplit.find((g) => g.name === this.openGenre) ?? this.genreSplit[0];
     }
 
     public longestKind(g: GenrePiece): number {
