@@ -1,4 +1,4 @@
-import { Component, EventEmitter, NgZone, OnDestroy, OnInit, Output } from '@angular/core';
+import { Component, EventEmitter, Input, NgZone, OnDestroy, OnInit, Output } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { PlayHistoryService } from '../../app/services/play-history/play-history.service';
 import {
@@ -26,6 +26,7 @@ import { MobileLibraryService } from './mobile-library.service';
 import { genreIconStyle } from './genre-icons';
 import { topOf } from './genre-tree';
 import { GenreTreeService } from './genre-tree.service';
+import { EqualizerComponent } from './equalizer.component';
 import { IconComponent } from './icon.component';
 import { EMPTY_REPORT, periodFileLabel, periodName, playsText, TOP, withGenreTree } from './stats-figures';
 import { MobileStatsListComponent, StatsRow } from './stats-list.component';
@@ -46,7 +47,7 @@ type Drill = { kind: 'artist'; artist: ArtistStat } | { kind: 'album'; album: Al
 @Component({
     selector: 'app-mobile-stats',
     standalone: true,
-    imports: [IconComponent, MobileAlbumArtComponent, MobileStatsListComponent, MobileStatsSummaryComponent],
+    imports: [EqualizerComponent, IconComponent, MobileAlbumArtComponent, MobileStatsListComponent, MobileStatsSummaryComponent],
     providers: [StatsMediaService, StatsPictureService],
     template: `
         <div class="m-stats">
@@ -118,6 +119,16 @@ type Drill = { kind: 'artist'; artist: ArtistStat } | { kind: 'album'; album: Al
 
             <div class="m-scroll">
                 @if (screen === 'summary') {
+                    @if (recapYear; as year) {
+                        <button class="s-recap" (click)="openRecap.emit(year)">
+                            <span class="s-recap__pic"><app-mobile-equalizer [rows]="6" [columns]="4"></app-mobile-equalizer></span>
+                            <span class="s-recap__text">
+                                <b>Your {{ year }} recap</b>
+                                <span>Watch the story of your year</span>
+                            </span>
+                            <i icon="right" aria-hidden="true"></i>
+                        </button>
+                    }
                     @if (report.plays === 0 && report.playtimeMs === 0) {
                         <div class="m-empty">{{ emptyText }}</div>
                     } @else {
@@ -226,6 +237,54 @@ type Drill = { kind: 'artist'; artist: ArtistStat } | { kind: 'album'; album: Al
     `,
     styles: [
         `
+            .s-recap {
+                display: flex;
+                align-items: center;
+                gap: 14px;
+                width: calc(100% - 32px);
+                min-height: 76px;
+                margin: 4px 16px 8px;
+                padding: 12px 14px 12px 12px;
+                border-radius: 20px;
+                background: var(--m-card);
+                text-align: left;
+            }
+            .s-recap:active {
+                background: var(--m-card-hi);
+            }
+            .s-recap__pic {
+                flex: none;
+                width: 52px;
+                height: 52px;
+                padding: 9px 5px;
+                border-radius: 12px;
+                background: var(--m-bg);
+            }
+            .s-recap__pic app-mobile-equalizer {
+                height: 100%;
+                --eq-col-gap: 3px;
+                --eq-gap: 2px;
+                --eq-round: 1px;
+                --eq-off: var(--m-card);
+            }
+            .s-recap__text {
+                flex: 1;
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+                min-width: 0;
+                font-size: 14px;
+                color: var(--m-text2);
+            }
+            .s-recap__text b {
+                font-size: 17px;
+                font-weight: 600;
+                color: var(--m-text);
+            }
+            .s-recap i {
+                font-size: 22px;
+                color: var(--m-text2);
+            }
             .s-top {
                 position: absolute;
                 top: -48px;
@@ -389,6 +448,9 @@ type Drill = { kind: 'artist'; artist: ArtistStat } | { kind: 'album'; album: Al
     ],
 })
 export class MobileStatsComponent implements OnInit, OnDestroy {
+    /** The year whose recap can be opened, if there is one. */
+    @Input() public recapYear?: number;
+    @Output() public openRecap: EventEmitter<number> = new EventEmitter();
     @Output() public toast: EventEmitter<string> = new EventEmitter();
     /** Play these songs, starting at `index`. */
     @Output() public play: EventEmitter<{ tracks: TrackModel[]; index: number }> = new EventEmitter();

@@ -103,6 +103,72 @@
     line-height: 1.4;
     color: #e6ecf4;
 }
+// The year recap: a card while it's new.
+.m-recap {
+    position: relative;
+    margin: 4px 16px 0;
+    border-radius: 20px;
+    overflow: hidden;
+    color: #fff;
+    background: linear-gradient(100deg, #4a2a86 0%, #3a3f9c 50%, #10636b 100%);
+}
+// Over the whole card, almost gone behind the text.
+.m-recap__eq {
+    position: absolute;
+    inset: 0;
+    --eq-col-gap: 4px;
+    --eq-gap: 4px;
+    --eq-off: transparent;
+    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.1) 25%, #000 95%);
+    mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.1) 25%, #000 95%);
+}
+.m-recap__open {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    width: 100%;
+    // As tall as the tiles above it.
+    height: calc(52px + 40px * var(--m-ts));
+    // The close button is on the right.
+    padding: 12px 54px 12px 14px;
+    color: inherit;
+    text-align: left;
+    &:active {
+        background: rgba(0, 0, 0, 0.12);
+    }
+}
+.m-recap__title {
+    font-size: var(--m-fs-20);
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+.m-recap__watch {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 16px 0 11px;
+    border-radius: 17px;
+    background: #fff;
+    color: #0b1420;
+    font-size: 14px;
+    font-weight: 600;
+    i {
+        font-size: 18px;
+    }
+}
+.m-recap__hide {
+    position: absolute;
+    right: 0;
+    top: 0;
+    color: #fff;
+    i {
+        filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.8));
+    }
+}
 .m-shelf__head {
     display: flex;
     align-items: baseline;

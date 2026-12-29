@@ -30,6 +30,7 @@ import {
     DAY_PARTS,
     EMPTY_REPORT,
     EQ_BLOCKS,
+    equalizerColors,
     GenrePiece,
     genrePieces,
     listenedLabel,
@@ -47,11 +48,7 @@ export interface StatsPicks {
     part?: number;
 }
 
-/** The equalizer's blocks from the bottom up, in the genre pictures' colors: purple, teal, mint. */
-const EQ_COLORS = Array.from({ length: EQ_BLOCKS }, (_, i) => {
-    const at = Math.round((i / (EQ_BLOCKS - 1)) * 200);
-    return at <= 100 ? `color-mix(in srgb, #2cc9d3 ${at}%, #a855f7)` : `color-mix(in srgb, #3bfcab ${at - 100}%, #2cc9d3)`;
-});
+const EQ_COLORS = equalizerColors(EQ_BLOCKS);
 
 /** Card colors already read from photos and covers, by url ('' = couldn't read). */
 const tintCache = new Map<string, string>();

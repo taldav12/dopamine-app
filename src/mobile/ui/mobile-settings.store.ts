@@ -48,6 +48,8 @@ interface MobileSettingsData {
     songSort: SongSort;
     // Genres put under another main genre than the tree's own.
     genreMoves: GenreMoves;
+    // The year whose recap card was closed on Home (0: none).
+    recapCardHidden: number;
 }
 
 const DEFAULTS: MobileSettingsData = {
@@ -73,6 +75,7 @@ const DEFAULTS: MobileSettingsData = {
     trendingYearUs: 0,
     songSort: 'title',
     genreMoves: {},
+    recapCardHidden: 0,
 };
 
 /** Settings that only exist in the Android version. */
@@ -267,6 +270,15 @@ export class MobileSettingsStore {
 
     public set genreMoves(v: GenreMoves) {
         this.data.genreMoves = { ...v };
+        this.save();
+    }
+
+    public get recapCardHidden(): number {
+        return this.data.recapCardHidden ?? 0;
+    }
+
+    public set recapCardHidden(v: number) {
+        this.data.recapCardHidden = v;
         this.save();
     }
 
