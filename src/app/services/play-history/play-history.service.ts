@@ -12,6 +12,8 @@ import {
     periodEnd,
     periodStart,
     PlayedSong,
+    DayOfYear,
+    dayOfYear,
     ratedListenSql,
     skippedListenSql,
     SongTotalsRow,
@@ -472,6 +474,69 @@ export class PlayHistoryService {
             }
         }
         return extras;
+    }
+
+    /** Listening time and the first listen ever, to know whether there's enough for a year's recap. */
+    public getYearSize(year: number): { playtimeMs: number; songs: number; first?: number } {
+        const database = this.db();
+        const totals = database
+            .prepare(
+                `SELECT COALESCE(SUM(ms), 0) AS ms, COUNT(DISTINCT SongID) AS songs FROM (
+                     SELECT SongID, ListenedMs AS ms FROM Listen WHERE StartedAt >= @from AND StartedAt < @to
+                     UNION ALL
+                     SELECT SongID, EstimatedMs FROM OldPlay WHERE PlayedAt >= @from AND PlayedAt < @to
+                     UNION ALL
+                     SELECT SongID, PlaytimeMs FROM YearTotal WHERE Year = @year
+                 );`,
+            )
+            .get({ year, from: periodStart(year, 0), to: periodEnd(year, 0) }) as { ms: number; songs: number };
+        const first = database.prepare('SELECT MIN(FirstPlayed) AS t FROM StatSong;').get() as { t: number | null };
+        return { playtimeMs: totals.ms, songs: totals.songs, first: first.t ?? undefined };
+    }
+
+    /**
+     * Listening time per song and day of a calendar year (0 is 1 January). Listens that moved to
+     * the archive are read from there; what was only ever kept as a yearly total isn't in here.
+     */
+    public getYearDays(year: number): DayOfYear[] {
+        const database = this.db();
+        const from = periodStart(year, 0);
+        const to = periodEnd(year, 0);
+        const rows = database
+            .prepare(
+                `SELECT SongID AS id, StartedAt AS t, OffsetMin AS off, ListenedMs AS ms FROM Listen WHERE StartedAt >= @from AND StartedAt < @to
+                 UNION ALL
+                 SELECT SongID, PlayedAt, NULL, EstimatedMs FROM OldPlay WHERE PlayedAt >= @from AND PlayedAt < @to;`,
+            )
+            .all({ from, to }) as Array<{ id: number; t: number; off: number | null; ms: number }>;
+        // Only a year with totals has an archive; opening one would make it.
+        if (database.prepare('SELECT 1 AS yes FROM YearTotal WHERE Year = ? LIMIT 1;').get(year)) {
+            const archive = this.databaseFactory.createListenArchive(year);
+            try {
+                rows.push(...archive.prepare('SELECT SongID AS id, StartedAt AS t, OffsetMin AS off, ListenedMs AS ms FROM Listen;').all());
+            } catch {
+                // Added up before there were archives.
+            } finally {
+                archive.close();
+            }
+        }
+        const paths = new Map(
+            (database.prepare('SELECT SongID AS id, Path AS path FROM StatSong;').all() as Array<{ id: number; path: string }>).map((s) => [
+                s.id,
+                s.path,
+            ]),
+        );
+        const days = new Map<string, DayOfYear>();
+        for (const { id, t, off, ms } of rows) {
+            const path = paths.get(id);
+            if (path == undefined) continue;
+            const day = dayOfYear(year, t, off ?? undefined);
+            const key = `${id}|${day}`;
+            const seen = days.get(key);
+            if (seen) seen.ms += ms;
+            else days.set(key, { path, day, ms });
+        }
+        return [...days.values()];
     }
 
     /** Calendar years that have at least one play or listen, newest first (in the phone's time zone). */

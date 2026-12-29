@@ -1,0 +1,699 @@
+// The year recap's stories. Drawn for a phone 390 px wide; `zoom` fits that to this one.
+
+// Text grows a little with the phone's text size; the pictures and charts around it can't.
+@function f($px) {
+    @return calc(#{$px}px * var(--rk));
+}
+
+:host {
+    position: absolute;
+    inset: 0;
+    // Over the player (30), under the messages (40).
+    z-index: 32;
+    --r-bg: #2a2a2c;
+    --r-card: #39393b;
+    --r-sub: #c0c0c2;
+    --r-soft: #d6d6d8;
+    --r-quiet: #6b7580;
+    --r-out: cubic-bezier(0.2, 0.9, 0.3, 1);
+    --rk: calc(min(var(--m-ts), 1.1) / var(--m-ts));
+    color: #fff;
+    animation: r-open 0.25s ease-out;
+}
+p,
+h1,
+h2 {
+    margin: 0;
+}
+// Hebrew names line up with the rest.
+[dir='auto'] {
+    text-align: left;
+}
+button {
+    color: inherit;
+}
+.r-root {
+    height: 100%;
+    display: flex;
+    justify-content: center;
+    background: #121212;
+    touch-action: none;
+    // Not used as margins: this is where the component reads the bars' heights from.
+    scroll-margin: var(--m-safe-top) 0 var(--m-safe-bottom);
+}
+.r-stage {
+    --top: calc(var(--m-safe-top) / var(--z));
+    --bottom: calc(var(--m-safe-bottom) / var(--z));
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--r-bg);
+    line-height: 1.25;
+}
+// The phone on its side: the story keeps its own shape in the middle.
+.is-side .r-stage {
+    width: 430px;
+}
+// Holding a finger on the screen stops everything.
+.is-held .r-stage *,
+.is-held app-mobile-equalizer {
+    animation-play-state: paused !important;
+}
+.is-held app-mobile-equalizer ::ng-deep * {
+    animation-play-state: paused !important;
+}
+
+// ---- The top: progress, name, close ----
+
+.r-top {
+    position: absolute;
+    inset: calc(var(--top) + 10px) 16px auto;
+}
+.r-segs {
+    display: flex;
+    gap: 5px;
+}
+.r-seg {
+    flex: 1;
+    height: 4px;
+    border-radius: 2px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.3);
+    > span {
+        display: block;
+        height: 100%;
+        background: #fff;
+        transform: scaleX(0);
+        transform-origin: left;
+        &.is-done {
+            transform: none !important;
+        }
+    }
+}
+.r-name {
+    display: block;
+    padding: 16px 10px 0;
+    font-size: f(15);
+    font-weight: 500;
+}
+.r-close {
+    position: absolute;
+    right: 10px;
+    top: calc(var(--top) + 18px);
+    width: 48px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+}
+.r-zone {
+    position: absolute;
+    top: calc(var(--top) + 66px);
+    bottom: 0;
+    &--back {
+        left: 0;
+        width: 33%;
+    }
+    &--next {
+        left: 33%;
+        right: 0;
+    }
+    &:focus-visible {
+        outline: 3px solid var(--m-accent);
+        outline-offset: -3px;
+    }
+}
+
+// ---- What the stories share ----
+
+.r-story {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    padding: calc(var(--top) + 92px) 26px calc(var(--bottom) + 16px);
+    background: linear-gradient(180deg, var(--tint, var(--r-bg)) 0, var(--r-bg) 520px);
+}
+.r-lead {
+    font-size: f(20);
+    font-weight: 500;
+}
+.r-title {
+    font-size: f(38);
+    font-weight: 600;
+    line-height: 1.05;
+    letter-spacing: -0.04em;
+}
+.r-note {
+    margin-top: 10px;
+    font-size: f(17);
+    line-height: 1.4;
+    color: var(--r-soft);
+    b {
+        font-weight: 600;
+        color: var(--m-accent-text);
+    }
+}
+.r-fit {
+    container-type: inline-size;
+    flex: none;
+}
+// As big as fits on one line: --len is the text's width in ems. Below --min it wraps.
+.r-huge {
+    margin-left: -3px;
+    font-size: max(var(--min) * var(--rk), min(var(--max) * var(--rk), 100cqw / (var(--len) * var(--m-ts))));
+    font-weight: 600;
+    line-height: 1.05;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    transform-origin: left;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+.r-card {
+    flex: none;
+    margin: 0 -10px;
+    border-radius: 22px;
+    background: var(--r-card);
+    h2 {
+        font-size: f(19);
+        font-weight: 600;
+    }
+    p {
+        margin-top: 3px;
+        font-size: f(14);
+        color: var(--r-sub);
+    }
+}
+.r-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 76px;
+    font-weight: 500;
+    &--small {
+        gap: 12px;
+        height: 56px;
+    }
+}
+.r-row__n {
+    width: 14px;
+    font-size: f(18);
+    font-weight: 600;
+    color: var(--r-sub);
+}
+.r-row__art {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    border-radius: 9px;
+    overflow: hidden;
+    &.is-round {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+    }
+}
+.r-row__main {
+    flex: 1;
+    min-width: 0;
+    font-size: f(17);
+    > span {
+        display: block;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    > span + span {
+        font-size: f(14);
+        font-weight: 400;
+        color: var(--r-sub);
+    }
+}
+.r-row__time {
+    font-size: f(15);
+}
+img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+// ---- 1. Intro ----
+
+.r-intro {
+    padding-bottom: calc(var(--bottom) + 52px);
+}
+.r-intro__eq {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: 420px;
+    margin: 4px 0 auto;
+    --eq-col-gap: 6px;
+    --eq-gap: 5px;
+    --eq-round: 3px;
+}
+.r-intro .r-lead {
+    margin-top: 28px;
+}
+.r-intro__year {
+    font-size: f(116);
+    font-weight: 600;
+    line-height: 1.05;
+    letter-spacing: -0.04em;
+    margin-left: -4px;
+    > span {
+        display: inline-block;
+    }
+}
+.r-intro__tap {
+    margin-top: 22px;
+    font-size: f(16);
+    font-weight: 500;
+    color: var(--m-accent-text);
+}
+
+// ---- 2. Minutes ----
+
+.r-days {
+    margin-top: 30px;
+    padding: 18px 16px 14px;
+}
+.r-days__bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 150px;
+    margin-top: 18px;
+    > span {
+        flex: 1;
+        max-width: 28px;
+        border-radius: 4px 4px 2px 2px;
+    }
+}
+.r-days__ends {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 8px;
+    font-size: f(13);
+    color: var(--r-sub);
+}
+.r-tall {
+    background: var(--r-quiet);
+    transform-origin: bottom;
+    animation: r-tall 0.5s var(--r-out) var(--d, 0s) backwards;
+    &.is-on {
+        background: var(--m-accent);
+    }
+}
+
+// ---- 3. Top genre ----
+
+.r-eq {
+    display: flex;
+    justify-content: space-evenly;
+    margin-top: 24px;
+    padding: 20px 10px 18px;
+}
+.r-eq__col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 62px;
+}
+.r-eq__bar {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 4px;
+    width: 56px;
+    > span {
+        height: 15px;
+        border-radius: 4px;
+        background: #444447;
+        &.is-lit {
+            animation: r-light 0.2s linear calc(var(--wait) + var(--i) * 0.045s) backwards;
+        }
+    }
+}
+.r-eq__pic {
+    width: 56px;
+    height: 56px;
+    margin-top: 10px;
+    border-radius: 12px;
+}
+.r-eq__pct {
+    margin-top: 8px;
+    font-size: f(18);
+    font-weight: 600;
+    animation: r-fade 0.4s ease calc(var(--wait) + 0.6s) backwards;
+}
+.r-eq__col .r-eq__name {
+    max-width: 100%;
+    font-size: f(13);
+    color: var(--r-sub);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+// ---- 4. Top songs ----
+
+.r-first {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin: 28px -10px 0;
+    padding: 14px;
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--tint) 88%, #fff);
+    app-mobile-album-art {
+        flex: none;
+        width: 124px;
+        border-radius: 12px;
+        overflow: hidden;
+    }
+    > div {
+        min-width: 0;
+    }
+    b {
+        font-size: f(30);
+        font-weight: 600;
+        line-height: 1.1;
+    }
+    h2 {
+        margin-top: 4px;
+        font-size: f(24);
+        font-weight: 600;
+        line-height: 1.2;
+        overflow-wrap: anywhere;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+    }
+    p {
+        font-size: f(15);
+        color: var(--r-soft);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+.r-rows {
+    margin-top: 12px;
+    padding: 6px 16px;
+}
+
+// ---- 5. The race ----
+
+.r-title--long {
+    font-size: f(33);
+}
+.r-race__date {
+    margin-top: 12px;
+    font-size: f(24);
+    font-weight: 600;
+    color: var(--m-accent-text);
+    font-variant-numeric: tabular-nums;
+}
+.r-race {
+    position: relative;
+    margin-top: 18px;
+}
+.r-race__row {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    top: 18px;
+    height: 72px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    transition: transform 0.45s cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+.r-race__face {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    overflow: hidden;
+}
+.r-race__main {
+    flex: 1;
+    min-width: 0;
+}
+.r-race__line {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: f(17);
+    font-weight: 500;
+    white-space: nowrap;
+    > span:first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    > span:last-child {
+        font-variant-numeric: tabular-nums;
+    }
+}
+.r-race__track {
+    display: block;
+    height: 14px;
+    margin-top: 8px;
+    border-radius: 7px;
+    overflow: hidden;
+    background: #505054;
+    > span {
+        display: block;
+        height: 100%;
+        border-radius: 7px;
+        background: var(--r-quiet);
+        transition:
+            transform var(--pace) linear,
+            background 0.3s;
+        &.is-on {
+            background: var(--m-accent);
+        }
+    }
+}
+.r-race__call {
+    margin-top: 20px;
+    font-size: f(18);
+    font-weight: 500;
+    line-height: 1.35;
+}
+
+// ---- 6. Top artist ----
+
+.r-artist {
+    justify-content: flex-end;
+    background: linear-gradient(180deg, var(--tint) 54%, var(--r-bg) 100%);
+    > .r-lead,
+    > .r-fit,
+    > .r-note {
+        position: relative;
+    }
+}
+.r-artist__pic {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 58%;
+    overflow: hidden;
+    > * {
+        display: block;
+        width: 100%;
+        height: 100%;
+        aspect-ratio: auto;
+        object-position: 50% 25%;
+        transform-origin: 50% 40%;
+        animation: r-zoom 7s ease-out;
+    }
+    // The photo melts into its color; the top is darker for the progress bar.
+    &::after {
+        content: '';
+        position: absolute;
+        inset: 0 0 -1px;
+        background: linear-gradient(
+            180deg,
+            color-mix(in srgb, var(--tint) 60%, transparent) 0%,
+            transparent 30%,
+            transparent 52%,
+            color-mix(in srgb, var(--tint) 88%, transparent) 84%,
+            var(--tint) 100%
+        );
+    }
+}
+.r-artist__rest {
+    position: relative;
+    flex: none;
+    margin: 22px -10px 0;
+    padding: 6px 16px;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.1);
+}
+
+// ---- 7. Listening age ----
+
+.r-years {
+    margin-top: 28px;
+    padding: 18px 16px 14px;
+}
+.r-years__bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 1.5px;
+    height: 150px;
+    margin-top: 22px;
+    > span {
+        flex: 1;
+        border-radius: 2px;
+    }
+}
+.r-years__ticks {
+    position: relative;
+    height: calc(8px + f(18));
+    font-size: f(13);
+    color: var(--r-sub);
+    > span {
+        position: absolute;
+        top: 8px;
+        transform: translateX(-50%);
+        &.is-on {
+            color: #fff;
+        }
+    }
+}
+.r-years + .r-note {
+    margin-top: 26px;
+}
+.r-years__age {
+    margin-left: -6px;
+    font-size: f(180);
+    font-weight: 600;
+    line-height: 1.05;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+}
+
+// ---- 8. The picture ----
+
+.r-share {
+    background: #121212;
+    padding: calc(var(--top) + 76px) 26px calc(var(--bottom) + 148px);
+}
+.r-share__pic {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    img {
+        width: auto;
+        height: auto;
+        max-width: 100%;
+        max-height: 100%;
+        border-radius: 22px;
+    }
+    i {
+        font-size: 32px;
+    }
+}
+.r-share__buttons {
+    position: absolute;
+    inset: auto 33px calc(var(--bottom) + 16px);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    button {
+        height: 48px;
+        border-radius: 27px;
+        background: var(--r-card);
+        font-size: f(16);
+        font-weight: 500;
+        text-align: center;
+        &.is-main {
+            height: 54px;
+            background: var(--m-accent);
+            color: var(--m-on-accent);
+            font-size: f(17);
+            font-weight: 600;
+        }
+        &:disabled {
+            opacity: 0.5;
+        }
+    }
+}
+
+// ---- Movement ----
+
+.r-rise {
+    animation: r-rise 0.6s var(--r-out) var(--d, 0s) backwards;
+}
+.r-pop {
+    animation: r-pop 0.6s var(--r-out) var(--d, 0s) backwards;
+}
+.r-fade {
+    animation: r-fade 0.6s ease var(--d, 0s) backwards;
+}
+.r-drop {
+    animation: r-drop 0.8s var(--r-out) backwards;
+}
+@keyframes r-open {
+    from {
+        opacity: 0;
+        transform: scale(0.96);
+    }
+}
+@keyframes r-rise {
+    from {
+        opacity: 0;
+        transform: translateY(46px);
+    }
+}
+@keyframes r-pop {
+    0% {
+        transform: scale(0);
+    }
+    70% {
+        transform: scale(1.06);
+    }
+}
+@keyframes r-fade {
+    from {
+        opacity: 0;
+    }
+}
+@keyframes r-tall {
+    from {
+        transform: scaleY(0);
+    }
+}
+@keyframes r-light {
+    from {
+        background: #444447;
+    }
+}
+@keyframes r-zoom {
+    from {
+        transform: scale(1.12);
+    }
+}
+@keyframes r-drop {
+    from {
+        opacity: 0;
+        transform: translateY(-120px) rotate(-9deg) scale(1.12);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    :host,
+    .r-stage * {
+        animation: none !important;
+        transition: none !important;
+    }
+}
