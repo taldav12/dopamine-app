@@ -59,9 +59,9 @@
     <input #playlistFileInput type="file" [accept]="playlistFileAccept" hidden (change)="pickedPlaylistFileAsync(playlistFileInput)" />
 
     <!-- A folder's subfolders and songs: the Folders list in the library, and each folder page. -->
-    <ng-template #folderBody let-folder>
+    <ng-template #folderBody let-folder let-scrollKey="scrollKey">
         <div class="m-crumb">{{ folder.path }}</div>
-        <div class="m-scroll">
+        <div class="m-scroll" [appKeepScroll]="scrollKey">
             @if (folder.trackCount > 0) {
                 <div class="m-actions">
                     <span class="m-actions__count">{{ trackCountLabel(folder.trackCount) }}</span>
@@ -185,7 +185,7 @@
                     <div class="m-pane m-pane--stack">
                         <div class="m-layer" [class.is-on]="libraryTab === 'playlists'">
                             @if (visitedTabs.has('playlists')) {
-                                <div class="m-scroll">
+                                <div class="m-scroll" appKeepScroll="library/playlists">
                                     <div class="m-plist">
                                         <button class="m-row" (click)="openFavorites()">
                                             <app-mobile-playlist-art class="m-avatar m-avatar--square m-avatar--art" kind="favorites"></app-mobile-playlist-art>
@@ -223,7 +223,7 @@
                         </div>
                         <div class="m-layer" [class.is-on]="libraryTab === 'albums'">
                             @if (visitedTabs.has('albums')) {
-                                <cdk-virtual-scroll-viewport class="m-scroll" [itemSize]="albumRowHeight" [minBufferPx]="albumRowHeight * 2" [maxBufferPx]="albumRowHeight * 4">
+                                <cdk-virtual-scroll-viewport class="m-scroll" appKeepScroll="library/albums" [itemSize]="albumRowHeight" [minBufferPx]="albumRowHeight * 2" [maxBufferPx]="albumRowHeight * 4">
                                     <div *cdkVirtualFor="let row of albumRows; trackBy: trackRow" class="m-grid m-grid--row" [style.--m-cols]="albumColumns" [style.height.px]="albumRowHeight">
                                         @for (a of row; track a.albumKey) {
                                             <button class="m-card" (click)="openAlbum(a)">
@@ -241,7 +241,7 @@
                         </div>
                         <div class="m-layer" [class.is-on]="libraryTab === 'artists'">
                             @if (visitedTabs.has('artists')) {
-                                <cdk-virtual-scroll-viewport class="m-scroll" [itemSize]="rowHeight" [minBufferPx]="600" [maxBufferPx]="1200">
+                                <cdk-virtual-scroll-viewport class="m-scroll" appKeepScroll="library/artists" [itemSize]="rowHeight" [minBufferPx]="600" [maxBufferPx]="1200">
                                     <button *cdkVirtualFor="let a of library.artists; trackBy: trackArtistName" class="m-row m-row--fixed" (click)="openArtist(a)">
                                         @if (a.cover) {
                                             <img class="m-avatar m-avatar--img" [src]="a.cover" alt="" loading="lazy" />
@@ -283,6 +283,7 @@
                                     <button class="m-pill" (click)="shuffleAsync(songs)"><i icon="shuffle"></i> Shuffle</button>
                                 </div>
                                 <app-mobile-track-list
+                                    scrollKey="library/songs"
                                     [tracks]="songs"
                                     [subtitle]="trackArtistAlbum"
                                     [cover]="trackCover"
@@ -293,7 +294,7 @@
                         </div>
                         <div class="m-layer" [class.is-on]="libraryTab === 'genres'">
                             @if (visitedTabs.has('genres')) {
-                                <cdk-virtual-scroll-viewport class="m-scroll" [itemSize]="rowHeight" [minBufferPx]="600" [maxBufferPx]="1200">
+                                <cdk-virtual-scroll-viewport class="m-scroll" appKeepScroll="library/genres" [itemSize]="rowHeight" [minBufferPx]="600" [maxBufferPx]="1200">
                                     <button *cdkVirtualFor="let g of library.genres; trackBy: trackGenre" class="m-row m-row--fixed" (click)="openGenre(g)">
                                         <div class="m-avatar m-avatar--square" [style]="genreStyle(g.displayName)"></div>
                                         <div class="m-row__text"><div class="m-row__title">{{ g.displayName }}</div></div>
@@ -307,7 +308,7 @@
                         <div class="m-layer m-layer--column" [class.is-on]="libraryTab === 'folders'">
                             @if (visitedTabs.has('folders')) {
                                 @if (library.rootFolder; as folder) {
-                                    <ng-container *ngTemplateOutlet="folderBody; context: { $implicit: folder }"></ng-container>
+                                    <ng-container *ngTemplateOutlet="folderBody; context: { $implicit: folder, scrollKey: 'library/folders' }"></ng-container>
                                 } @else {
                                     <div class="m-empty">No music found yet.</div>
                                 }
@@ -329,6 +330,7 @@
             @switch (view.kind) {
                 @case ('search') {
                     <app-mobile-search
+                        [scrollKey]="pageKey"
                         [query]="search"
                         [(scope)]="searchScope"
                         [playlists]="playlists"
@@ -341,6 +343,7 @@
                 }
                 @case ('album') {
                     <app-mobile-track-list
+                        [scrollKey]="pageKey"
                         [tracks]="$any(view).tracks"
                         [showNumber]="true"
                         [subtitle]="guestArtist"
@@ -364,7 +367,7 @@
                     </app-mobile-track-list>
                 }
                 @case ('artist') {
-                    <div class="m-scroll">
+                    <div class="m-scroll" [appKeepScroll]="pageKey">
                         <div class="m-hero">
                             <app-mobile-album-art class="m-hero__art m-hero__art--round" [path]="library.coverForArtist($any(view).artist)" [label]="$any(view).artist.name" [size]="600"></app-mobile-album-art>
                             <div class="m-hero__text">
@@ -393,6 +396,7 @@
                 }
                 @case ('genre') {
                     <app-mobile-track-list
+                        [scrollKey]="pageKey"
                         [tracks]="$any(view).tracks"
                         [subtitle]="trackArtistAlbum"
                         [cover]="trackCover"
@@ -414,10 +418,11 @@
                     </app-mobile-track-list>
                 }
                 @case ('folder') {
-                    <ng-container *ngTemplateOutlet="folderBody; context: { $implicit: $any(view).folder }"></ng-container>
+                    <ng-container *ngTemplateOutlet="folderBody; context: { $implicit: $any(view).folder, scrollKey: pageKey }"></ng-container>
                 }
                 @case ('favorites') {
                     <app-mobile-track-list
+                        [scrollKey]="pageKey"
                         [tracks]="favorites"
                         [subtitle]="trackArtistAlbum"
                         [cover]="trackCover"
@@ -441,6 +446,7 @@
                 }
                 @case ('mix') {
                     <app-mobile-track-list
+                        [scrollKey]="pageKey"
                         [tracks]="$any(view).tracks"
                         [subtitle]="$any(view).mix.kind === 'forgotten' ? trackArtistLastPlayed : trackArtistAlbum"
                         [cover]="trackCover"
@@ -476,6 +482,7 @@
                 }
                 @case ('playlist') {
                     <app-mobile-track-list
+                        [scrollKey]="pageKey"
                         [tracks]="$any(view).tracks"
                         [subtitle]="trackArtistAlbum"
                         [cover]="trackCover"

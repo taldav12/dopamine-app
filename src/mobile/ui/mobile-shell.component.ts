@@ -24,6 +24,8 @@ import { MobileSettingsComponent } from './settings.component';
 import { MobileAddToPlaylistComponent } from './add-to-playlist.component';
 import { MobileNowPlayingComponent } from './now-playing.component';
 import { MobileSearchComponent, SearchHit, SearchScope } from './search.component';
+import { KeepScrollDirective, scrollToStart } from './keep-scroll.directive';
+import { ScrollMemory } from './scroll-memory';
 import { SheetDirective } from './sheet.directive';
 import { SONG_SORTS, SongSort, sortSongs } from './song-sort';
 import { ROWS, textScaleStyles } from './text-scale';
@@ -112,6 +114,7 @@ type View =
         MobileSongMenuComponent,
         MobileTopChartsComponent,
         SheetDirective,
+        KeepScrollDirective,
         MobileSearchComponent,
         MobilePlaylistArtComponent,
         MobileTrackListComponent,
@@ -133,6 +136,7 @@ type View =
         ScrollingModule,
         NgTemplateOutlet,
     ],
+    providers: [ScrollMemory],
     templateUrl: './mobile-shell.component.html',
     styleUrls: ['./mobile-shell.component.scss'],
 })
@@ -230,6 +234,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         public spotify: SpotifyPlaylistsService,
         private settingsStore: MobileSettingsStore,
         public playlistPictures: PlaylistPicturesService,
+        private scrollMemory: ScrollMemory,
     ) {}
 
     public async ngOnInit(): Promise<void> {
@@ -339,6 +344,11 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return s[s.length - 1];
     }
 
+    /** The open page's name for remembering how far it's scrolled: its place in the tab's stack. */
+    public get pageKey(): string {
+        return `${this.tab}#${this.stacks[this.tab].length - 1}`;
+    }
+
     public get canGoBack(): boolean {
         return this.stacks[this.tab].length > 1;
     }
@@ -423,6 +433,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public push(view: View): void {
         slidePages(this.zone, 'open');
         this.stacks[this.tab] = [...this.stacks[this.tab], view];
+        this.scrollMemory.forget(this.pageKey);
         this.pageScrolled = false;
     }
 
@@ -1140,6 +1151,11 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     }
 
     public selectLibraryTab(t: LibraryTab): void {
+        // The open list's own tab brings it back to its start.
+        if (t === this.libraryTab) {
+            const list = this.mainArea.nativeElement.querySelector<HTMLElement>('.m-layer.is-on :is(.m-scroll, .m-tracklist-scroll)');
+            if (list) scrollToStart(list);
+        }
         this.libraryTab = t;
         if (this.tabBar) this.centerLibraryTab(this.tabBar.nativeElement, 'smooth');
         // Covers may have been missing on start-up (library still loading); pick them up now.

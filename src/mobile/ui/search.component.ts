@@ -8,6 +8,7 @@ import { TrackModel } from '../../app/services/track/track-model';
 import { MobileAlbumArtComponent } from './album-art.component';
 import { genreIconStyle } from './genre-icons';
 import { IconComponent } from './icon.component';
+import { KeepScrollDirective } from './keep-scroll.directive';
 import { LibrarySearchService, SearchResults } from './library-search.service';
 import { MobileArtist, MobileLibraryService } from './mobile-library.service';
 import { MobilePlaylistArtComponent } from './playlist-art.component';
@@ -48,6 +49,7 @@ const SHOWN_SONGS = 5;
     standalone: true,
     imports: [
         IconComponent,
+        KeepScrollDirective,
         MobileAlbumArtComponent,
         MobilePlaylistArtComponent,
         MobileTrackListComponent,
@@ -66,6 +68,7 @@ const SHOWN_SONGS = 5;
             <div class="m-empty">Search your songs, albums, artists, playlists and genres.</div>
         } @else if (scope === 'songs' && results.songs.length > 0) {
             <app-mobile-track-list
+                [scrollKey]="resultsKey"
                 [tracks]="results.songs"
                 [subtitle]="artistAndAlbum"
                 [cover]="cover"
@@ -73,13 +76,19 @@ const SHOWN_SONGS = 5;
                 (menu)="menu.emit({ request: $event, tracks: results.songs })"
             ></app-mobile-track-list>
         } @else if (scope !== 'all' && scope !== 'songs' && rowsOf(scope).length > 0) {
-            <cdk-virtual-scroll-viewport class="m-scroll" [itemSize]="rowHeight" [minBufferPx]="600" [maxBufferPx]="1200">
+            <cdk-virtual-scroll-viewport
+                class="m-scroll"
+                [appKeepScroll]="resultsKey"
+                [itemSize]="rowHeight"
+                [minBufferPx]="600"
+                [maxBufferPx]="1200"
+            >
                 <ng-container *cdkVirtualFor="let r of rowsOf(scope); trackBy: trackRow">
                     <ng-container *ngTemplateOutlet="row; context: { $implicit: r }"></ng-container>
                 </ng-container>
             </cdk-virtual-scroll-viewport>
         } @else if (scope === 'all' && (sections.length > 0 || results.songs.length > 0)) {
-            <div class="m-scroll">
+            <div class="m-scroll" [appKeepScroll]="resultsKey">
                 @for (s of sections; track s.scope) {
                     @if (s.scope === 'playlists') {
                         <ng-container *ngTemplateOutlet="songs"></ng-container>
@@ -172,6 +181,8 @@ export class MobileSearchComponent implements OnInit {
     @Input() public query: string = '';
     @Input() public scope: SearchScope = 'all';
     @Output() public scopeChange: EventEmitter<SearchScope> = new EventEmitter();
+    /** The name this page's scroll positions are remembered under. */
+    @Input() public scrollKey: string = '';
     @Input() public playlists: PlaylistModel[] = [];
     /** Songs whose covers make up each playlist's picture, by playlist path. */
     @Input() public playlistCovers: Map<string, TrackModel[]> = new Map();
@@ -210,6 +221,11 @@ export class MobileSearchComponent implements OnInit {
 
     public get results(): SearchResults {
         return this.finder.search(this.query, this.playlists);
+    }
+
+    /** Each list of results has its own place; other words start at the top. */
+    public get resultsKey(): string {
+        return `${this.scrollKey}/${this.scope}/${this.query.trim()}`;
     }
 
     public show(scope: SearchScope): void {
