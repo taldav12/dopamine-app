@@ -5,6 +5,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { TrackModel } from '../../app/services/track/track-model';
 import { PlaybackService } from '../../app/services/playback/playback.service';
 import { IconComponent } from './icon.component';
+import { KeepScrollDirective } from './keep-scroll.directive';
 import { MobileLibraryService } from './mobile-library.service';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { SongVolumeService } from './song-volume.service';
@@ -19,7 +20,7 @@ export interface TrackMenuRequest {
 @Component({
     selector: 'app-mobile-track-list',
     standalone: true,
-    imports: [IconComponent, NgTemplateOutlet, ScrollingModule],
+    imports: [IconComponent, KeepScrollDirective, NgTemplateOutlet, ScrollingModule],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         @if (plain) {
@@ -28,7 +29,7 @@ export interface TrackMenuRequest {
             }
         } @else {
             <!-- One scrolling area: the page's header (if any) scrolls away above the songs. -->
-            <div class="m-tracklist-scroll" cdkVirtualScrollingElement>
+            <div class="m-tracklist-scroll" cdkVirtualScrollingElement [appKeepScroll]="scrollKey">
                 <ng-content></ng-content>
                 <cdk-virtual-scroll-viewport class="m-tracklist" [itemSize]="rowHeight" [minBufferPx]="600" [maxBufferPx]="1200">
                     <ng-container *cdkVirtualFor="let t of tracks; let i = index; trackBy: trackByPath">
@@ -95,6 +96,8 @@ export class MobileTrackListComponent implements DoCheck {
     @Input() public showNumber: boolean = false;
     /** Just the rows, for a few songs on a page that scrolls by itself. */
     @Input() public plain: boolean = false;
+    /** The name its scroll position is remembered under. */
+    @Input() public scrollKey: string = '';
     @Input() public emptyText: string = 'No songs';
     /** The line under the title; none when it's empty. */
     @Input() public subtitle: (t: TrackModel) => string = (t) => t.artists;
