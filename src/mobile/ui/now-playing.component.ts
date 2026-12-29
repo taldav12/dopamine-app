@@ -240,12 +240,13 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
     private artCache: Map<string, ArtPalette | null> = new Map();
 
     public get artStyle(): Record<string, string> {
-        if (!this.art) return {};
+        const fade = { '--np-fade': `${prefersLessMotion() ? 0 : this.blendMs}ms` };
+        if (!this.art) return fade;
         return {
+            ...fade,
             '--np-bg': this.art.background,
             '--np-tone': this.art.tone,
             '--np-on-tone': this.art.onTone,
-            '--np-fade': `${prefersLessMotion() ? 0 : this.blendMs}ms`,
         };
     }
 
