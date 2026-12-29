@@ -207,6 +207,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public sleepTimerOpen: boolean = false;
     /** The year recap, while its stories are open. */
     public recap?: Recap;
+    /** The equalizer behind the recap's card on Home. */
+    public readonly recapBars: number[] = [4, 6, 5, 7, 3, 5, 4, 2, 3, 5, 4, 6, 7, 6, 4, 7];
     /** The playlist whose export sheet is open, with its song count. */
     public exporting: { playlist: PlaylistModel; trackCount: number } | undefined;
     /** A picked playlist file, waiting for the person to confirm the import. */

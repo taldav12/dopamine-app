@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Input, OnChanges } from '@angular/core';
 import { equalizerColors } from './stats-figures';
 
-/** How far down from the top each column is lit, in percent. */
-const LEVELS = [62, 38, 50, 22, 8, 30, 46, 14, 34, 56];
+/** How much of each column is lit, when it isn't told. */
+const LEVELS = [0.5, 0.8, 0.9, 0.7, 0.5, 0.9, 0.7, 0.4, 0.4, 0.6];
 const SPEEDS = [0.9, 1.3, 1.05, 1.5, 0.8, 1.2, 1.4];
 
 /** The equalizer as a decoration, in the genre pictures' colors. Fills the box it's put in. */
@@ -20,7 +20,7 @@ const SPEEDS = [0.9, 1.3, 1.05, 1.5, 0.8, 1.2, 1.4];
                     }
                 </span>
                 <!-- Two layers sliding against each other: the lit blocks stay put while the edge above them moves. -->
-                <span class="e-lit" [style.--cut.%]="c.cut" [style.animation-duration.s]="c.speed" [style.animation-delay.s]="c.delay">
+                <span class="e-lit" [style.--off]="c.off" [style.animation-duration.s]="c.speed" [style.animation-delay.s]="c.delay">
                     <span class="e-blocks" [style.animation-duration.s]="c.speed" [style.animation-delay.s]="c.delay">
                         @for (color of colors; track $index) {
                             <span [style.background]="color"></span>
@@ -53,6 +53,8 @@ const SPEEDS = [0.9, 1.3, 1.05, 1.5, 0.8, 1.2, 1.4];
                 background: var(--eq-off, #38383b);
             }
             .e-lit {
+                /* Whole blocks: --off is the part of them that isn't lit. */
+                --cut: calc((100% + var(--eq-gap, 3px)) * var(--off));
                 position: absolute;
                 inset: 0;
                 overflow: hidden;
@@ -92,21 +94,19 @@ const SPEEDS = [0.9, 1.3, 1.05, 1.5, 0.8, 1.2, 1.4];
         `,
     ],
 })
-export class EqualizerComponent {
+export class EqualizerComponent implements OnChanges {
     @Input() public moving: boolean = false;
-    public levels: Array<{ cut: number; speed: number; delay: number }> = [];
+    @Input() public rows: number = 10;
+    @Input() public columns: number = 6;
+    /** Lit blocks per column, for a still equalizer with its own shape. */
+    @Input() public lit?: number[];
+    public levels: Array<{ off: number; speed: number; delay: number }> = [];
     public colors: string[] = [];
 
-    @Input() public set rows(rows: number) {
+    public ngOnChanges(): void {
         // The first color is the bottom block's; the blocks are drawn from the top.
-        this.colors = equalizerColors(rows).reverse();
-    }
-
-    @Input() public set columns(columns: number) {
-        this.levels = Array.from({ length: columns }, (_, c) => ({
-            cut: Math.round((LEVELS[(c + 2) % LEVELS.length] / 100) * 10) * 10,
-            speed: SPEEDS[c % SPEEDS.length],
-            delay: -c * 0.37,
-        }));
+        this.colors = equalizerColors(this.rows).reverse();
+        const lit = this.lit ?? Array.from({ length: this.columns }, (_, c) => Math.round(LEVELS[c % LEVELS.length] * this.rows));
+        this.levels = lit.map((n, c) => ({ off: 1 - n / this.rows, speed: SPEEDS[c % SPEEDS.length], delay: -c * 0.37 }));
     }
 }

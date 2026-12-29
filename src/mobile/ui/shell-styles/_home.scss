@@ -109,36 +109,35 @@
     margin: 4px 16px 0;
     border-radius: 20px;
     overflow: hidden;
-    background: var(--m-card);
+    color: #fff;
+    background: linear-gradient(100deg, #4a2a86 0%, #3a3f9c 50%, #10636b 100%);
+}
+// Over the whole card, almost gone behind the text.
+.m-recap__eq {
+    position: absolute;
+    inset: 0;
+    --eq-col-gap: 4px;
+    --eq-gap: 4px;
+    --eq-off: transparent;
+    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.1) 25%, #000 95%);
+    mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.1) 25%, #000 95%);
 }
 .m-recap__open {
+    position: relative;
     display: flex;
+    flex-direction: column;
+    align-items: flex-start;
     justify-content: space-between;
-    gap: 14px;
     width: 100%;
     // As tall as the tiles above it.
     height: calc(52px + 40px * var(--m-ts));
     // The close button is on the right.
     padding: 12px 54px 12px 14px;
+    color: inherit;
     text-align: left;
     &:active {
-        background: var(--m-hover);
+        background: rgba(0, 0, 0, 0.12);
     }
-}
-.m-recap__text {
-    flex: none;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: space-between;
-}
-// Gives way to the text when that's big.
-.m-recap__eq {
-    flex: 0 1 84px;
-    min-width: 0;
-    overflow: hidden;
-    --eq-col-gap: 4px;
-    --eq-off: var(--m-card-hi);
 }
 .m-recap__title {
     font-size: var(--m-fs-20);
@@ -153,8 +152,8 @@
     min-height: 34px;
     padding: 0 16px 0 11px;
     border-radius: 17px;
-    background: var(--m-accent);
-    color: var(--m-on-accent);
+    background: #fff;
+    color: #0b1420;
     font-size: 14px;
     font-weight: 600;
     i {
@@ -165,7 +164,10 @@
     position: absolute;
     right: 0;
     top: 0;
-    color: var(--m-text2);
+    color: #fff;
+    i {
+        filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.8));
+    }
 }
 .m-shelf__head {
     display: flex;
