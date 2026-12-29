@@ -1,4 +1,4 @@
-import { chooseLyrics, FoundLyrics, LrclibSong, lyricsOf } from './lrclib';
+import { chooseLyrics, FoundLyrics, isLatin, LrclibSong, lyricsOf } from './lrclib';
 import { parseLrc } from './lrc';
 import { LyricsSource, LyricsStorage, SavedLyrics } from './lyrics-storage';
 import { lyricsRank, LyricMatch, matchIn, plain, MIN_LYRICS_QUERY, searchable, SearchableLyrics } from './lyrics-search';
@@ -260,7 +260,14 @@ export class LyricsCollector {
             const found = exact ? lyricsOf(exact) : undefined;
             if (found) return found;
         }
-        const results = (await this.tools.getJsonAsync(`${LRCLIB}/search?${name}`)) as LrclibSong[] | undefined;
+        const found = await this.searchLrclibAsync(name, song);
+        // Hebrew songs are often listed with the artist in English letters: look by title alone.
+        if (found || isLatin(song.title) || song.seconds === 0) return found;
+        return this.searchLrclibAsync(`track_name=${encodeURIComponent(song.title)}`, song);
+    }
+
+    private async searchLrclibAsync(query: string, song: LyricsSong): Promise<FoundLyrics | undefined> {
+        const results = (await this.tools.getJsonAsync(`${LRCLIB}/search?${query}`)) as LrclibSong[] | undefined;
         return Array.isArray(results) ? chooseLyrics(results, song.title, song.artist, song.seconds) : undefined;
     }
 

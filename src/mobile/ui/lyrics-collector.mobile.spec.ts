@@ -148,6 +148,20 @@ describe('LyricsCollector', () => {
         expect(t.stored.get('/m/A.mp3')?.text).toBe('closest');
     });
 
+    it('finds a Hebrew song listed with the artist in English letters, if it is as long', async () => {
+        const t = setUp();
+        const hebrew = (seconds: number): LyricsSong => song('חלון', { title: 'חלון', artist: 'נועם ים', seconds });
+        t.online['search:חלון'] = [
+            { trackName: 'חלון', artistName: 'מישהו אחר', duration: 201, plainLyrics: 'other artist' },
+            { trackName: 'חלון', artistName: 'Noam Yam', duration: 202, plainLyrics: 'right' },
+        ];
+        await t.make().runAsync([hebrew(200)]);
+        expect(t.stored.get('/m/חלון.mp3')?.text).toBe('right');
+        t.stored.clear();
+        await t.make().runAsync([hebrew(210)]);
+        expect(t.stored.get('/m/חלון.mp3')?.text).toBe('');
+    });
+
     it('goes on with the new songs when the library changes while it runs', async () => {
         const t = setUp();
         const c = t.make();
