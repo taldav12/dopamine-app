@@ -37,6 +37,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
     private upcomingKnown: boolean = true;
     public lastTransitionAt?: number;
     public lastTransitionReason?: TransitionReason;
+    public blendMs: number = 0;
     // Songs the native player has before the current one, nearest last: it goes back to them on
     // its own ("previous" in the notification, on the widget or lock screen).
     private history: TrackModel[] = [];
@@ -127,6 +128,8 @@ export class NativeAudioPlayer implements IAudioPlayer {
                 }
                 this.lastTransitionAt = typeof e.at === 'number' ? e.at : Date.now();
                 this.lastTransitionReason = e.reason ?? 'auto';
+                // What's left of the blend, when the event comes late.
+                this.blendMs = Math.max(0, (e.blendMs ?? 0) - Math.max(0, Date.now() - this.lastTransitionAt));
                 if (index >= 0) this.setCurrent(started);
                 else this.current = started;
                 this.durationMs = started.durationInMilliseconds;
@@ -213,6 +216,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
     /** A freshly loaded song: the native player has nothing before or after it yet. */
     private setLoaded(track: TrackModel): void {
         this.current = track;
+        this.blendMs = 0;
         this.history = [];
         this.historyKnown = true;
         this.wantedBefore = [];
@@ -243,6 +247,7 @@ export class NativeAudioPlayer implements IAudioPlayer {
      */
     public adopt(track: TrackModel, positionMs: number, isPlaying: boolean): void {
         this.setCurrent(track);
+        this.blendMs = 0;
         this.historyKnown = false;
         this.upcoming = [];
         this.upcomingKnown = false;

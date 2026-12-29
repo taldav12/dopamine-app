@@ -445,6 +445,19 @@ final class CarLibrary {
             .build();
     }
 
+    /** Whether the second song comes right after the first on their album. */
+    boolean followsOnAlbum(String path, String nextPath) {
+        Integer a = indexByPath.get(path);
+        Integer b = indexByPath.get(nextPath);
+        if (a == null || b == null || albums[a].isEmpty() || !albumIds[a].equals(albumIds[b])) return false;
+        CarList album = lists.get(albumIds[a]);
+        if (album == null) return false;
+        for (int pos = 0; pos + 1 < album.tracks.length; pos++) {
+            if (album.tracks[pos] == a) return album.tracks[pos + 1] == b;
+        }
+        return false;
+    }
+
     /** A song for the player by path; songs the library doesn't know get their file name as the title. */
     MediaItem playerItem(String path) {
         Integer i = indexByPath.get(path);

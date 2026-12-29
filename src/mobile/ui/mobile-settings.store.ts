@@ -23,6 +23,11 @@ interface MobileSettingsData {
     artColors: boolean;
     // Mono audio: the same sound in both ears, for when you wear one earbud.
     monoAudio: boolean;
+    // Crossfade: the end of a song blends into the next one, for this many seconds.
+    crossfade: boolean;
+    crossfadeSeconds: number;
+    // ... but not between songs that follow each other on an album.
+    crossfadeKeepAlbums: boolean;
     // When the last backup was saved (ms since epoch), 0 for never.
     lastBackupAt: number;
     // The sleep timer's last choice: minutes, 'custom', 'song' or 'queue'; the custom length; fade out.
@@ -54,6 +59,9 @@ const DEFAULTS: MobileSettingsData = {
     songVolumeBadges: true,
     artColors: true,
     monoAudio: false,
+    crossfade: false,
+    crossfadeSeconds: 5,
+    crossfadeKeepAlbums: true,
     lastBackupAt: 0,
     sleepTimerChoice: 30,
     sleepTimerCustomMinutes: 25,
@@ -152,6 +160,50 @@ export class MobileSettingsStore {
     public applyMono(): void {
         try {
             void DopamineNative.playerSetMono({ enabled: this.monoAudio }).catch(() => undefined);
+        } catch {
+            // Nothing to tell the player about (no native side).
+        }
+    }
+
+    public get crossfade(): boolean {
+        return this.data.crossfade ?? false;
+    }
+
+    public set crossfade(v: boolean) {
+        this.data.crossfade = v;
+        this.save();
+        this.applyCrossfade();
+    }
+
+    /** 1 to 12. */
+    public get crossfadeSeconds(): number {
+        const s = Math.round(Number(this.data.crossfadeSeconds));
+        return s >= 1 && s <= 12 ? s : DEFAULTS.crossfadeSeconds;
+    }
+
+    public set crossfadeSeconds(v: number) {
+        this.data.crossfadeSeconds = v;
+        this.save();
+        this.applyCrossfade();
+    }
+
+    public get crossfadeKeepAlbums(): boolean {
+        return this.data.crossfadeKeepAlbums ?? true;
+    }
+
+    public set crossfadeKeepAlbums(v: boolean) {
+        this.data.crossfadeKeepAlbums = v;
+        this.save();
+        this.applyCrossfade();
+    }
+
+    /** The player blends the songs itself, also when the app is asleep. Sent at start too, for a restored backup. */
+    public applyCrossfade(): void {
+        try {
+            void DopamineNative.playerSetCrossfade({
+                seconds: this.crossfade ? this.crossfadeSeconds : 0,
+                keepAlbums: this.crossfadeKeepAlbums,
+            }).catch(() => undefined);
         } catch {
             // Nothing to tell the player about (no native side).
         }

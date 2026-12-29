@@ -28,6 +28,8 @@ export interface IAudioPlayer {
     readonly lastTransitionAt?: number;
     /** Optional: why the player moved to the preloaded song: it ended ("auto"), next/previous, or it can't be played ("error"). */
     readonly lastTransitionReason?: TransitionReason;
+    /** Optional (phone): how long the song before the playing one was still heard while it faded out (crossfade), 0 for not. */
+    readonly blendMs?: number;
     /** Optional (phone): the player moved to a song the app didn't expect; the app then catches up. */
     unknownTransition$?: Observable<void>;
     /**

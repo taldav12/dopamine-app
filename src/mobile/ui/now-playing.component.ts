@@ -50,7 +50,7 @@ type Panel = 'cover' | 'lyrics' | 'queue';
 
             @if (track; as t) {
                 <div class="m-np__body">
-                    <app-mobile-album-art class="m-np__art" [class.is-covered]="panelSettled" [track]="t" [size]="800"></app-mobile-album-art>
+                    <app-mobile-album-art class="m-np__art" [class.is-covered]="panelSettled" [track]="t" [size]="800" [fadeMs]="blendMs"></app-mobile-album-art>
                     @if (shownPanel !== 'cover') {
                         <div class="m-np__panel">
                             @if (shownPanel === 'lyrics') {
@@ -240,7 +240,18 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
     private artCache: Map<string, ArtPalette | null> = new Map();
 
     public get artStyle(): Record<string, string> {
-        return this.art ? { '--np-bg': this.art.background, '--np-tone': this.art.tone, '--np-on-tone': this.art.onTone } : {};
+        if (!this.art) return {};
+        return {
+            '--np-bg': this.art.background,
+            '--np-tone': this.art.tone,
+            '--np-on-tone': this.art.onTone,
+            '--np-fade': `${prefersLessMotion() ? 0 : this.blendMs}ms`,
+        };
+    }
+
+    /** The song before this one is fading out: its cover and colors fade along with it. */
+    public get blendMs(): number {
+        return this.playback.audioPlayer.blendMs ?? 0;
     }
 
     private async updateArtColorsAsync(): Promise<void> {

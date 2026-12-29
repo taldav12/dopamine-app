@@ -125,6 +125,8 @@ export interface DopamineNativePlugin {
     playerSetSongVolumes(options: { volumes: Record<string, number> }): Promise<void>;
     /** Mono audio: both ears get the same mix (for one earbud). Remembered by the player. */
     playerSetMono(options: { enabled: boolean }): Promise<void>;
+    /** Crossfade: how long songs blend into each other (0: off), and whether albums are left alone. Remembered by the player. */
+    playerSetCrossfade(options: { seconds: number; keepAlbums: boolean }): Promise<void>;
     playerPlay(): Promise<void>;
     playerPause(): Promise<void>;
     playerStop(): Promise<void>;
@@ -181,7 +183,11 @@ export interface DopamineNativePlugin {
     setClipboardText(options: { text: string }): Promise<void>;
 
     addListener(event: 'playerEnded', fn: (e: { path: string }) => void): Promise<PluginListenerHandle>;
-    addListener(event: 'playerTransitioned', fn: (e: { path: string; at?: number; reason?: 'auto' | 'next' | 'previous' | 'error' }) => void): Promise<PluginListenerHandle>;
+    /** `blendMs`: how long the song before it is still heard while it fades out (crossfade), 0 for not. */
+    addListener(
+        event: 'playerTransitioned',
+        fn: (e: { path: string; at?: number; reason?: 'auto' | 'next' | 'previous' | 'error'; blendMs?: number }) => void,
+    ): Promise<PluginListenerHandle>;
     addListener(event: 'playerError', fn: (e: { path: string; message: string }) => void): Promise<PluginListenerHandle>;
     addListener(
         event: 'playerState',

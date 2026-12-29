@@ -231,3 +231,37 @@ describe('NativeAudioPlayer pauses from outside the app', () => {
         player.stop();
     });
 });
+
+describe('NativeAudioPlayer crossfade', () => {
+    const songs = ['a', 'b', 'c', 'd'].map((p) => track(p));
+    let player: NativeAudioPlayer;
+
+    beforeEach(async () => {
+        player = new NativeAudioPlayer(zone);
+        await new Promise((r) => setTimeout(r, 0));
+        await player.playAsync(songs[0]);
+        player.preloadUpcoming(songs.slice(1));
+    });
+
+    afterEach(() => player.stop());
+
+    it('knows how long the song before is still heard', () => {
+        listeners['playerTransitioned']({ path: 'b', at: Date.now(), reason: 'auto', blendMs: 5000 });
+        expect(player.blendMs).toBeGreaterThan(4500);
+        expect(player.blendMs).toBeLessThanOrEqual(5000);
+    });
+
+    it('has nothing to fade after a skip, or for a song the app starts itself', async () => {
+        listeners['playerTransitioned']({ path: 'b', at: Date.now(), reason: 'auto', blendMs: 5000 });
+        listeners['playerTransitioned']({ path: 'c', at: Date.now(), reason: 'next', blendMs: 0 });
+        expect(player.blendMs).toBe(0);
+        listeners['playerTransitioned']({ path: 'd', at: Date.now(), reason: 'auto', blendMs: 5000 });
+        await player.playAsync(songs[0]);
+        expect(player.blendMs).toBe(0);
+    });
+
+    it('has nothing left to fade when the news comes after the blend', () => {
+        listeners['playerTransitioned']({ path: 'b', at: Date.now() - 60000, reason: 'auto', blendMs: 5000 });
+        expect(player.blendMs).toBe(0);
+    });
+});
