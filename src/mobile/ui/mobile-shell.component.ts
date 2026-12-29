@@ -65,6 +65,10 @@ import { MobileTopChartsComponent } from './top-charts.component';
 import { PlaylistPicturesService } from './playlist-pictures.service';
 import { ChartSong } from './trending';
 import { TrendingService } from './trending.service';
+import { Recap } from './recap';
+import { RecapService } from './recap.service';
+import { MobileRecapStoriesComponent } from './recap-stories.component';
+import { EqualizerComponent } from './equalizer.component';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { DopamineNative } from '../native';
 type Tab = 'home' | 'library' | 'stats' | 'settings';
@@ -126,6 +130,8 @@ type View =
         MobileGenreEditComponent,
         MobileGenreListComponent,
         MobileMissingSongsComponent,
+        MobileRecapStoriesComponent,
+        EqualizerComponent,
         MobileSongDetailsComponent,
         MobileSongMenuComponent,
         MobileTopChartsComponent,
@@ -199,6 +205,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public songVolumeTrack: TrackModel | undefined;
     public songDetailsTrack: TrackModel | undefined;
     public sleepTimerOpen: boolean = false;
+    /** The year recap, while its stories are open. */
+    public recap?: Recap;
     /** The playlist whose export sheet is open, with its song count. */
     public exporting: { playlist: PlaylistModel; trackCount: number } | undefined;
     /** A picked playlist file, waiting for the person to confirm the import. */
@@ -253,10 +261,12 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         public playlistPictures: PlaylistPicturesService,
         private scrollMemory: ScrollMemory,
         private genres: GenreTreeService,
+        public recaps: RecapService,
     ) {}
 
     public async ngOnInit(): Promise<void> {
         this.library.reload();
+        this.recaps.refresh();
         this.layoutAlbums();
         this.zone.runOutsideAngular(() => {
             // Scroll events don't travel up, but they can be caught on the way down.
@@ -270,6 +280,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             // Pick up music added or removed while the app was in the background.
             await App.addListener('resume', () =>
                 this.zone.run(() => {
+                    this.recaps.refresh();
                     // A new day's chart, if the app was left open overnight.
                     void this.trendingService.refreshIfStaleAsync();
                     // A playlist link shared from Spotify while the app was open in the background.
@@ -414,7 +425,17 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             void this.trendingService.refreshIfStaleAsync();
             this.mixesService.refresh();
         }
+        if (tab === 'home' || tab === 'stats') this.recaps.refresh();
         this.tab = tab;
+    }
+
+    public openRecap(year: number): void {
+        this.trendingPreviews.stop();
+        try {
+            this.recap = this.recaps.build(year);
+        } catch {
+            this.showToast("Couldn't open your recap");
+        }
     }
 
     /** The library's search button: a page that looks through everything at once. */
@@ -480,6 +501,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
 
     /** Handles the Android back button. Returns false when there's nothing left to close. */
     public back(): boolean {
+        if (this.recap) {
+            this.recap = undefined;
+            return true;
+        }
         if (this.menu) {
             this.menu = undefined;
             return true;

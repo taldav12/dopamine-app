@@ -40,6 +40,14 @@ export interface ClockChart {
 /** Lit blocks in the genre equalizer's tallest column. */
 export const EQ_BLOCKS = 15;
 
+/** An equalizer column's blocks from the bottom up, in the genre pictures' colors: purple, teal, mint. */
+export function equalizerColors(blocks: number): string[] {
+    return Array.from({ length: blocks }, (_, i) => {
+        const at = Math.round((i / (blocks - 1)) * 200);
+        return at <= 100 ? `color-mix(in srgb, #2cc9d3 ${at}%, #a855f7)` : `color-mix(in srgb, #3bfcab ${at - 100}%, #2cc9d3)`;
+    });
+}
+
 /** One column of the genre equalizer. */
 export interface GenrePiece {
     name: string;

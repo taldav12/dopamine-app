@@ -1,0 +1,295 @@
+<ng-template #face let-a let-size="size">
+    @if (media.photos.get(a.key); as url) {
+        <img [src]="url" alt="" (error)="media.photos.delete(a.key)" />
+    } @else {
+        <app-mobile-album-art [track]="media.trackFor(a.path)" [label]="a.artist" [size]="size"></app-mobile-album-art>
+    }
+</ng-template>
+
+<div
+    #root
+    class="r-root"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="recap.year + ' recap'"
+    [class.is-side]="sideways"
+    [class.is-held]="held"
+    [style.--z]="zoom"
+>
+    <div class="r-stage" [style.zoom]="zoom">
+        @switch (kind) {
+            @case ('intro') {
+                <section class="r-story r-intro">
+                    <app-mobile-equalizer class="r-intro__eq r-fade" [rows]="20" [columns]="10" [moving]="true"></app-mobile-equalizer>
+                    <p class="r-lead r-rise" [style.--d.s]="0.4">Your recap of</p>
+                    <h1 class="r-intro__year" [attr.aria-label]="recap.year">
+                        @for (d of yearDigits; track $index) {
+                            <span class="r-rise" [style.--d.s]="0.5 + $index * 0.1">{{ d }}</span>
+                        }
+                    </h1>
+                    <p class="r-note r-rise" [style.--d.s]="1">The music that kept you going.</p>
+                    <p class="r-intro__tap r-fade" [style.--d.s]="1.6">Tap to start</p>
+                </section>
+            }
+            @case ('minutes') {
+                <section class="r-story" style="--tint: #1f4c74">
+                    <p class="r-lead r-rise">You listened for</p>
+                    <div class="r-fit">
+                        <div class="r-huge" [style.--max.px]="112" [style.--min.px]="60" [style.--len]="minutesText.length * 0.6">
+                            {{ shownMinutes.toLocaleString('en-US') }}
+                        </div>
+                    </div>
+                    <h1 class="r-title r-rise" [style.--d.s]="0.3">{{ recap.minutes === 1 ? 'minute' : 'minutes' }}</h1>
+                    <p class="r-note r-rise" [style.--d.s]="0.9">{{ recap.minutesNote }}</p>
+                    @if (recap.bars; as b) {
+                        <div class="r-card r-days r-rise" [style.--d.s]="1.3">
+                            <h2>{{ b.title }}</h2>
+                            <p>{{ b.sub }}</p>
+                            <div class="r-days__bars" role="img" [attr.aria-label]="b.label">
+                                @for (bar of b.bars; track $index) {
+                                    <span
+                                        class="r-tall"
+                                        [class.is-on]="bar.top"
+                                        [style.height.%]="bar.height"
+                                        [style.--d.s]="1.6 + ($index / b.bars.length) * 0.9"
+                                    ></span>
+                                }
+                            </div>
+                            <div class="r-days__ends">
+                                <span>{{ b.from }}</span><span>{{ b.to }}</span>
+                            </div>
+                        </div>
+                    }
+                </section>
+            }
+            @case ('genre') {
+                <section class="r-story" style="--tint: #4b3278">
+                    <p class="r-lead r-rise">Your top genre</p>
+                    <div class="r-fit">
+                        <h1
+                            class="r-huge r-pop"
+                            dir="auto"
+                            [style.--max.px]="84"
+                            [style.--min.px]="40"
+                            [style.--len]="recap.genres[0].label.length * 0.6"
+                            [style.--d.s]="3.8"
+                        >
+                            {{ recap.genres[0].label }}
+                        </h1>
+                    </div>
+                    <p class="r-note r-rise" [style.--d.s]="4.3">{{ recap.genreNote }}</p>
+                    <div class="r-card r-eq">
+                        @for (g of recap.genres; track g.name; let i = $index, n = $count) {
+                            <div class="r-eq__col" [style.--wait.s]="0.5 + (n - 1 - i) * 0.6">
+                                <span class="r-eq__bar" aria-hidden="true">
+                                    @for (color of eqColors; track $index) {
+                                        @if ($index < g.lit) {
+                                            <span class="is-lit" [style.background]="color" [style.--i]="$index"></span>
+                                        } @else {
+                                            <span></span>
+                                        }
+                                    }
+                                </span>
+                                <span class="r-eq__pic" [style]="genreStyle(g.pictures[0])" aria-hidden="true"></span>
+                                <b class="r-eq__pct">{{ percent(g.ms) }}</b>
+                                <span class="r-eq__name" dir="auto">{{ g.label }}</span>
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+            @case ('songs') {
+                <section class="r-story" [style.--tint]="songTint || '#1f4c74'">
+                    <h1 class="r-title r-rise">{{ recap.songs.length > 1 ? 'Your top songs' : 'Your top song' }}</h1>
+                    @if (recap.songs[0]; as s) {
+                        <div class="r-first r-pop" [style.--d.s]="songDelay(0)">
+                            <app-mobile-album-art [track]="media.trackFor(s.path)" [label]="s.album" [size]="400"></app-mobile-album-art>
+                            <div>
+                                <b>1</b>
+                                <h2 dir="auto">{{ s.song }}</h2>
+                                <p dir="auto">{{ s.artist }}</p>
+                                <p>{{ songTime(s.playtimeMs) }}, {{ playsText(s.plays) }}</p>
+                            </div>
+                        </div>
+                    }
+                    @if (recap.songs.length > 1) {
+                        <div class="r-card r-rows">
+                            @for (s of recap.songs.slice(1); track s.path; let i = $index) {
+                                <div class="r-row r-rise" [style.--d.s]="songDelay(i + 1)">
+                                    <span class="r-row__n">{{ i + 2 }}</span>
+                                    <app-mobile-album-art
+                                        class="r-row__art"
+                                        [track]="media.trackFor(s.path)"
+                                        [label]="s.album"
+                                        [size]="160"
+                                    ></app-mobile-album-art>
+                                    <span class="r-row__main">
+                                        <span dir="auto">{{ s.song }}</span>
+                                        <span dir="auto">{{ s.artist }}</span>
+                                    </span>
+                                    <span class="r-row__time">{{ fmtTime(s.playtimeMs) }}</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+            @case ('race') {
+                @if (recap.race; as race) {
+                    <section class="r-story" style="--tint: #1f4c74">
+                        <h1 class="r-title r-title--long r-rise">The race for number 1</h1>
+                        <p class="r-race__date">{{ step?.date }}</p>
+                        <div class="r-card r-race" [style.height.px]="race.artists.length * 80 + 28">
+                            @for (a of race.artists; track a.key; let i = $index) {
+                                @if (step?.rows?.[i]; as r) {
+                                    <div class="r-race__row" [style.transform]="'translateY(' + r.place * 80 + 'px)'">
+                                        <span class="r-race__face">
+                                            <ng-container *ngTemplateOutlet="face; context: { $implicit: a, size: 160 }"></ng-container>
+                                        </span>
+                                        <span class="r-race__main">
+                                            <span class="r-race__line">
+                                                <span dir="auto">{{ a.artist }}</span>
+                                                <span>{{ r.time }}</span>
+                                            </span>
+                                            <span class="r-race__track">
+                                                <span
+                                                    [class.is-on]="r.place === 0"
+                                                    [style.transform]="'translateX(' + (r.width - 100) + '%)'"
+                                                    [style.--pace.ms]="step?.pace"
+                                                ></span>
+                                            </span>
+                                        </span>
+                                    </div>
+                                }
+                            }
+                        </div>
+                        <p class="r-race__call">{{ step?.call }}</p>
+                    </section>
+                }
+            }
+            @case ('artist') {
+                <section class="r-story r-artist" [style.--tint]="artistTint || '#24394c'">
+                    <div class="r-artist__pic" aria-hidden="true">
+                        <ng-container *ngTemplateOutlet="face; context: { $implicit: recap.artists[0], size: 800 }"></ng-container>
+                    </div>
+                    <p class="r-lead r-rise" [style.--d.s]="0.5">Your top artist</p>
+                    <div class="r-fit r-rise" [style.--d.s]="0.8">
+                        <h1
+                            class="r-huge"
+                            dir="auto"
+                            [style.--max.px]="62"
+                            [style.--min.px]="36"
+                            [style.--len]="recap.artists[0].artist.length * 0.56"
+                        >
+                            {{ recap.artists[0].artist }}
+                        </h1>
+                    </div>
+                    <p class="r-note r-rise" [style.--d.s]="1.3">{{ recap.artistNote }}</p>
+                    @if (recap.artists.length > 1) {
+                        <div class="r-artist__rest r-rise" [style.--d.s]="1.7">
+                            @for (a of recap.artists.slice(1, 4); track a.key; let i = $index) {
+                                <div class="r-row r-row--small r-rise" [style.--d.s]="1.8 + i * 0.25">
+                                    <span class="r-row__n">{{ i + 2 }}</span>
+                                    <span class="r-row__art is-round">
+                                        <ng-container *ngTemplateOutlet="face; context: { $implicit: a, size: 120 }"></ng-container>
+                                    </span>
+                                    <span class="r-row__main"
+                                        ><span dir="auto">{{ a.artist }}</span></span
+                                    >
+                                    <span class="r-row__time">{{ fmtTime(a.playtimeMs) }}</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+            @case ('age') {
+                @if (recap.age; as age) {
+                    <section class="r-story" style="--tint: #17545a">
+                        <h1 class="r-title r-rise">Your listening age</h1>
+                        <div class="r-card r-years">
+                            <h2>When your songs came out</h2>
+                            <div
+                                class="r-years__bars"
+                                role="img"
+                                [attr.aria-label]="
+                                    'Your listening by release year. The busiest five years are ' + age.from + ' to ' + age.to + '.'
+                                "
+                            >
+                                @for (b of age.bars; track $index) {
+                                    <span
+                                        class="r-tall"
+                                        [class.is-on]="b.on"
+                                        [style.height.%]="b.height"
+                                        [style.--d.s]="0.4 + ($index / age.bars.length) * 1.7"
+                                    ></span>
+                                }
+                            </div>
+                            <div class="r-years__ticks" aria-hidden="true">
+                                @for (t of age.ticks; track t.year) {
+                                    <span [class.is-on]="t.on" [style.left.%]="t.left">{{ t.year }}</span>
+                                }
+                            </div>
+                        </div>
+                        <p class="r-note r-rise" [style.--d.s]="2.6">
+                            {{ age.share }} <b>{{ age.from }} to {{ age.to }}</b
+                            >. If that’s when you were 16 to 21, you’re now
+                        </p>
+                        <div class="r-years__age r-fade" [style.--d.s]="3.4">{{ shownAge }}</div>
+                    </section>
+                }
+            }
+            @case ('share') {
+                <section class="r-story r-share">
+                    <div class="r-share__pic">
+                        @if (picture) {
+                            <img class="r-drop" [src]="picture" [alt]="'Your ' + recap.year + ' recap as a picture'" />
+                        } @else if (pictureFailed) {
+                            <p>The picture couldn't be made.</p>
+                        } @else {
+                            <i icon="spinner" class="m-spin"></i>
+                        }
+                    </div>
+                </section>
+            }
+        }
+
+        <div class="r-top" aria-hidden="true">
+            <div class="r-segs">
+                @for (s of recap.stories; track s; let i = $index) {
+                    <span class="r-seg"><span [class.is-done]="i < at" [class.is-now]="i === at"></span></span>
+                }
+            </div>
+            <span class="r-name">{{ recap.year }} recap</span>
+        </div>
+
+        <button
+            class="r-zone r-zone--back"
+            aria-label="Previous"
+            (pointerdown)="hold()"
+            (pointerup)="release()"
+            (pointercancel)="release()"
+            (pointerleave)="release()"
+            (contextmenu)="$event.preventDefault()"
+            (click)="tap(-1)"
+        ></button>
+        @if (kind !== 'share') {
+            <button
+                class="r-zone r-zone--next"
+                aria-label="Next"
+                (pointerdown)="hold()"
+                (pointerup)="release()"
+                (pointercancel)="release()"
+                (pointerleave)="release()"
+                (contextmenu)="$event.preventDefault()"
+                (click)="tap(1)"
+            ></button>
+        } @else {
+            <div class="r-share__buttons r-rise" [style.--d.s]="0.7">
+                <button class="is-main" [disabled]="!picture" (click)="shareAsync()">Share picture</button>
+                <button [disabled]="!picture" (click)="saveAsync()">Save to Pictures</button>
+            </div>
+        }
+        <button class="r-close" aria-label="Close" (click)="close.emit()"><i icon="close"></i></button>
+    </div>
+</div>

@@ -295,6 +295,25 @@ export function hoursOfWeek(rows: HourRow[]): HourOfWeek[] {
     return [...totals].map(([key, ms]) => ({ weekday: Math.floor(key / 24), hour: key % 24, ms }));
 }
 
+/** Listening time of one song on one day of a year: day 0 is 1 January. */
+export interface DayOfYear {
+    path: string;
+    day: number;
+    ms: number;
+}
+
+/** The day of the year of a moment, by the clock where it happened (minutes ahead of UTC) or else the phone's. */
+export function dayOfYear(year: number, at: number, offsetMin?: number): number {
+    const there = at + 60_000 * (offsetMin ?? -new Date(at).getTimezoneOffset());
+    const day = Math.floor((there - Date.UTC(year, 0, 1)) / DAY);
+    // Another time zone's clock can already, or still, be in the year next to this one.
+    return Math.max(0, Math.min(daysInYear(year) - 1, day));
+}
+
+export function daysInYear(year: number): number {
+    return Math.round((Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / DAY);
+}
+
 /** Listening time per day of the week, Monday first. */
 export function weekdayTotals(hours: HourOfWeek[]): number[] {
     const days = new Array<number>(7).fill(0);

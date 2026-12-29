@@ -103,6 +103,67 @@
     line-height: 1.4;
     color: #e6ecf4;
 }
+// The year recap: a card while it's new.
+.m-recap {
+    position: relative;
+    margin: 4px 16px 0;
+    border-radius: 20px;
+    overflow: hidden;
+    background: var(--m-card);
+}
+.m-recap__eq {
+    position: absolute;
+    right: 54px;
+    top: 16px;
+    bottom: 12px;
+    width: 133px;
+    --eq-off: var(--m-card-hi);
+}
+.m-recap__open {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 128px;
+    padding: 16px 18px;
+    text-align: left;
+    &:active {
+        background: var(--m-hover);
+    }
+}
+.m-recap__title {
+    font-size: var(--m-fs-20);
+    font-weight: 600;
+    line-height: 1.2;
+    // Stays readable where big text reaches the picture.
+    text-shadow:
+        0 0 6px var(--m-card),
+        0 0 6px var(--m-card);
+}
+.m-recap__watch {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 16px 0 11px;
+    border-radius: 17px;
+    background: var(--m-accent);
+    color: var(--m-on-accent);
+    font-size: 14px;
+    font-weight: 600;
+    i {
+        font-size: 18px;
+    }
+}
+.m-recap__hide {
+    position: absolute;
+    right: 0;
+    top: 0;
+    color: var(--m-text2);
+}
 .m-shelf__head {
     display: flex;
     align-items: baseline;

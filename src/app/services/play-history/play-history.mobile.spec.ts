@@ -364,4 +364,30 @@ describe('PlayHistoryService', () => {
         // A second start changes nothing.
         expect(service().getReport('all', now).playtimeMs).toBe(13 * MIN);
     });
+
+    it('gives a year per song and day, with the listens that moved to the archive', () => {
+        const s = service();
+        const a = song('/m/a.mp3', 'A', 'A', '', 4 * MIN);
+        const b = song('/m/b.mp3', 'B', 'B', '', 4 * MIN);
+        s.recordListen(a, heard(at(2025, 12, 31), MIN));
+        s.recordListen(a, heard(at(2026, 1, 2), 2 * MIN));
+        s.recordListen(a, heard(at(2026, 1, 2) + MIN, 3 * MIN));
+        s.recordListen(b, heard(at(2026, 12, 9), 4 * MIN));
+        const expected = [
+            { path: '/m/a.mp3', day: 1, ms: 5 * MIN },
+            { path: '/m/b.mp3', day: 342, ms: 4 * MIN },
+        ];
+        const days = (): unknown[] => s.getYearDays(2026).sort((x, y) => x.day - y.day);
+        expect(days()).toEqual(expected);
+        expect(mockFiles?.has('/archive-2026.db')).toBe(false);
+        const size = { playtimeMs: 9 * MIN, songs: 2, first: at(2025, 12, 31) };
+        expect(s.getYearSize(2026)).toEqual(size);
+
+        // More than a year later January's listens are in the archive, December's aren't.
+        s.rollUp(at(2027, 10, 1));
+        expect(archived(2026).length).toBe(2);
+        expect(days()).toEqual(expected);
+        expect(s.getYearSize(2026)).toEqual(size);
+        expect(s.getYearSize(2024)).toEqual({ ...size, playtimeMs: 0, songs: 0 });
+    });
 });
