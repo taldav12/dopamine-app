@@ -161,36 +161,57 @@ adb shell input draganddrop $GRIP $ROW $GRIP $(( ROW + $(px 130) )) 1500; sleep 
 shot 15c-queue-song-moved
 tap 377 783 2
 
-# Crossfade: on, then let a song reach its end. The songs playing are an album in order, which is
-# kept as recorded at first (no blend); then with that switched off, two songs blend.
-# crossfade.txt says when, and crossfade-session.txt which song plays every second.
+# Crossfade: on, then let songs of an album reach their end. In order they are kept as recorded at
+# first (no blend); with that switched off, they blend. The last blend is paused halfway for 4
+# seconds. crossfade.txt says when each blend starts and ends (5 seconds apart, 9 for the last one),
+# crossfade-session.txt which song plays, and crossfade-audio-*.txt which players make sound.
+audioPlayers() { adb shell dumpsys audio | grep -E "AudioPlaybackConfiguration" | grep -i "$(adb shell pidof $PKG)" > $OUT/crossfade-audio-$1.txt; }
+blends() { adb logcat -d -s DopaminePlayer:I | grep -c "blending for"; }
 nearEnd() {
-  adb shell cmd media_session dispatch play; sleep 1
   adb shell cmd media_session dispatch next; sleep 2
-  tap 180 725 3
   adb shell log -t SmokeTest "crossfade $1: jump to near the end"
   echo "$1" >> $OUT/crossfade-session.txt
+  local before=$(blends)
   tap 344 626 0
-  for i in $(seq 1 24); do
-    adb shell dumpsys media_session | grep -E "description=|state=PlaybackState" | head -2 >> $OUT/crossfade-session.txt
-    [ $i = 13 ] && adb exec-out screencap -p > $OUT/18-crossfade-$1.png
-    [ $i = 13 ] && adb shell dumpsys audio | grep -E "AudioPlaybackConfiguration|source:" | head -30 > $OUT/crossfade-audio-$1.txt
-    sleep 0.7
+  for i in $(seq 1 30); do
+    adb shell dumpsys media_session | grep -E "description=|state=PlaybackState" | head -2 | cut -c1-110 >> $OUT/crossfade-session.txt
+    if [ "$(blends)" != "$before" ]; then
+      audioPlayers $1
+      adb exec-out screencap -p > $OUT/18-crossfade-$1.png
+      if [ $1 = pause ]; then
+        adb shell cmd media_session dispatch pause; sleep 1; audioPlayers paused; sleep 3
+        adb shell cmd media_session dispatch play
+      fi
+      sleep 8; break
+    fi
+    sleep 0.5
   done
-  adb shell input keyevent KEYCODE_BACK; sleep 2
+  adb shell dumpsys media_session | grep -E "description=|state=PlaybackState" | head -2 | cut -c1-110 >> $OUT/crossfade-session.txt
 }
-adb shell cmd media_session dispatch pause; sleep 1 # the screen can only be read while nothing moves
-tap 360 786 3
+adb shell am force-stop $PKG; sleep 2 # starts on Home, paused: the screen can only be read while nothing moves
+adb shell am start -n $PKG/.MainActivity; sleep 12
+tapText "Settings" 3
 for i in 1 2 3 4 5; do
   tapText "Crossfade" 3 && break
   adb shell input swipe $(px 200) $(px 600) $(px 200) $(px 400) 600; sleep 2
 done
 shot 17-crossfade-setting
+tapText "Library" 3
+tapText "albums" 3
+tapText "Shrek" 4
+tapText "Play" 4
+tap 180 725 3
 nearEnd album
 adb shell cmd media_session dispatch pause; sleep 1
+adb shell input keyevent KEYCODE_BACK; sleep 2
+tapText "Settings" 3
 tapText "Keep albums as recorded" 3
 shot 17b-crossfade-albums-too
+tap 180 725 3
+adb shell cmd media_session dispatch play; sleep 1
 nearEnd blend
+nearEnd pause
+adb shell input keyevent KEYCODE_BACK; sleep 2
 adb logcat -d -s SmokeTest:I DopaminePlayer:I AndroidRuntime:E > $OUT/crossfade.txt || true
 
 # Sideways, then with Android's largest text
