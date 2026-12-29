@@ -47,6 +47,7 @@ export class MobileBridgeService {
 
         // The player needs every song's own volume before it plays anything.
         await this.songVolumes.sendToPlayerAsync();
+        this.mobileSettings.applyCrossfade();
         await DopamineNative.addListener('mediaButton', (e) => this.zone.run(() => void this.handleButtonAsync(e.button)));
 
         this.subscriptions.add(this.playback.playbackStarted$.subscribe(() => void this.updateWidgetsAsync()));

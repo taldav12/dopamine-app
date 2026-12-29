@@ -56,7 +56,8 @@ shot 01b-genres
 tapText "Folk" 3
 shot 01c-genre-folk
 adb shell input keyevent KEYCODE_BACK; sleep 2
-tapText "albums" 2
+tap 154 786 2
+tap 141 86 2
 
 tap 303 302 3
 shot 02-album
@@ -160,6 +161,55 @@ shot 15b-queue-handle-held
 adb shell input draganddrop $GRIP $ROW $GRIP $(( ROW + $(px 130) )) 1500; sleep 2
 shot 15c-queue-song-moved
 tap 377 783 2
+
+# Crossfade: on, then let songs of an album reach their end. In order they are kept as recorded at
+# first (no blend); with that switched off, they blend. The last blend is paused halfway for 4
+# seconds. crossfade.txt says when each blend starts and ends (5 seconds apart, 9 for the last one),
+# crossfade-session.txt which song plays, and crossfade-audio-*.txt which players make sound.
+audioPlayers() { adb shell dumpsys audio | grep -E "AudioPlaybackConfiguration" | grep -i "$(adb shell pidof $PKG)" > $OUT/crossfade-audio-$1.txt; }
+blends() { adb logcat -d -s DopaminePlayer:I | grep -c "blending for"; }
+nearEnd() {
+  adb shell cmd media_session dispatch next; sleep 2
+  adb shell log -t SmokeTest "crossfade $1: jump to near the end"
+  echo "$1" >> $OUT/crossfade-session.txt
+  local before=$(blends)
+  tap 344 626 0
+  for i in $(seq 1 30); do
+    adb shell dumpsys media_session | grep -E "description=|state=PlaybackState" | head -2 | cut -c1-110 >> $OUT/crossfade-session.txt
+    if [ "$(blends)" != "$before" ]; then
+      audioPlayers $1
+      adb exec-out screencap -p > $OUT/18-crossfade-$1.png
+      if [ $1 = pause ]; then
+        adb shell cmd media_session dispatch pause; sleep 1; audioPlayers paused; sleep 3
+        adb shell cmd media_session dispatch play
+      fi
+      sleep 8; break
+    fi
+    sleep 0.5
+  done
+  adb shell dumpsys media_session | grep -E "description=|state=PlaybackState" | head -2 | cut -c1-110 >> $OUT/crossfade-session.txt
+}
+# Everything by position: the screen can't be read reliably here.
+adb shell am force-stop $PKG; sleep 2
+adb shell am start -n $PKG/.MainActivity; sleep 12
+tap 360 786 3
+tap 200 511 3
+shot 17-crossfade-setting
+tap 154 786 3
+tap 141 86 3
+tap 303 212 4
+tap 368 410 4
+tap 180 725 3
+nearEnd album
+adb shell input keyevent KEYCODE_BACK; sleep 2
+tap 360 786 3
+tap 200 623 3
+shot 17b-crossfade-albums-too
+tap 180 725 3
+nearEnd blend
+nearEnd pause
+adb shell input keyevent KEYCODE_BACK; sleep 2
+adb logcat -d -s SmokeTest:I DopaminePlayer:I AndroidRuntime:E > $OUT/crossfade.txt || true
 
 # Sideways, then with Android's largest text
 adb shell settings put system accelerometer_rotation 0

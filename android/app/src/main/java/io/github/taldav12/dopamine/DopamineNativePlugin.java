@@ -393,6 +393,18 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
         call.resolve();
     }
 
+    /** Crossfade: { seconds, keepAlbums }. seconds 0 turns it off. */
+    @PluginMethod
+    public void playerSetCrossfade(PluginCall call) {
+        int seconds = (int) Math.round(call.getData().optDouble("seconds", 0));
+        boolean keepAlbums = !Boolean.FALSE.equals(call.getBoolean("keepAlbums", true));
+        main.post(() -> {
+            Crossfade.set(getContext(), seconds, keepAlbums);
+            PlaybackService.crossfadeChanged();
+            call.resolve();
+        });
+    }
+
     @PluginMethod
     public void playerPlay(PluginCall call) {
         withController(call, Player::play);
@@ -537,12 +549,12 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
     }
 
     @Override
-    public void onTransitioned(String path, String reason) {
+    public void onTransitioned(String path, String reason, long blendMs) {
         Log.i("DopaminePlayer", "transitioned (" + reason + ") " + path);
         // "at": when the song changed, so play counts stay right if the app was asleep.
         notifyListeners(
             "playerTransitioned",
-            new JSObject().put("path", path).put("at", System.currentTimeMillis()).put("reason", reason),
+            new JSObject().put("path", path).put("at", System.currentTimeMillis()).put("reason", reason).put("blendMs", blendMs),
             true
         );
     }

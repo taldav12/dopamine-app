@@ -285,6 +285,10 @@ export class DopamineNativeWeb extends WebPlugin {
         // The browser stand-in plays nothing, so there is nothing to mix down.
     }
 
+    public async playerSetCrossfade(): Promise<void> {
+        // The browser stand-in plays nothing, so there is nothing to blend.
+    }
+
     public async playerPlay(): Promise<void> {
         this.tick();
         this.isPlaying = true;

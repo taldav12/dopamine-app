@@ -7,18 +7,34 @@
     z-index: 30;
     display: flex;
     flex-direction: column;
+    // The cover's color at the top, or without one just the theme's background.
+    --np-bg: var(--m-bg);
     background: var(--m-bg);
+    background-image: linear-gradient(180deg, var(--np-bg) 0%, color-mix(in srgb, var(--np-bg) 60%, var(--m-bg)) 45%, var(--m-bg) 88%);
+    transition:
+        --np-bg var(--np-fade, 0ms) linear,
+        --np-tone var(--np-fade, 0ms) linear;
     padding: calc(6px + var(--m-safe-top)) var(--m-safe-right) calc(12px + var(--m-safe-bottom)) var(--m-safe-left);
     animation: m-up 0.2s ease-out;
 }
-// Colors from the album cover: its color at the top, fading into the theme's background, and
-// a matching tone in place of the accent color.
+// Registered as colors, so they can fade when songs blend into each other.
+@property --np-bg {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --np-tone {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+// Colors from the album cover: its color at the top (see .m-np), and a matching tone in place of
+// the accent color.
 .m-np--art {
     --m-accent: var(--np-tone);
     --m-accent-text: var(--np-tone);
     --m-on-accent: var(--np-on-tone);
     --m-text2: color-mix(in srgb, var(--m-text) 72%, transparent);
-    background-image: linear-gradient(180deg, var(--np-bg) 0%, color-mix(in srgb, var(--np-bg) 60%, var(--m-bg)) 45%, var(--m-bg) 88%);
 }
 .m-np__top {
     display: flex;

@@ -5,7 +5,9 @@ import android.content.Intent;
 import android.media.audiofx.LoudnessEnhancer;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
+import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -64,8 +66,11 @@ public class PlaybackService extends MediaLibraryService {
     public interface Listener {
         void onEnded(String path);
 
-        /** reason: "auto" (the song ended), "next" or "previous" (a button, handled here). */
-        void onTransitioned(String path, String reason);
+        /**
+         * reason: "auto" (the song ended), "next" or "previous" (a button, handled here).
+         * blendMs: how long the song before it still sounds while it fades out, 0 for not.
+         */
+        void onTransitioned(String path, String reason, long blendMs);
 
         void onError(String path, PlaybackException error);
 
@@ -89,7 +94,27 @@ public class PlaybackService extends MediaLibraryService {
     @Nullable
     private static PlaybackService instance;
 
+    /** A player with what belongs to it. There are two, so one song can end while the next begins. */
+    private static final class Deck {
+        ExoPlayer exo;
+        /** What Android, the car and the app control. */
+        Player controls;
+        @Nullable
+        LoudnessEnhancer enhancer;
+        /** The song's own level, up to 1 (above 1 the loudness enhancer takes over). */
+        float songLevel = 1f;
+        /** Its part in a crossfade, 0 to 1. */
+        float blendLevel = 1f;
+    }
+
+    /** The deck with the playing song, the one everything here is about; `player` is its player. */
+    private Deck deck;
     private ExoPlayer player;
+    /** The other deck: gets the next song ready, and plays the last one out. Made when first needed. */
+    @Nullable
+    private Deck spare;
+    /** Both players work on one thread, so they hand over the sound focus in order. */
+    private HandlerThread playbackThread;
     private final Handler ticker = new Handler(Looper.getMainLooper());
     // Moves the widget progress bar along every few seconds while music plays.
     private final Runnable tick = new Runnable() {
@@ -109,12 +134,8 @@ public class PlaybackService extends MediaLibraryService {
     private static volatile Map<String, Float> songGains = Collections.emptyMap();
     /** The app's own volume setting, which song volume multiplies. */
     private float appVolume = 1f;
-    /** The playing song's own level, up to 1 (above 1 the loudness enhancer takes over). */
-    private float songLevel = 1f;
     /** Lowered from 1 to 0 over the sleep timer's last minute when it fades out. */
     private float fadeLevel = 1f;
-    @Nullable
-    private LoudnessEnhancer enhancer;
 
     /** Called by the app with every song whose volume isn't 100% (main thread). */
     static void setSongGains(Map<String, Float> gains) {
@@ -122,48 +143,57 @@ public class PlaybackService extends MediaLibraryService {
         if (instance != null) instance.applySongGain();
     }
 
-    /** Sets the volume for the song that's playing now. */
+    /** Sets the volume for the song that's playing now, and for the one fading in or out. */
     private void applySongGain() {
-        if (player == null) return;
-        MediaItem item = player.getCurrentMediaItem();
-        Float g = item != null ? songGains.get(item.mediaId) : null;
-        float gain = g != null && g > 0 ? g : 1f;
-        songLevel = Math.min(gain, 1f);
-        applyVolume();
-        setBoost(gain > 1f ? Math.round(2000f * (float) Math.log10(gain)) : 0);
+        if (deck != null) applySongGain(deck);
+        if (spare != null) applySongGain(spare);
     }
 
-    /** The player's volume: the app's setting × the song's level × the sleep timer's fade. */
+    private void applySongGain(Deck d) {
+        MediaItem item = d.exo.getCurrentMediaItem();
+        Float g = item != null ? songGains.get(item.mediaId) : null;
+        float gain = g != null && g > 0 ? g : 1f;
+        d.songLevel = Math.min(gain, 1f);
+        applyVolume();
+        setBoost(d, gain > 1f ? Math.round(2000f * (float) Math.log10(gain)) : 0);
+    }
+
+    /** Each player's volume: the app's setting × the song's level × the sleep timer's fade × the crossfade. */
     private void applyVolume() {
-        if (player != null) player.setVolume(appVolume * songLevel * fadeLevel);
+        applyVolume(deck);
+        applyVolume(spare);
+    }
+
+    private void applyVolume(@Nullable Deck d) {
+        if (d != null) d.exo.setVolume(appVolume * d.songLevel * fadeLevel * d.blendLevel);
     }
 
     /** Boost in millibels (600 ≈ twice as loud), or 0 for none. */
-    private void setBoost(int millibels) {
+    private void setBoost(Deck d, int millibels) {
         try {
             if (millibels <= 0) {
-                if (enhancer != null) enhancer.setEnabled(false);
+                if (d.enhancer != null) d.enhancer.setEnabled(false);
                 return;
             }
-            int sessionId = player.getAudioSessionId();
+            int sessionId = d.exo.getAudioSessionId();
             if (sessionId == C.AUDIO_SESSION_ID_UNSET) return;
-            if (enhancer == null) enhancer = new LoudnessEnhancer(sessionId);
-            enhancer.setTargetGain(millibels);
-            enhancer.setEnabled(true);
+            if (d.enhancer == null) d.enhancer = new LoudnessEnhancer(sessionId);
+            d.enhancer.setTargetGain(millibels);
+            d.enhancer.setEnabled(true);
         } catch (RuntimeException e) {
             // Some phones don't offer the effect: the song then plays at 100%.
             Log.w("DopaminePlayer", "Loudness enhancer unavailable", e);
-            releaseEnhancer();
+            releaseEnhancer(d);
         }
     }
 
-    private void releaseEnhancer() {
-        if (enhancer == null) return;
+    private static void releaseEnhancer(Deck d) {
+        if (d.enhancer == null) return;
         try {
-            enhancer.release();
+            d.enhancer.release();
         } catch (RuntimeException ignored) {
         }
-        enhancer = null;
+        d.enhancer = null;
     }
 
     static void setAppListener(@NonNull Listener l) {
@@ -218,11 +248,31 @@ public class PlaybackService extends MediaLibraryService {
         super.onCreate();
         instance = this;
         MonoAudioProcessor.load(this);
+        Crossfade.load(this);
+        playbackThread = new HandlerThread("DopaminePlayback", Process.THREAD_PRIORITY_AUDIO);
+        playbackThread.start();
+        deck = buildDeck();
+        player = deck.exo;
 
-        AudioAttributes attrs = new AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+        Intent open = new Intent(this, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent contentIntent = PendingIntent.getActivity(this, 0, open,
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+
+        session = new MediaLibrarySession.Builder(this, deck.controls, new LibraryCallback())
+            .setSessionActivity(contentIntent)
             .build();
+        updateButtons();
+    }
+
+    private static final AudioAttributes MUSIC = new AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+        .build();
+
+    @OptIn(markerClass = UnstableApi.class)
+    private Deck buildDeck() {
+        Deck d = new Deck();
         // Many MP3s have no seek table. Without these flags ExoPlayer treats them as unseekable
         // and ignores the progress slider, in the app and in the notification. Index seeking
         // reads the file to find the spot, which also gives the true length of the song.
@@ -240,39 +290,37 @@ public class PlaybackService extends MediaLibraryService {
                     .build();
             }
         };
-        player = new ExoPlayer.Builder(this, renderers)
+        ExoPlayer exo = new ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(new DefaultMediaSourceFactory(this, extractors))
-            .setAudioAttributes(attrs, true)
+            .setPlaybackLooper(playbackThread.getLooper())
+            .setAudioAttributes(MUSIC, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build();
 
-        player.addListener(new Player.Listener() {
+        d.exo = exo;
+        exo.addListener(new Player.Listener() {
             @Override
             public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
-                if (item == null) return;
-                applySongGain();
-                // "End of the queue": stop once the queue's last song has played.
-                if (SLEEP_QUEUE.equals(sleepMode)) armSongEnd();
-                updateButtons();
-                rememberQueue();
-                // Update the widgets straight away, whatever started the song.
-                WidgetState.setTrack(PlaybackService.this, item);
-                WidgetState.setPlaying(PlaybackService.this, player.getPlayWhenReady(), player.getCurrentPosition(), getDurationMs());
-                WidgetUpdater.updateAll(PlaybackService.this);
-                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
-                    // Keep a few finished songs so "previous" works without the app.
-                    int index = player.getCurrentMediaItemIndex();
-                    if (index > HISTORY) player.removeMediaItems(0, index - HISTORY);
-                    String why = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ? "auto" : pendingSkipReason;
-                    pendingSkipReason = "next";
-                    if ("auto".equals(why)) unplayableInARow = 0;
-                    if (listener != null) listener.onTransitioned(item.mediaId, why);
-                }
+                if (d != deck || item == null) return;
+                stopBlend();
+                dropPlan();
+                boolean moved = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK;
+                String why = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ? "auto" : pendingSkipReason;
+                if (moved) pendingSkipReason = "next";
+                songStarted(item, moved ? why : null, 0);
             }
 
             @Override
             public void onPlaybackStateChanged(int state) {
+                if (d != deck) {
+                    if (d == fading && state == Player.STATE_ENDED) fadingEnded = true;
+                    return;
+                }
+                if (state == Player.STATE_IDLE || state == Player.STATE_ENDED) {
+                    stopBlend();
+                    dropPlan();
+                }
                 if (state == Player.STATE_READY) {
                     // The song's length is known now.
                     WidgetState.setPlaying(PlaybackService.this, player.isPlaying(), player.getCurrentPosition(), getDurationMs());
@@ -289,7 +337,7 @@ public class PlaybackService extends MediaLibraryService {
             @Override
             public void onTimelineChanged(@NonNull Timeline timeline, int reason) {
                 // The car's songs are in the player now: tell the app, which takes them as its queue.
-                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && externalQueuePending) {
+                if (d == deck && reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && externalQueuePending) {
                     externalQueuePending = false;
                     ticker.post(PlaybackService.this::reportQueueReplaced);
                 }
@@ -297,38 +345,69 @@ public class PlaybackService extends MediaLibraryService {
 
             @Override
             public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+                if (d != deck) {
+                    // Faded out: it stops at its end instead of going on to the next song.
+                    if (d == fading && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) fadingEnded = true;
+                    return;
+                }
+                followPause();
                 // The song the sleep timer was waiting for has ended, and the player paused.
                 if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
                     && (SLEEP_SONG.equals(sleepMode) || SLEEP_QUEUE.equals(sleepMode))) {
                     stopSleepTimer(true);
+                } else if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && player.hasNextMediaItem()) {
+                    // It was going to blend, but the next song wasn't ready in time: go on without.
+                    pendingSkipReason = "auto";
+                    player.seekToNextMediaItem();
+                    player.play();
                 }
             }
 
             @Override
+            public void onPlaybackSuppressionReasonChanged(int reason) {
+                // A call holds up the music, or has ended.
+                if (d == deck) followPause();
+            }
+
+            @Override
+            public void onPositionDiscontinuity(@NonNull Player.PositionInfo from, @NonNull Player.PositionInfo to, int reason) {
+                // Jumped to another spot in the new song: only that song from here on.
+                if (d == deck && reason == Player.DISCONTINUITY_REASON_SEEK) stopBlend();
+            }
+
+            @Override
             public void onIsPlayingChanged(boolean isPlaying) {
+                if (d != deck) return;
                 if (listener != null) listener.onStateChanged(isPlaying, player.getPlayWhenReady(), player.getCurrentPosition());
                 WidgetState.setPlaying(PlaybackService.this, isPlaying, player.getCurrentPosition(), getDurationMs());
                 WidgetUpdater.updateAll(PlaybackService.this);
                 ticker.removeCallbacks(tick);
+                watchForBlend();
                 if (isPlaying) ticker.postDelayed(tick, 3000);
                 else rememberQueue();
             }
 
             @Override
             public void onAudioSessionIdChanged(int audioSessionId) {
-                releaseEnhancer();
-                applySongGain();
+                releaseEnhancer(d);
+                applySongGain(d);
             }
 
             @Override
             public void onPlayerError(@NonNull PlaybackException error) {
+                if (d != deck) {
+                    // The next song can't be played: the usual way on finds out and passes over it.
+                    if (d == fading) fadingEnded = true;
+                    else if (planned != null) giveUpBlend();
+                    return;
+                }
                 if (skipUnplayable(error)) return;
                 MediaItem item = player.getCurrentMediaItem();
                 if (listener != null) listener.onError(item != null ? item.mediaId : "", error);
             }
         });
 
-        Player forwarding = new ForwardingPlayer(player) {
+        d.controls = new ForwardingPlayer(exo) {
             @NonNull
             @Override
             public Player.Commands getAvailableCommands() {
@@ -382,9 +461,9 @@ public class PlaybackService extends MediaLibraryService {
             // along through onTransitioned. Only at the end of the queue does the app decide
             // (it starts over or reshuffles).
             private void next() {
-                if (player.hasNextMediaItem()) {
+                if (exo.hasNextMediaItem()) {
                     pendingSkipReason = "next";
-                    player.seekToNextMediaItem();
+                    exo.seekToNextMediaItem();
                 } else if (hasAppListener()) {
                     sendButton("next");
                 }
@@ -392,25 +471,258 @@ public class PlaybackService extends MediaLibraryService {
 
             private void previous() {
                 // Like the app: past the first 3 seconds, "previous" restarts the song.
-                if (player.getCurrentPosition() > 3000 || !player.hasPreviousMediaItem()) {
-                    player.seekTo(0);
+                if (exo.getCurrentPosition() > 3000 || !exo.hasPreviousMediaItem()) {
+                    exo.seekTo(0);
                 } else {
                     pendingSkipReason = "previous";
-                    player.seekToPreviousMediaItem();
+                    exo.seekToPreviousMediaItem();
                 }
             }
         };
 
-        Intent open = new Intent(this, MainActivity.class);
-        open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent contentIntent = PendingIntent.getActivity(this, 0, open,
-            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-
-        session = new MediaLibrarySession.Builder(this, forwarding, new LibraryCallback())
-            .setSessionActivity(contentIntent)
-            .build();
-        updateButtons();
+        return d;
     }
+
+    /** A song started. why: how (see Listener.onTransitioned), or null when the app loaded it itself. */
+    private void songStarted(MediaItem item, @Nullable String why, long blendMs) {
+        applySongGain();
+        // "End of the queue": stop once the queue's last song has played.
+        armSongEnd();
+        updateButtons();
+        rememberQueue();
+        // Update the widgets straight away, whatever started the song.
+        WidgetState.setTrack(this, item);
+        WidgetState.setPlaying(this, player.getPlayWhenReady(), player.getCurrentPosition(), getDurationMs());
+        WidgetUpdater.updateAll(this);
+        if (why != null) {
+            // Keep a few finished songs so "previous" works without the app.
+            int index = player.getCurrentMediaItemIndex();
+            if (index > HISTORY) player.removeMediaItems(0, index - HISTORY);
+            if ("auto".equals(why)) unplayableInARow = 0;
+            if (listener != null) listener.onTransitioned(item.mediaId, why, blendMs);
+        }
+    }
+
+    // ---- Crossfade ----
+    // Near the end of a song the spare deck gets the next one ready. When it's time, that deck
+    // takes over as the player, with the whole queue, and the old song plays out on the other one.
+    // Both sounds stay untouched, so there is no click or gap. If anything isn't ready in time, the
+    // songs simply follow each other as they do without crossfade.
+
+    /** The next song is made ready this long before the blend starts. */
+    private static final long READY_AHEAD_MS = 8000;
+    private static final long BLEND_STEP_MS = 40;
+
+    /** The song the spare deck has ready. */
+    @Nullable
+    private MediaItem planned;
+    /** The two songs last checked for being next to each other on an album, and the answer. */
+    private String checkedPair = "";
+    @Nullable
+    private Boolean pairOnAlbum;
+    /** Two songs that turned out not to blend (a broken file, or too short). */
+    private String unblendablePair = "";
+
+    /** While blending: the deck with the old song. */
+    @Nullable
+    private Deck fading;
+    private boolean fadingEnded;
+    private long blendFromMs;
+    private long blendLengthMs;
+    private float blendProgress;
+    private long blendSteppedAt;
+
+    private final Runnable blendTick = new Runnable() {
+        @Override
+        public void run() {
+            if (player == null || !player.isPlaying()) return;
+            long next = fading != null ? stepBlend() : planBlend();
+            if (next > 0) ticker.postDelayed(this, next);
+        }
+    };
+
+    /** The crossfade setting changed (main thread). */
+    static void crossfadeChanged() {
+        if (instance == null) return;
+        if (Crossfade.seconds == 0) instance.dropPlan();
+        instance.watchForBlend();
+    }
+
+    /** Looks out for the end of the song while music plays, or moves a blend along. */
+    private void watchForBlend() {
+        ticker.removeCallbacks(blendTick);
+        blendSteppedAt = SystemClock.elapsedRealtime();
+        if (Crossfade.seconds > 0 || fading != null) ticker.post(blendTick);
+    }
+
+    /** Gets the next song ready and starts the blend when it's time. Returns when to look again (ms), 0 for not. */
+    private long planBlend() {
+        if (Crossfade.seconds == 0) return 0;
+        MediaItem item = player.getCurrentMediaItem();
+        int nextIndex = player.getNextMediaItemIndex();
+        long duration = getDurationMs();
+        if (item == null || nextIndex == C.INDEX_UNSET || duration <= 0 || stopsAtSongEnd()) {
+            dropPlan();
+            return 1000;
+        }
+        long left = duration - player.getCurrentPosition();
+        long readyAt = Crossfade.seconds * 1000L + READY_AHEAD_MS;
+        if (left > readyAt) {
+            dropPlan();
+            return Math.min(1000, left - readyAt + 1);
+        }
+        MediaItem next = player.getMediaItemAt(nextIndex);
+        String pair = item.mediaId + "\n" + next.mediaId;
+        if (next.mediaId.equals(item.mediaId) || pair.equals(unblendablePair)) {
+            dropPlan();
+            return 1000;
+        }
+        if (Crossfade.keepAlbums) {
+            if (!pair.equals(checkedPair)) checkAlbum(pair, item.mediaId, next.mediaId);
+            if (pairOnAlbum == null) return 100;
+            if (pairOnAlbum) {
+                dropPlan();
+                return 1000;
+            }
+        }
+        if (planned == null || !planned.mediaId.equals(next.mediaId)) makeReady(next);
+        if (spare == null || spare.exo.getPlaybackState() != Player.STATE_READY) return 50;
+        long length = Crossfade.lengthMs(Crossfade.seconds, duration, spare.exo.getDuration());
+        if (length == 0) {
+            giveUpBlend();
+            return 1000;
+        }
+        if (left > length) return Math.max(1, Math.min(1000, left - length));
+        // Jumped to the very end, or it took too long: no time left to blend.
+        if (left < Crossfade.MIN_MS) return 1000;
+        startBlend(nextIndex, left);
+        return BLEND_STEP_MS;
+    }
+
+    /** Whether the two songs follow each other on an album. Reading the library may take a moment, so not on this thread. */
+    private void checkAlbum(String pair, String path, String nextPath) {
+        checkedPair = pair;
+        pairOnAlbum = null;
+        new Thread(() -> {
+            boolean follows = false;
+            try {
+                follows = carLibrary().followsOnAlbum(path, nextPath);
+            } catch (RuntimeException e) {
+                Log.w("DopaminePlayer", "Could not look up the album", e);
+            }
+            boolean result = follows;
+            ticker.post(() -> {
+                if (!pair.equals(checkedPair)) return;
+                pairOnAlbum = result;
+                if (result) Log.i("DopaminePlayer", "no blend: these songs follow each other on an album");
+            });
+        }).start();
+    }
+
+    private void makeReady(MediaItem next) {
+        if (spare == null) spare = buildDeck();
+        planned = next;
+        spare.blendLevel = 0f;
+        spare.exo.setPauseAtEndOfMediaItems(false);
+        spare.exo.setPlayWhenReady(false);
+        spare.exo.setAudioAttributes(MUSIC, true);
+        spare.exo.setPlaybackParameters(player.getPlaybackParameters());
+        spare.exo.setMediaItem(next, 0);
+        spare.exo.prepare();
+        applySongGain(spare);
+        // The old song has to stop at its end instead of starting the next one itself.
+        armSongEnd();
+    }
+
+    /** No blend after all: the player goes on to the next song by itself. */
+    private void dropPlan() {
+        if (planned == null) return;
+        planned = null;
+        if (spare != null && spare != fading) {
+            spare.exo.stop();
+            spare.exo.clearMediaItems();
+        }
+        armSongEnd();
+    }
+
+    private void giveUpBlend() {
+        MediaItem item = player.getCurrentMediaItem();
+        if (item != null && planned != null) unblendablePair = item.mediaId + "\n" + planned.mediaId;
+        dropPlan();
+    }
+
+    private void startBlend(int nextIndex, long lengthMs) {
+        Deck from = deck;
+        Deck to = spare;
+        if (to == null) return;
+        // The whole queue moves along, as it is now.
+        MediaItem item = from.exo.getMediaItemAt(nextIndex);
+        List<MediaItem> before = new ArrayList<>();
+        for (int i = Math.max(0, nextIndex - HISTORY); i < nextIndex; i++) before.add(from.exo.getMediaItemAt(i));
+        List<MediaItem> after = new ArrayList<>();
+        for (int i = nextIndex + 1; i < from.exo.getMediaItemCount(); i++) after.add(from.exo.getMediaItemAt(i));
+        to.exo.replaceMediaItem(0, item);
+        if (!after.isEmpty()) to.exo.addMediaItems(after);
+        to.exo.addMediaItems(0, before);
+        to.exo.setPlaybackParameters(from.exo.getPlaybackParameters());
+
+        blendFromMs = from.exo.getCurrentPosition();
+        blendLengthMs = lengthMs;
+        blendProgress = 0f;
+        blendSteppedAt = SystemClock.elapsedRealtime();
+        fadingEnded = false;
+        // The old song lets go of the sound focus first; otherwise the new one would pause it.
+        from.exo.setAudioAttributes(MUSIC, false);
+        to.exo.play();
+
+        fading = from;
+        spare = from;
+        deck = to;
+        player = to.exo;
+        planned = null;
+        session.setPlayer(to.controls);
+        Log.i("DopaminePlayer", "blending for " + lengthMs + " ms into " + item.mediaId);
+        songStarted(item, "auto", lengthMs);
+        ticker.removeCallbacks(tick);
+        ticker.postDelayed(tick, 3000);
+    }
+
+    private long stepBlend() {
+        long now = SystemClock.elapsedRealtime();
+        float target = 1f;
+        if (!fadingEnded) target = (fading.exo.getCurrentPosition() - blendFromMs) / (float) blendLengthMs;
+        blendProgress = Crossfade.advance(blendProgress, target, now - blendSteppedAt, blendLengthMs);
+        blendSteppedAt = now;
+        if (blendProgress >= 1f) {
+            Log.i("DopaminePlayer", "blend done");
+            stopBlend();
+            return 1000;
+        }
+        fading.blendLevel = Crossfade.endingVolume(blendProgress);
+        deck.blendLevel = Crossfade.startingVolume(blendProgress);
+        applyVolume();
+        return BLEND_STEP_MS;
+    }
+
+    /** The old song is gone, whether it had faded out or not; the new one is at full volume. */
+    private void stopBlend() {
+        if (fading == null) return;
+        Deck old = fading;
+        fading = null;
+        old.blendLevel = 0f;
+        deck.blendLevel = 1f;
+        applyVolume();
+        old.exo.stop();
+        old.exo.clearMediaItems();
+    }
+
+    /** Pausing during a blend pauses both songs, and playing goes on with both. */
+    private void followPause() {
+        if (fading == null || fadingEnded) return;
+        fading.exo.setPlayWhenReady(
+            player.getPlayWhenReady() && player.getPlaybackSuppressionReason() == Player.PLAYBACK_SUPPRESSION_REASON_NONE);
+    }
+
 
     // ---- Android Auto, the notification and the lock screen ----
 
@@ -800,21 +1112,23 @@ public class PlaybackService extends MediaLibraryService {
         sleepMode = SLEEP_OFF;
         sleepLastPath = null;
         sleepTotalMs = 0;
-        if (player != null) player.setPauseAtEndOfMediaItems(false);
+        armSongEnd();
         setFadeLevel(1f);
         updateButtons();
         if (wasOn || !finished) reportSleepTimer(finished);
     }
 
-    /** Pause when the playing song ends: for "song", and for "queue" once its last song plays. */
+    /** The sleep timer pauses when the playing song ends: for "song", and for "queue" once its last song plays. */
+    private boolean stopsAtSongEnd() {
+        if (SLEEP_SONG.equals(sleepMode)) return true;
+        if (!SLEEP_QUEUE.equals(sleepMode)) return false;
+        MediaItem item = player.getCurrentMediaItem();
+        return item != null && item.mediaId.equals(sleepLastPath);
+    }
+
+    /** Pause when the playing song ends: for the sleep timer, or because the other deck plays the next one. */
     private void armSongEnd() {
-        if (player == null) return;
-        boolean arm = SLEEP_SONG.equals(sleepMode);
-        if (SLEEP_QUEUE.equals(sleepMode)) {
-            MediaItem item = player.getCurrentMediaItem();
-            arm = item != null && item.mediaId.equals(sleepLastPath);
-        }
-        player.setPauseAtEndOfMediaItems(arm);
+        if (player != null) player.setPauseAtEndOfMediaItems(planned != null || stopsAtSongEnd());
     }
 
     private void setFadeLevel(float level) {
@@ -926,19 +1240,26 @@ public class PlaybackService extends MediaLibraryService {
         instance = null;
         ticker.removeCallbacks(tick);
         ticker.removeCallbacks(sleepTick);
+        ticker.removeCallbacks(blendTick);
         if (!SLEEP_OFF.equals(sleepMode)) {
             sleepMode = SLEEP_OFF;
             reportSleepTimer(false);
         }
-        releaseEnhancer();
         if (session != null) {
             session.release();
             session = null;
         }
-        if (player != null) {
-            player.release();
-            player = null;
+        planned = null;
+        fading = null;
+        for (Deck d : new Deck[] {deck, spare}) {
+            if (d == null) continue;
+            releaseEnhancer(d);
+            d.exo.release();
         }
+        deck = null;
+        spare = null;
+        player = null;
+        playbackThread.quitSafely();
         WidgetState.setPlaying(this, false, 0, 0);
         WidgetUpdater.updateAll(this);
         super.onDestroy();

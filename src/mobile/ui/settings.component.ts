@@ -106,6 +106,52 @@ import { SheetDirective } from './sheet.directive';
             <h2>Audio</h2>
             <div class="m-setgroup">
                 <label class="m-set">
+                    <i icon="crossfade"></i>
+                    <div class="m-set__text">
+                        <div>Crossfade</div>
+                        <div class="m-set__sub">
+                            @if (mobile.crossfade) {
+                                Songs blend for {{ crossfadeSeconds }} {{ crossfadeSeconds === 1 ? 'second' : 'seconds' }}
+                            } @else {
+                                Blend the end of a song into the next
+                            }
+                        </div>
+                    </div>
+                    <input
+                        type="checkbox"
+                        class="m-switch"
+                        [checked]="mobile.crossfade"
+                        (change)="mobile.crossfade = $any($event.target).checked"
+                    />
+                </label>
+                @if (mobile.crossfade) {
+                    <div class="m-opacity m-opacity--under">
+                        <input
+                            type="range"
+                            min="1"
+                            max="12"
+                            step="1"
+                            [value]="crossfadeSeconds"
+                            (input)="crossfadeSeconds = +$any($event.target).value"
+                            (change)="mobile.crossfadeSeconds = +$any($event.target).value"
+                            aria-label="Crossfade length in seconds"
+                        />
+                        <span class="m-opacity__value">{{ crossfadeSeconds }} s</span>
+                    </div>
+                    <label class="m-set m-set--under">
+                        <div class="m-set__text">
+                            <div>Keep albums as recorded</div>
+                            <div class="m-set__sub">No blend between its songs</div>
+                        </div>
+                        <input
+                            type="checkbox"
+                            class="m-switch"
+                            [checked]="mobile.crossfadeKeepAlbums"
+                            (change)="mobile.crossfadeKeepAlbums = $any($event.target).checked"
+                        />
+                    </label>
+                }
+                <label class="m-set">
                     <i icon="headphones"></i>
                     <div class="m-set__text">
                         <div>Mono audio</div>
@@ -323,6 +369,8 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
     public pending: number = 0;
     public pickingFolders: boolean = false;
     public opacity: number = 95;
+    /** Follows the slider while it's dragged; saved when it's let go. */
+    public crossfadeSeconds: number = 5;
     public folderSnapshot: string[] = [];
     private removeBack?: () => void;
     public missing: number = 0;
@@ -402,6 +450,7 @@ export class MobileSettingsComponent implements OnInit, OnDestroy {
     public ngOnInit(): void {
         void this.lyrics.foldersAsync().then((f) => (this.lyricsFolders = f));
         this.opacity = this.mobile.widgetOpacity;
+        this.crossfadeSeconds = this.mobile.crossfadeSeconds;
         this.refreshPending();
         this.subscriptions.add(this.lookup.progress$.subscribe((p) => (this.lookupStatus = p)));
         this.subscriptions.add(this.lookup.applied$.subscribe(() => this.refreshPending()));
