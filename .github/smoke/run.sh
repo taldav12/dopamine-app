@@ -57,6 +57,15 @@ tapText "Folk" 3
 shot 01c-genre-folk
 adb shell input keyevent KEYCODE_BACK; sleep 2
 tap 154 786 2
+
+# "Low Tide" has these words in the lyrics inside its file; the rest is looked up online.
+tapText "Search" 3
+adb shell input text "every%swindow%shums"; sleep 3
+shot 01d-search-lyrics
+adb shell input keyevent KEYCODE_BACK; sleep 2
+adb shell input keyevent KEYCODE_BACK; sleep 2
+shot 01e-after-search
+tap 154 786 2
 tap 141 86 2
 
 tap 303 302 3
@@ -193,7 +202,7 @@ nearEnd() {
 adb shell am force-stop $PKG; sleep 2
 adb shell am start -n $PKG/.MainActivity; sleep 12
 tap 360 786 3
-tap 200 511 3
+tap 200 670 3
 shot 17-crossfade-setting
 tap 154 786 3
 tap 141 86 3
@@ -203,7 +212,9 @@ tap 180 725 3
 nearEnd album
 adb shell input keyevent KEYCODE_BACK; sleep 2
 tap 360 786 3
-tap 200 623 3
+# Further down than the screen shows, behind the player.
+adb shell input swipe $(px 200) $(px 650) $(px 200) $(px 350) 1500; sleep 2
+tap 200 512 3
 shot 17b-crossfade-albums-too
 tap 180 725 3
 nearEnd blend
