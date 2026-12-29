@@ -12,8 +12,6 @@ import { MobileLibraryService } from './mobile-library.service';
 export class StatsMediaService {
     /** Artist photos found so far, by artist key. */
     public readonly photos: Map<string, string> = new Map();
-    /** The color each genre got in the genre bar. */
-    public readonly genreColors: Map<string, string> = new Map();
     private photoFound: Subject<void> = new Subject();
     public readonly photoFound$: Observable<void> = this.photoFound.asObservable();
 
