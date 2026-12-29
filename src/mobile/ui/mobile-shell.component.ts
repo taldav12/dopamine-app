@@ -31,6 +31,7 @@ import { ROWS, textScaleStyles } from './text-scale';
 import { IconComponent } from './icon.component';
 import { slidePages } from './page-slide';
 import { MobileAlbumArtComponent } from './album-art.component';
+import { LyricsLibraryService } from './lyrics-library.service';
 import { MetadataLookupService } from './metadata-lookup.service';
 import { MetadataService } from '../../app/services/metadata/metadata.service';
 import { MobileErrors } from '../mobile-errors';
@@ -248,6 +249,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         private collectionService: CollectionServiceBase,
         private bridge: MobileBridgeService,
         private lookup: MetadataLookupService,
+        private lyrics: LyricsLibraryService,
         private metadata: MetadataService,
         private zone: NgZone,
         private cd: ChangeDetectorRef,
@@ -311,6 +313,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 void this.playlistPictures.loadAsync(this.playlists, true);
                 void this.autoSyncSpotifyAsync();
                 void this.lookup.runIfEnabledAsync();
+                this.lyrics.collectSoon();
             }),
         );
         this.subscriptions.add(
@@ -344,6 +347,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         // Android Auto's copy of the library.
         this.carLibrary.start();
         void this.lookup.runIfEnabledAsync();
+        this.lyrics.collectSoon();
         void this.trendingService.refreshIfStaleAsync();
         this.subscriptions.add(this.spotify.changed$.subscribe(() => this.zone.run(() => this.cd.markForCheck())));
         void this.takeSharedLinkAsync();
@@ -353,6 +357,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     private onOnline = (): void => {
         this.zone.run(() => {
             void this.lookup.runIfEnabledAsync();
+            this.lyrics.collectSoon();
             void this.indexingService.indexAlbumArtworkOnlyAsync(true);
             void this.trendingService.refreshIfStaleAsync();
         });
@@ -444,6 +449,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     public openSearch(): void {
         this.search = '';
         this.searchScope = 'all';
+        void this.lyrics.loadAsync();
         // The keyboard comes up once the page is in place. Any earlier, the browser scrolls sideways
         // to the box while it's still sliding in, and the keyboard resizes the page mid-slide.
         this.push({ kind: 'search' }, () => this.searchInput?.nativeElement.focus({ preventScroll: true }));

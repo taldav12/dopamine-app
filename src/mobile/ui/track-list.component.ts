@@ -6,6 +6,7 @@ import { TrackModel } from '../../app/services/track/track-model';
 import { PlaybackService } from '../../app/services/playback/playback.service';
 import { IconComponent } from './icon.component';
 import { KeepScrollDirective } from './keep-scroll.directive';
+import { LyricMatch } from './lyrics-search';
 import { MobileLibraryService } from './mobile-library.service';
 import { MobileSettingsStore } from './mobile-settings.store';
 import { SongVolumeService } from './song-volume.service';
@@ -31,7 +32,7 @@ export interface TrackMenuRequest {
             <!-- One scrolling area: the page's header (if any) scrolls away above the songs. -->
             <div class="m-tracklist-scroll" cdkVirtualScrollingElement [appKeepScroll]="scrollKey">
                 <ng-content></ng-content>
-                <cdk-virtual-scroll-viewport class="m-tracklist" [itemSize]="rowHeight" [minBufferPx]="600" [maxBufferPx]="1200">
+                <cdk-virtual-scroll-viewport class="m-tracklist" [itemSize]="lyric ? lyricRowHeight : rowHeight" [minBufferPx]="600" [maxBufferPx]="1200">
                     <ng-container *cdkVirtualFor="let t of tracks; let i = index; trackBy: trackByPath">
                         <ng-container *ngTemplateOutlet="row; context: { $implicit: t, index: i }"></ng-container>
                     </ng-container>
@@ -47,6 +48,7 @@ export interface TrackMenuRequest {
             <div
                 class="m-track"
                 [class.m-track--playing]="isPlaying(t)"
+                [style.height.px]="lyric ? lyricRowHeight : null"
                 (click)="play.emit(i)"
                 (contextmenu)="$event.preventDefault(); menu.emit({ track: t, index: i })"
             >
@@ -82,6 +84,9 @@ export interface TrackMenuRequest {
                             {{ subtitle(t) }}
                         </div>
                     }
+                    @if (lyric?.(t); as l) {
+                        <div class="m-track__lyric" dir="auto">{{ l.before }}<b>{{ l.hit }}</b>{{ l.after }}</div>
+                    }
                 </div>
                 <div class="m-track__dur">{{ duration(t) }}</div>
                 <button class="m-iconbtn" aria-label="Song options" (click)="$event.stopPropagation(); menu.emit({ track: t, index: i })">
@@ -102,10 +107,13 @@ export class MobileTrackListComponent implements DoCheck {
     /** The line under the title; none when it's empty. */
     @Input() public subtitle: (t: TrackModel) => string = (t) => t.artists;
     @Input() public cover?: (t: TrackModel) => string;
+    /** The line of the lyrics a song was found by, shown under it. */
+    @Input() public lyric?: (t: TrackModel) => LyricMatch | undefined;
     @Output() public play: EventEmitter<number> = new EventEmitter();
     @Output() public menu: EventEmitter<TrackMenuRequest> = new EventEmitter();
 
     public readonly rowHeight: number = ROWS.song;
+    public readonly lyricRowHeight: number = ROWS.lyric;
 
     public constructor(
         private playback: PlaybackService,

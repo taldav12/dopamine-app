@@ -75,6 +75,8 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     // The music scan takes a while: covers and lyrics don't wait for it.
     private final ExecutorService scans = Executors.newSingleThreadExecutor();
+    // Reading every song's lyrics takes a while too.
+    private final ExecutorService lyricsReads = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private ListenableFuture<MediaController> controllerFuture;
     private MediaController controller;
@@ -97,6 +99,7 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
         controller = null;
         io.shutdown();
         scans.shutdown();
+        lyricsReads.shutdown();
     }
 
     // ---- Network ----
@@ -692,21 +695,52 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
 
     // ---- Files and links ----
 
-    /** The lyrics file next to a song (text), or needsAccess when the app may not look there. */
+    /** One song's lyrics: from the file next to it, else from its own tags (fromTags); or needsAccess when the app may not look there. */
     @PluginMethod
     public void readLyricsFile(PluginCall call) {
         String path = call.getString("path", "");
         io.execute(() -> {
             try {
-                LyricsFiles.Result r = LyricsFiles.read(getContext(), path);
-                JSObject ret = new JSObject();
-                if (r.text != null) ret.put("text", r.text);
-                ret.put("needsAccess", r.needsAccess);
-                call.resolve(ret);
+                call.resolve(lyricsOf(path));
             } catch (Exception e) {
                 call.reject("Could not read lyrics: " + e.getMessage(), e);
             }
         });
+    }
+
+    /** The same for several songs, in the order they were asked for. Doesn't hold up the lyrics on screen. */
+    @PluginMethod
+    public void readLyricsOfSongs(PluginCall call) {
+        JSArray paths = call.getArray("paths", new JSArray());
+        lyricsReads.execute(() -> {
+            JSArray songs = new JSArray();
+            for (int i = 0; i < paths.length(); i++) {
+                try {
+                    songs.put(lyricsOf(paths.optString(i, "")));
+                } catch (Exception e) {
+                    songs.put(new JSObject());
+                }
+            }
+            JSObject ret = new JSObject();
+            ret.put("songs", songs);
+            call.resolve(ret);
+        });
+    }
+
+    private JSObject lyricsOf(String path) {
+        LyricsFiles.Result r = LyricsFiles.read(getContext(), path);
+        JSObject ret = new JSObject();
+        ret.put("needsAccess", r.needsAccess);
+        if (r.text != null && !r.text.trim().isEmpty()) {
+            ret.put("text", r.text);
+            return ret;
+        }
+        String words = SongTags.read(path).lyricsText;
+        if (!words.isEmpty()) {
+            ret.put("text", words);
+            ret.put("fromTags", true);
+        }
+        return ret;
     }
 
     /** Folders the app may read lyrics files from. */

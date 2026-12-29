@@ -5,6 +5,8 @@ import { OnlinePolicy } from '../../app/common/io/online-policy';
 import { Logger } from '../../app/common/logger';
 import { DopamineNative } from '../native';
 import { ParsedLyrics, parseLrc } from './lrc';
+import { LyricsLibraryService } from './lyrics-library.service';
+import { MobileSettingsStore } from './mobile-settings.store';
 
 export interface SongLyrics extends ParsedLyrics {
     /** The lyrics came from the song's .lrc file. */
@@ -16,9 +18,9 @@ export interface SongLyrics extends ParsedLyrics {
 }
 
 /**
- * Lyrics for the now playing screen: the .lrc file next to the song first (synced), then what
- * the desktop app finds (lyrics in the song's tags, then online). Lyrics with times in them
- * are synced wherever they came from.
+ * Lyrics for the now playing screen: the .lrc file next to the song first (synced), then the ones
+ * in the song's tags, then the ones saved earlier, then online. Lyrics with times in them are
+ * synced wherever they came from. What's found is saved, for searching.
  */
 @Injectable({ providedIn: 'root' })
 export class MobileLyricsService {
@@ -28,6 +30,8 @@ export class MobileLyricsService {
 
     public constructor(
         private lyricsService: LyricsServiceBase,
+        private saved: LyricsLibraryService,
+        private settings: MobileSettingsStore,
         private logger: Logger,
     ) {}
 
@@ -38,16 +42,23 @@ export class MobileLyricsService {
             needsAccess = !!file.needsAccess;
             const parsed = parseLrc(file.text ?? '');
             if (parsed.lines.length > 0) {
-                return { ...parsed, fromFile: true, needsAccess: false, waitingForWifi: false };
+                void this.saved.keepAsync(track, file.text ?? '', file.fromTags ? 'tags' : 'file');
+                return { ...parsed, fromFile: !file.fromTags, needsAccess, waitingForWifi: false };
             }
         } catch (e: unknown) {
             this.logger.warn(`Could not read the lyrics file: ${String(e)}`, 'MobileLyricsService', 'getAsync');
         }
 
-        const other = await this.lyricsService.getLyricsAsync(track);
-        const text = other?.plainText || (other?.textLines ?? []).join('\n');
+        const online = this.settings.findLyricsOnline;
+        let text = await this.saved.savedAsync(track);
+        if (!text && online) text = await this.saved.lookUpAsync(track);
+        if (!text && online) {
+            const other = await this.lyricsService.getLyricsAsync(track);
+            text = other?.plainText || (other?.textLines ?? []).join('\n');
+            void this.saved.keepAsync(track, text, 'online');
+        }
         const parsed = parseLrc(text);
-        const waitingForWifi = parsed.lines.length === 0 && !(await OnlinePolicy.isAllowedAsync());
+        const waitingForWifi = parsed.lines.length === 0 && online && !(await OnlinePolicy.isAllowedAsync());
         return { ...parsed, fromFile: false, needsAccess, waitingForWifi };
     }
 
@@ -66,7 +77,10 @@ export class MobileLyricsService {
     /** Opens Android's folder picker; true once a folder was allowed. */
     public async pickFolderAsync(): Promise<boolean> {
         const r = await DopamineNative.pickLyricsFolder();
-        if (r.granted) this.folders = r.folders ?? undefined;
+        if (r.granted) {
+            this.folders = r.folders ?? undefined;
+            void this.saved.foldersChangedAsync();
+        }
         return r.granted;
     }
 

@@ -21,6 +21,8 @@ final class SongTags {
     /** Bits per sample (FLAC), or 0. */
     int bitDepth = 0;
     boolean lyrics = false;
+    /** The lyrics themselves (with times in them when the file has those), or empty. */
+    String lyricsText = "";
     /** title, artist, album, albumArtist, genre, year, track, trackTotal, disc, discTotal, composer, bpm */
     final Map<String, String> values = new HashMap<>();
 
@@ -98,16 +100,48 @@ final class SongTags {
             boolean packed = (frameFlags & (version == 4 ? 0x0c : 0xc0)) != 0; // compressed or encrypted
             if (isLyrics(id)) lyrics = true;
             String key = id3Key(id);
-            if (key == null || packed) continue;
+            boolean words = id.equals("USLT") || id.equals("ULT");
+            if ((key == null && !words) || packed) continue;
             byte[] data = new byte[length];
             System.arraycopy(body, start, data, 0, length);
             if (version == 4 && (frameFlags & 0x02) != 0) data = removeUnsynchronisation(data);
             int skip = version == 4 && (frameFlags & 0x01) != 0 ? 4 : 0;
             if (data.length < skip + 2) continue;
+            if (words) {
+                if (lyricsText.isEmpty()) lyricsText = id3Words(data, skip);
+                continue;
+            }
             String text = new String(data, skip + 1, data.length - skip - 1, id3Charset(data[skip]));
             if (!get(key).isEmpty()) continue;
             for (String part : text.split("\u0000")) add(key, part.replace("\uFEFF", ""));
         }
+    }
+
+    /** Lyrics frame: encoding, language (3 letters), a description that ends in a zero, then the words. */
+    private static String id3Words(byte[] data, int skip) {
+        int start = skip + 4;
+        if (start >= data.length) return "";
+        Charset charset = id3Charset(data[skip]);
+        boolean wide = data[skip] == 1 || data[skip] == 2;
+        int pos = start;
+        while (pos < data.length && (data[pos] != 0 || (wide && (pos + 1 >= data.length || data[pos + 1] != 0)))) pos += wide ? 2 : 1;
+        pos += wide ? 2 : 1;
+        // No description at all, not even its zero: the words start right away.
+        if (pos > data.length) pos = start;
+        // The description and the words each have their own byte order mark; some programs leave out the second.
+        if (data[skip] == 1 && pos + 1 < data.length && !isByteOrderMark(data, pos) && isByteOrderMark(data, start)) {
+            charset = (data[start] & 0xff) == 0xff ? StandardCharsets.UTF_16LE : StandardCharsets.UTF_16BE;
+        }
+        return clean(new String(data, pos, data.length - pos, charset));
+    }
+
+    private static boolean isByteOrderMark(byte[] b, int o) {
+        int mark = be16(b, o);
+        return mark == 0xfffe || mark == 0xfeff;
+    }
+
+    private static String clean(String words) {
+        return words.replace("\uFEFF", "").replace("\u0000", "").trim();
     }
 
     private static boolean isLyrics(String id) {
@@ -213,7 +247,13 @@ final class SongTags {
                 String name = ascii(b, pos, equals - pos).toUpperCase(Locale.ROOT);
                 String key = commentKey(name);
                 if (key != null) add(key, new String(b, equals + 1, pos + length - equals - 1, StandardCharsets.UTF_8));
-                else if (name.endsWith("LYRICS") && pos + length > equals + 1) lyrics = true;
+                else if (name.endsWith("LYRICS") && pos + length > equals + 1) {
+                    lyrics = true;
+                    // Lyrics with times win over the plain ones.
+                    if (lyricsText.isEmpty() || name.equals("SYNCEDLYRICS")) {
+                        lyricsText = clean(new String(b, equals + 1, pos + length - equals - 1, StandardCharsets.UTF_8));
+                    }
+                }
             }
             pos += length;
         }
@@ -278,8 +318,10 @@ final class SongTags {
             f.readFully(data);
             pos += size;
             if (data.length == 0) continue;
-            if (words) lyrics = true;
-            else if (name.equals("trkn") || name.equals("disk")) {
+            if (words) {
+                lyrics = true;
+                if (lyricsText.isEmpty()) lyricsText = clean(new String(data, StandardCharsets.UTF_8));
+            } else if (name.equals("trkn") || name.equals("disk")) {
                 if (data.length < 6) continue;
                 add(key, positive(be16(data, 2)));
                 add(key + "Total", positive(be16(data, 4)));

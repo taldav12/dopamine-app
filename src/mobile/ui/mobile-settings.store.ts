@@ -13,6 +13,8 @@ interface MobileSettingsData {
     fillMissingAlbumArtists: boolean;
     fillMissingYearAndGenre: boolean;
     onlineWifiOnly: boolean;
+    // Look for the lyrics of songs that have none in their files.
+    findLyricsOnline: boolean;
     // Folders to take music from. Empty means all music on the phone.
     musicFolders: string[];
     // Home screen widget background, 0 (see-through) to 100 (solid).
@@ -56,6 +58,7 @@ const DEFAULTS: MobileSettingsData = {
     fillMissingAlbumArtists: true,
     fillMissingYearAndGenre: false,
     onlineWifiOnly: true,
+    findLyricsOnline: true,
     musicFolders: [],
     widgetOpacity: 95,
     songVolumeBadges: true,
@@ -288,6 +291,15 @@ export class MobileSettingsStore {
 
     public set onlineWifiOnly(v: boolean) {
         this.data.onlineWifiOnly = v;
+        this.save();
+    }
+
+    public get findLyricsOnline(): boolean {
+        return this.data.findLyricsOnline ?? true;
+    }
+
+    public set findLyricsOnline(v: boolean) {
+        this.data.findLyricsOnline = v;
         this.save();
     }
 

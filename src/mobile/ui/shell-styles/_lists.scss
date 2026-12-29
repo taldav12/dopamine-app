@@ -234,6 +234,20 @@ app-mobile-track-list {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+.m-track__lyric {
+    padding-top: 3px;
+    font-size: 14px;
+    color: var(--m-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    // A Hebrew line starts under the title too, like Hebrew titles.
+    text-align: left;
+    b {
+        font-weight: 600;
+        color: var(--m-accent-text);
+    }
+}
 .m-track__dur {
     font-size: 14px;
     color: var(--m-text2);
