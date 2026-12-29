@@ -124,6 +124,16 @@
                                 </button>
                             }
                         </div>
+                        @if (recaps.cardYear; as year) {
+                            <section class="m-recap" [attr.aria-label]="'Your ' + year + ' recap'">
+                                <app-mobile-equalizer class="m-recap__eq" [rows]="8" [lit]="recapBars"></app-mobile-equalizer>
+                                <button class="m-recap__open" (click)="openRecap(year)">
+                                    <span class="m-recap__title">Your {{ year }} recap</span>
+                                    <span class="m-recap__watch"><i icon="play"></i>Watch</span>
+                                </button>
+                                <button class="m-iconbtn m-recap__hide" aria-label="Hide this card" (click)="recaps.hideCard()"><i icon="close"></i></button>
+                            </section>
+                        }
                         @if (mixes; as mx) {
                             @if (mx.daily.length > 0 || mx.forgotten) {
                                 <div class="m-shelf__head">
@@ -313,7 +323,7 @@
 
                 <!-- ================= Stats and settings ================= -->
                 @case ('stats') {
-                    <app-mobile-stats (toast)="showToast($event)" (play)="playListAsync($event.tracks, $event.index)"></app-mobile-stats>
+                    <app-mobile-stats [recapYear]="recaps.year" (openRecap)="openRecap($event)" (toast)="showToast($event)" (play)="playListAsync($event.tracks, $event.index)"></app-mobile-stats>
                 }
                 @case ('settings') {
                     <app-mobile-settings (toast)="showToast($event)"></app-mobile-settings>
@@ -591,6 +601,10 @@
             (menu)="openQueueMenu($event)"
             (removed)="showToast($event.text, $event.undo)"
         ></app-mobile-now-playing>
+    }
+
+    @if (recap; as r) {
+        <app-mobile-recap-stories [recap]="r" (close)="recap = undefined" (toast)="showToast($event)"></app-mobile-recap-stories>
     }
 
     @if (menu; as m) {

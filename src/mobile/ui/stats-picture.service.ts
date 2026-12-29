@@ -1,9 +1,10 @@
 import { Injectable } from '@angular/core';
 import { CapacitorHttp } from '@capacitor/core';
-import { ArtistStat, formatPlaytime, StatsExtras, StatsPeriod, StatsReport } from '../../app/services/play-history/play-stats';
+import { ArtistStat, formatPlaytime, SongStat, StatsExtras, StatsPeriod, StatsReport } from '../../app/services/play-history/play-stats';
+import { Recap } from './recap';
 import { changeLine, newText, percentOf, periodPictureLabel, playsText, TOP } from './stats-figures';
 import { StatsMediaService } from './stats-media.service';
-import { loadImageAsync, renderSummaryPngAsync } from './summary-image';
+import { loadImageAsync, renderSummaryPngAsync, SummaryTile } from './summary-image';
 
 /** Makes the picture of the summary that can be shared or saved (drawn by summary-image.ts). */
 @Injectable()
@@ -12,41 +13,64 @@ export class StatsPictureService {
 
     /** The picture as base64 PNG. */
     public async makePngAsync(r: StatsReport, extras: StatsExtras, period: StatsPeriod): Promise<string> {
-        const artists = r.artists.slice(0, TOP);
-        const songs = r.songs.slice(0, TOP);
-        const top = artists.at(0);
         const change = changeLine(r, extras, period);
+        return await this.renderAsync(periodPictureLabel(period), r.artists.slice(0, TOP), r.songs.slice(0, TOP), [
+            {
+                label: 'Listened',
+                value: formatPlaytime(r.playtimeMs),
+                sub: change.text.replace(' the ', ' '),
+                highlight: change.up,
+            },
+            {
+                label: 'Top genre',
+                value: r.mainGenres[0]?.genre ?? '–',
+                sub: r.mainGenres.length > 0 ? `${percentOf(r.mainGenres[0].playtimeMs, r)} of listening` : '',
+                highlight: true,
+            },
+            {
+                label: 'Artists',
+                value: r.artists.length.toLocaleString(),
+                sub: newText(extras.newArtists),
+                highlight: true,
+            },
+            { label: 'Songs', value: r.songs.length.toLocaleString(), sub: newText(extras.newSongs), highlight: true },
+        ]);
+    }
+
+    /** The picture at the end of the year recap, as base64 PNG. */
+    public async makeRecapPngAsync(recap: Recap): Promise<string> {
+        const r = recap.report;
+        const genre = recap.genres.at(0);
+        const songCount = `${r.songs.length.toLocaleString('en-US')} songs`;
+        const tiles: SummaryTile[] = [
+            { label: 'Minutes', value: recap.minutes.toLocaleString('en-US'), sub: playsText(r.plays), highlight: true },
+            recap.age
+                ? { label: 'Listening age', value: String(recap.age.age), sub: `${recap.age.from} to ${recap.age.to}`, highlight: true }
+                : { label: 'Albums', value: r.albums.length.toLocaleString('en-US'), sub: '', highlight: true },
+            {
+                label: 'Top genre',
+                value: genre?.label ?? '–',
+                sub: genre ? `${percentOf(genre.ms, r)} of listening` : '',
+                highlight: true,
+            },
+            { label: 'Artists', value: r.artists.length.toLocaleString('en-US'), sub: songCount, highlight: true },
+        ];
+        return await this.renderAsync(`${recap.year} recap`, recap.artists, recap.songs, tiles);
+    }
+
+    private async renderAsync(label: string, artists: ArtistStat[], songs: SongStat[], tiles: SummaryTile[]): Promise<string> {
+        const top = artists.at(0);
         const [photo, artistImages, songImages] = await Promise.all([
             this.loadArtistImageAsync(top, 800),
             Promise.all(artists.map((a) => this.loadArtistImageAsync(a, 200))),
             Promise.all(songs.map((s) => this.loadCoverAsync(s.path, 200))),
         ]);
         return await renderSummaryPngAsync({
-            periodLabel: periodPictureLabel(period),
+            periodLabel: label,
             topArtist: top?.artist ?? '–',
             topArtistLine: top ? `${formatPlaytime(top.playtimeMs)} · ${playsText(top.plays)}` : '',
             photo,
-            tiles: [
-                {
-                    label: 'Listened',
-                    value: formatPlaytime(r.playtimeMs),
-                    sub: change.text.replace(' the ', ' '),
-                    highlight: change.up,
-                },
-                {
-                    label: 'Top genre',
-                    value: r.mainGenres[0]?.genre ?? '–',
-                    sub: r.mainGenres.length > 0 ? `${percentOf(r.mainGenres[0].playtimeMs, r)} of listening` : '',
-                    highlight: true,
-                },
-                {
-                    label: 'Artists',
-                    value: r.artists.length.toLocaleString(),
-                    sub: newText(extras.newArtists),
-                    highlight: true,
-                },
-                { label: 'Songs', value: r.songs.length.toLocaleString(), sub: newText(extras.newSongs), highlight: true },
-            ],
+            tiles,
             topArtists: artists.map((a, i) => ({ name: a.artist, image: artistImages[i] })),
             topSongs: songs.map((s, i) => ({ name: s.song, image: songImages[i] })),
         });
