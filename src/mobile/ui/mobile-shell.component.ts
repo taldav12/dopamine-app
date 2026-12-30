@@ -68,6 +68,10 @@ import { ChartSong } from './trending';
 import { TrendingService } from './trending.service';
 import { Recap } from './recap';
 import { RecapService } from './recap.service';
+import { MobileSongVibesComponent, MobileVibeListsComponent } from './vibe-sheets.component';
+import { MobileVibeAddComponent } from './vibe-add.component';
+import { Vibe, VibeId, vibeOf, VIBES } from './vibes';
+import { VibesService } from './vibes.service';
 import { MobileRecapStoriesComponent } from './recap-stories.component';
 import { EqualizerComponent } from './equalizer.component';
 import { MobileSettingsStore } from './mobile-settings.store';
@@ -120,7 +124,8 @@ type View =
     | { kind: 'folder'; folder: MobileFolder }
     | { kind: 'playlist'; playlist: PlaylistModel; tracks: TrackModel[] }
     | { kind: 'favorites' }
-    | { kind: 'mix'; mix: Mix; tracks: TrackModel[] };
+    | { kind: 'mix'; mix: Mix; tracks: TrackModel[] }
+    | { kind: 'vibe'; vibe: Vibe };
 
 @Component({
     selector: 'app-mobile-shell',
@@ -135,6 +140,9 @@ type View =
         EqualizerComponent,
         MobileSongDetailsComponent,
         MobileSongMenuComponent,
+        MobileSongVibesComponent,
+        MobileVibeAddComponent,
+        MobileVibeListsComponent,
         MobileTopChartsComponent,
         SheetDirective,
         KeepScrollDirective,
@@ -205,6 +213,13 @@ export class MobileShellComponent implements OnInit, OnDestroy {
     /** The song whose volume sheet is open. */
     public songVolumeTrack: TrackModel | undefined;
     public songDetailsTrack: TrackModel | undefined;
+    /** The song whose vibes are being picked. */
+    public songVibesTrack: TrackModel | undefined;
+    /** The vibe songs are being added to. */
+    public vibeAdding: Vibe | undefined;
+    /** The sheet with the lists behind the open vibe. */
+    public vibeListsOpen: boolean = false;
+    public readonly vibeTiles: readonly Vibe[] = VIBES;
     public sleepTimerOpen: boolean = false;
     /** The year recap, while its stories are open. */
     public recap?: Recap;
@@ -266,11 +281,14 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         private scrollMemory: ScrollMemory,
         private genres: GenreTreeService,
         public recaps: RecapService,
+        public vibes: VibesService,
     ) {}
 
     public async ngOnInit(): Promise<void> {
         this.library.reload();
         this.recaps.refresh();
+        void this.vibes.loadAsync();
+        this.subscriptions.add(this.vibes.changed$.subscribe(() => this.zone.run(() => this.cd.markForCheck())));
         this.layoutAlbums();
         this.zone.runOutsideAngular(() => {
             // Scroll events don't travel up, but they can be caught on the way down.
@@ -287,6 +305,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                     this.recaps.refresh();
                     // A new day's chart, if the app was left open overnight.
                     void this.trendingService.refreshIfStaleAsync();
+                    this.vibes.refreshSoon();
                     // A playlist link shared from Spotify while the app was open in the background.
                     void this.takeSharedLinkAsync();
                     // At most every 10 minutes, and never while a scan is still running.
@@ -349,6 +368,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         void this.lookup.runIfEnabledAsync();
         this.lyrics.collectSoon();
         void this.trendingService.refreshIfStaleAsync();
+        this.vibes.refreshSoon();
         this.subscriptions.add(this.spotify.changed$.subscribe(() => this.zone.run(() => this.cd.markForCheck())));
         void this.takeSharedLinkAsync();
         void this.autoSyncSpotifyAsync();
@@ -360,6 +380,7 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             this.lyrics.collectSoon();
             void this.indexingService.indexAlbumArtworkOnlyAsync(true);
             void this.trendingService.refreshIfStaleAsync();
+            this.vibes.refreshSoon();
         });
     };
 
@@ -525,6 +546,14 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             this.songDetailsTrack = undefined;
             return true;
         }
+        if (this.songVibesTrack) {
+            this.songVibesTrack = undefined;
+            return true;
+        }
+        if (this.vibeListsOpen) {
+            this.vibeListsOpen = false;
+            return true;
+        }
         if (this.sleepTimerOpen) {
             this.sleepTimerOpen = false;
             return true;
@@ -552,6 +581,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         if (this.nowPlayingOpen) {
             if (this.nowPlaying) this.nowPlaying.slideClosed();
             else this.nowPlayingOpen = false;
+            return true;
+        }
+        if (this.vibeAdding) {
+            this.vibeAdding = undefined;
             return true;
         }
         if (this.view.kind === 'genre-edit' && this.genreEdit?.back()) return true;
@@ -792,10 +825,10 @@ export class MobileShellComponent implements OnInit, OnDestroy {
         return this.tints.forTrack(track, this.isLight);
     }
 
-    /** Album, artist, genre, playlist, mix and favorites pages: a cover at the top, songs below on the page itself. */
+    /** Album, artist, genre, playlist, mix, vibe and favorites pages: a cover at the top, songs below on the page itself. */
     public get isCoverPage(): boolean {
         const kind = this.view.kind;
-        return kind === 'album' || kind === 'artist' || kind === 'genre' || kind === 'playlist' || kind === 'mix' || kind === 'favorites';
+        return kind === 'album' || kind === 'artist' || kind === 'genre' || kind === 'playlist' || kind === 'mix' || kind === 'vibe' || kind === 'favorites';
     }
 
     /** The colors of an album, artist, genre, playlist or mix page: its top, and its play button. */
@@ -812,6 +845,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 return this.genrePage && this.tints.forColor(this.genrePage.color, this.isLight);
             case 'mix':
                 return this.tints.forColor(v.mix.colors[0], this.isLight);
+            case 'vibe':
+                return this.tints.forColor(v.vibe.color, this.isLight);
             case 'favorites':
                 return this.tints.forColor('#2f5bff', this.isLight);
             default:
@@ -833,6 +868,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 return v.playlist.name;
             case 'mix':
                 return v.mix.title;
+            case 'vibe':
+                return v.vibe.name;
             case 'favorites':
                 return 'Favorites';
             default:
@@ -853,6 +890,8 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 return v.artist.tracks;
             case 'favorites':
                 return this.favorites;
+            case 'vibe':
+                return this.vibes.songsOf(v.vibe.id);
             default:
                 return [];
         }
@@ -906,6 +945,27 @@ export class MobileShellComponent implements OnInit, OnDestroy {
             this.showToast('Could not save the playlist');
             console.warn(e);
         }
+    }
+
+    // ---- Vibes ----
+
+    /** "110 songs · 2 added by you" on a vibe's page. */
+    public vibeCountLabel(id: VibeId): string {
+        const added = this.vibes.addedCount(id);
+        return this.trackCountLabel(this.vibes.songsOf(id).length) + (added > 0 ? ` · ${added} added by you` : '');
+    }
+
+    /** A vibe's songs show who added them, when that was you. */
+    public trackArtistVibe = (t: TrackModel): string => {
+        const v = this.view;
+        const artist = this.library.performerOf(t);
+        return v.kind === 'vibe' && this.vibes.isAdded(v.vibe.id, t) ? `${artist} · Added by you` : artist;
+    };
+
+    public addToVibe(id: VibeId, tracks: TrackModel[]): void {
+        this.vibeAdding = undefined;
+        this.vibes.set(tracks, id, true);
+        this.showToast(`Added ${this.trackCountLabel(tracks.length)} to ${vibeOf(id).name}`);
     }
 
     public trackArtistLastPlayed = (t: TrackModel): string => `${this.library.performerOf(t)} · ${this.mixesService.lastPlayedLabel(t)}`;
@@ -983,6 +1043,9 @@ export class MobileShellComponent implements OnInit, OnDestroy {
                 break;
             case 'playlist':
                 this.addToPlaylistTracks = [m.track];
+                break;
+            case 'vibes':
+                this.songVibesTrack = m.track;
                 break;
             case 'album': {
                 const album = this.library.albums.find((a) => a.albumKey === m.track.albumKey);

@@ -134,6 +134,18 @@
                                 <button class="m-iconbtn m-recap__hide" aria-label="Hide this card" (click)="recaps.hideCard()"><i icon="close"></i></button>
                             </section>
                         }
+                        @if (library.tracks.length > 0) {
+                            <div class="m-shelf__head"><h2>Vibes</h2></div>
+                            <div class="m-mixes">
+                                @for (v of vibeTiles; track v.id) {
+                                    <button class="m-vibe" (click)="push({ kind: 'vibe', vibe: v })">
+                                        <img [src]="v.image" alt="" />
+                                        <span class="m-vibe__name">{{ v.name }}</span>
+                                        <span class="m-vibe__count">{{ vibes.isReady ? trackCountLabel(vibes.songsOf(v.id).length) : '' }}</span>
+                                    </button>
+                                }
+                            </div>
+                        }
                         @if (mixes; as mx) {
                             @if (mx.daily.length > 0 || mx.forgotten) {
                                 <div class="m-shelf__head">
@@ -502,6 +514,37 @@
                         </div>
                     </app-mobile-track-list>
                 }
+                @case ('vibe') {
+                    <app-mobile-track-list
+                        [scrollKey]="pageKey"
+                        [tracks]="pageTracks"
+                        [subtitle]="trackArtistVibe"
+                        [cover]="trackCover"
+                        [emptyText]="'None of your songs are in the ' + $any(view).vibe.name + ' lists yet. Tap “Add songs” to put some here yourself.'"
+                        (play)="playListAsync(pageTracks, $event)"
+                        (menu)="openMenu($event, pageTracks)"
+                    >
+                        <div class="m-hero">
+                            <img class="m-hero__art m-hero__art--vibe" [src]="$any(view).vibe.image" alt="" />
+                            <div class="m-hero__text">
+                                <h2 class="m-hero__title">{{ $any(view).vibe.name }}</h2>
+                                <div class="m-hero__meta">{{ vibeCountLabel($any(view).vibe.id) }}</div>
+                                <div class="m-hero__actions">
+                                    <button class="m-pill" (click)="vibeAdding = $any(view).vibe"><i icon="plus"></i> Add songs</button>
+                                    <span class="m-header__spacer"></span>
+                                    <button class="m-iconbtn" aria-label="Shuffle" (click)="shuffleAsync(pageTracks)"><i icon="shuffle"></i></button>
+                                    <button class="m-bigplay" aria-label="Play" (click)="playPageAsync()"><i icon="play"></i></button>
+                                </div>
+                                @if (vibes.isReady) {
+                                    <button class="m-sp__card m-vibe__source" (click)="vibeListsOpen = true">
+                                        <span>Picked by Deezer's editors, in {{ vibes.listNames($any(view).vibe.id).length }} lists</span>
+                                        <i icon="right"></i>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </app-mobile-track-list>
+                }
                 @case ('playlist') {
                     <app-mobile-track-list
                         [scrollKey]="pageKey"
@@ -615,6 +658,16 @@
             (close)="menu = undefined"
             (pick)="menuActionAsync($event)"
         ></app-mobile-song-menu>
+    }
+
+    @if (vibeAdding; as v) {
+        <app-mobile-vibe-add [vibe]="v" (close)="vibeAdding = undefined" (add)="addToVibe(v.id, $event)"></app-mobile-vibe-add>
+    }
+    @if (vibeListsOpen && view.kind === 'vibe') {
+        <app-mobile-vibe-lists [names]="vibes.listNames($any(view).vibe.id)" (close)="vibeListsOpen = false"></app-mobile-vibe-lists>
+    }
+    @if (songVibesTrack) {
+        <app-mobile-song-vibes [track]="songVibesTrack" (close)="songVibesTrack = undefined"></app-mobile-song-vibes>
     }
 
     @if (songVolumeTrack) {

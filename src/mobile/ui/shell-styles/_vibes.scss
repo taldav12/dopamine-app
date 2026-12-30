@@ -1,0 +1,193 @@
+// Vibes: the pictures on Home, a vibe's page, adding songs, and the sheets.
+
+.m-vibe {
+    width: 132px;
+    flex-shrink: 0;
+    align-self: flex-start;
+    text-align: left;
+    scroll-snap-align: start;
+    color: var(--m-text);
+    img {
+        display: block;
+        width: 132px;
+        height: 132px;
+        border-radius: 14px;
+        object-fit: cover;
+        background: var(--m-card);
+    }
+}
+.m-vibe__name {
+    display: block;
+    margin-top: 8px;
+    font-weight: 600;
+}
+.m-vibe__count {
+    display: block;
+    // Keeps its line while the songs are being counted.
+    min-height: 1.35em;
+    font-size: 14px;
+    color: var(--m-text2);
+}
+img.m-hero__art {
+    object-fit: cover;
+}
+.m-hero__art--vibe {
+    border-radius: 20px;
+}
+// "Add songs" at the start of the page's buttons lines up with the title.
+.m-hero__actions > .m-pill:first-child {
+    margin-left: 12px;
+}
+.m-vibe__source {
+    width: 100%;
+    min-height: 56px;
+    > span {
+        flex: 1;
+        font-size: 14px;
+    }
+    > i {
+        font-size: 22px;
+        color: var(--m-text2);
+    }
+}
+
+// A round tick.
+.m-tick {
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 2px solid var(--m-text2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: transparent;
+    i {
+        font-size: 18px;
+    }
+    &.is-on {
+        border-color: var(--m-accent);
+        background: var(--m-accent);
+        color: var(--m-on-accent);
+    }
+}
+
+// Picking songs to add.
+.m-vadd {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    padding: var(--m-safe-top) var(--m-safe-right) var(--m-safe-bottom) var(--m-safe-left);
+    background: var(--m-bg);
+    animation: m-up 0.2s ease-out;
+    .m-scroll > .cdk-virtual-scroll-spacer {
+        padding-bottom: 8px;
+    }
+}
+.m-vadd__find {
+    display: flex;
+    flex-shrink: 0;
+    padding: 4px 16px 8px;
+    .m-search {
+        margin: 0;
+    }
+}
+.m-vadd__head {
+    flex-shrink: 0;
+    padding: 6px 16px;
+    font-size: 14px;
+    color: var(--m-text2);
+}
+.m-vadd__song {
+    width: 100%;
+    padding-right: 16px;
+    text-align: left;
+    .m-row__title,
+    .m-row__sub {
+        display: block;
+    }
+    &:disabled .m-tick {
+        opacity: 0.45;
+    }
+}
+.m-vadd__foot {
+    display: flex;
+    flex-shrink: 0;
+    padding: 12px 16px 16px;
+}
+
+// The sheets.
+.m-vibes .m-sheet__head {
+    flex-shrink: 0;
+    margin-bottom: 0;
+    padding-top: 0;
+}
+.m-vibes__list {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.m-vibes__row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 60px;
+    padding: 7px 16px;
+    text-align: left;
+    + .m-vibes__row {
+        box-shadow: inset 0 1px 0 var(--m-line);
+    }
+    &:active {
+        background: var(--m-hover);
+    }
+    img {
+        width: 44px;
+        height: 44px;
+        flex-shrink: 0;
+        border-radius: 8px;
+        object-fit: cover;
+    }
+    .m-row__title,
+    .m-row__sub {
+        display: block;
+    }
+}
+.m-vibes__about {
+    flex-shrink: 0;
+    margin: 0;
+    padding: 0 16px 14px;
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--m-text2);
+}
+.m-vibes__names {
+    min-height: 0;
+    margin: 0 16px 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 20px;
+    background: var(--m-card);
+    > div {
+        display: flex;
+        align-items: center;
+        min-height: 48px;
+        padding: 0 16px;
+        + div {
+            box-shadow: inset 0 1px 0 var(--m-line);
+        }
+    }
+}
+// A song's vibes in its menu: as many as fit.
+.m-sheet__value--names {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.m-sheet__label {
+    flex-shrink: 0;
+}
