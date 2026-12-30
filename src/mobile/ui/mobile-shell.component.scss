@@ -64,6 +64,7 @@
     @include meta.load-css('shell-styles/genres');
     @include meta.load-css('shell-styles/settings');
     @include meta.load-css('shell-styles/home');
+    @include meta.load-css('shell-styles/vibes');
     @include meta.load-css('shell-styles/landscape');
 }
 

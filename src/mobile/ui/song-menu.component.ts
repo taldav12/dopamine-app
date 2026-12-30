@@ -5,8 +5,9 @@ import { IconComponent } from './icon.component';
 import { MobileLibraryService } from './mobile-library.service';
 import { SheetDirective } from './sheet.directive';
 import { SongVolumeService } from './song-volume.service';
+import { VibesService } from './vibes.service';
 
-export type SongMenuAction = 'play' | 'next' | 'queue' | 'playlist' | 'love' | 'album' | 'artist' | 'volume' | 'details' | 'unqueue' | 'remove';
+export type SongMenuAction = 'play' | 'next' | 'queue' | 'playlist' | 'vibes' | 'love' | 'album' | 'artist' | 'volume' | 'details' | 'unqueue' | 'remove';
 
 /** What a long press on a song opens. Its looks are in shell-styles/_sheets.scss. */
 @Component({
@@ -29,6 +30,9 @@ export type SongMenuAction = 'play' | 'next' | 'queue' | 'playlist' | 'love' | '
                 <button class="m-sheet__item" (click)="pick.emit('next')"><i icon="play-next"></i> Play next</button>
                 <button class="m-sheet__item" (click)="pick.emit('queue')"><i icon="queue"></i> Add to queue</button>
                 <button class="m-sheet__item" (click)="pick.emit('playlist')"><i icon="playlist-add"></i> Add to playlist…</button>
+                <button class="m-sheet__item" (click)="pick.emit('vibes')">
+                    <i icon="mood"></i> <span class="m-sheet__label">Vibes…</span><span class="m-sheet__value m-sheet__value--names">{{ vibes.namesFor(track) }}</span>
+                </button>
             </div>
             <div class="m-sheet__group">
                 <button class="m-sheet__item" (click)="pick.emit('love')">
@@ -66,5 +70,6 @@ export class MobileSongMenuComponent {
     public constructor(
         public library: MobileLibraryService,
         public songVolumes: SongVolumeService,
+        public vibes: VibesService,
     ) {}
 }
