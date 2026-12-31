@@ -100,7 +100,7 @@ import { SheetDirective } from './sheet.directive';
                     <div class="m-set__text">
                         <div>Bars that move with the music</div>
                         <div class="m-set__sub">
-                            {{ lessMotion ? "Hidden while your phone's animations are off" : 'On Now playing. Tap the cover to show or hide them' }}
+                            {{ lessMotion ? "Your phone's animations are off" : 'Tap the cover to show or hide them' }}
                         </div>
                     </div>
                     <input
