@@ -1,4 +1,4 @@
-import { findOwned, markOwned, ChartSong, kworbChartDate, kworbUrl, parseKworbYear, libraryIndex, TRENDING_MAX, parseDeezerSearch, parseItunesSearch, previewExpired, previewKey, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists, trendingYearLabel, trendingYears, billboardYears, billboardYearEndUrl, parseBillboardYearEnd, parseWikipediaYearEnd, wikipediaYearEndUrl, billboardPageYear, isBillboardYearPage } from './trending';
+import { otherArtistNames, findOwned, markOwned, ChartSong, kworbChartDate, kworbUrl, parseKworbYear, libraryIndex, TRENDING_MAX, parseDeezerSearch, parseItunesSearch, previewExpired, previewKey, normalizeTitle, parseKworbChart, parseLastFmChart, pickTrending, splitArtists, trendingYearLabel, trendingYears, billboardYears, billboardYearEndUrl, parseBillboardYearEnd, parseWikipediaYearEnd, wikipediaYearEndUrl, billboardPageYear, isBillboardYearPage } from './trending';
 
 const PAGE = `<html><body><span>Spotify Daily Chart - Global - 2026/12/11</span>
 <table id="spotifydaily" class="sortable"><thead><tr><th>Pos</th><th>P+</th><th>Artist and Title</th><th>Days</th></tr></thead><tbody>
@@ -21,6 +21,20 @@ describe('trending now', () => {
             { rank: 3, title: "It's Over", artist: 'Simon & Garfunkel', move: 'down' },
             { rank: 4, title: 'שקיעה בתל אביב', artist: 'נועה לוי', move: 'new' },
         ]);
+    });
+
+    it('knows the other names to search a song under', () => {
+        const song = { rank: 1, title: 'שיר', move: 'none' as const };
+        expect(otherArtistNames({ ...song, artist: 'רביב כנר', also: 'Raviv Kaner' })).toEqual(['Raviv Kaner']);
+        expect(otherArtistNames({ ...song, artist: 'עדן חסון ואגם בוחבוט', also: 'עדן חסון, Eden Hason, אגם בוחבוט, Agam Buhbut' })).toEqual(['עדן חסון', 'Eden Hason', 'Agam Buhbut']);
+        expect(otherArtistNames({ ...song, artist: 'U2' })).toEqual([]);
+    });
+
+    it('takes a result under the English name', () => {
+        const song = { rank: 1, title: 'שיר', artist: 'רביב כנר', also: 'Raviv Kaner', move: 'none' as const };
+        const hit = { title: 'שיר', artist: { name: 'Raviv Kaner' }, preview: 'https://x/y.mp3', id: 5, album: {} };
+        expect(parseDeezerSearch({ data: [hit] }, song)?.deezerId).toBe(5);
+        expect(parseDeezerSearch({ data: [{ ...hit, artist: { name: 'Someone' } }] }, song)).toBeUndefined();
     });
 
     it('reads a Last.fm chart', () => {

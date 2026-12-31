@@ -24,6 +24,18 @@ function songArtists(song: ChartSong): string[] {
     return [...splitArtists(song.artist), ...splitArtists(song.also ?? '')];
 }
 
+/**
+ * Who else to search for when a song isn't found as the chart writes it: the first of several
+ * artists on their own, then the artists' English names ("עדן חסון ואגם בוחבוט" gives
+ * "עדן חסון", "Eden Hason", "Agam Buhbut").
+ */
+export function otherArtistNames(song: ChartSong): string[] {
+    const names = (song.also ?? '').split(', ').filter((n) => n !== '');
+    const english = names.filter((n) => !/[א-ת]/.test(n)).slice(0, 2);
+    const first = names[0] !== undefined && !english.includes(names[0]) ? [names[0]] : [];
+    return [...first, ...english];
+}
+
 export interface LibrarySong {
     title: string;
     artists: string[];

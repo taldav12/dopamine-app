@@ -7,6 +7,7 @@ import {
     ChartSong,
     deezerSearchUrl,
     itunesSearchUrl,
+    otherArtistNames,
     parseDeezerSearch,
     parseItunesSearch,
     previewExpired,
@@ -29,6 +30,8 @@ interface SavedPreview extends SongPreview {
     /** Last time the song was on the shelf. */
     seen: number;
     miss?: boolean;
+    /** The miss came after trying the artists' other names too. */
+    names?: boolean;
 }
 
 /**
@@ -100,7 +103,9 @@ export class TrendingPreviewService {
         }
         const todo = songs.filter((s) => {
             const p = this.saved[previewKey(s)];
-            return !p || (p.miss && now - p.at > MISS_RETRY_MS);
+            if (!p) return true;
+            // Misses from before other names were tried are worth another look right away.
+            return p.miss === true && (now - p.at > MISS_RETRY_MS || (!p.names && otherArtistNames(s).length > 0));
         });
         if (todo.length === 0) {
             if (touched) this.save();
@@ -110,8 +115,8 @@ export class TrendingPreviewService {
         try {
             if (!(await OnlinePolicy.isAllowedAsync())) return;
             for (const s of todo) {
-                const found = (await this.fromItunesAsync(s, region)) ?? (await this.fromDeezerAsync(s));
-                this.saved[previewKey(s)] = found ? { ...found, at: Date.now(), seen: Date.now() } : { at: Date.now(), seen: Date.now(), miss: true };
+                const found = (await this.fromItunesAsync(s, region)) ?? (await this.fromDeezerAsync(s)) ?? (await this.underOtherNamesAsync(s));
+                this.saved[previewKey(s)] = found ? { ...found, at: Date.now(), seen: Date.now() } : { at: Date.now(), seen: Date.now(), miss: true, names: true };
                 this.zone.run(() => this.changedSubject.next());
             }
             this.save();
@@ -222,11 +227,19 @@ export class TrendingPreviewService {
     }
 
     private async fromDeezerAsync(song: ChartSong): Promise<SongPreview | undefined> {
-        const found = parseDeezerSearch(await this.getJsonAsync(deezerSearchUrl(song)), song);
-        if (found || !song.also) return found;
-        // "עדן חסון ואגם בוחבוט" finds nothing as one name: ask for the first of them, or its English spelling.
-        const first = { ...song, artist: song.also.split(', ')[0] };
-        return parseDeezerSearch(await this.getJsonAsync(deezerSearchUrl(first)), song);
+        return parseDeezerSearch(await this.getJsonAsync(deezerSearchUrl(song)), song);
+    }
+
+    /** Not found as the chart writes it: search again under the artists' other names, English ones included. */
+    private async underOtherNamesAsync(song: ChartSong): Promise<SongPreview | undefined> {
+        const names = otherArtistNames(song);
+        for (const artist of names) {
+            const found = parseDeezerSearch(await this.getJsonAsync(deezerSearchUrl({ ...song, artist })), song);
+            if (found) return found;
+        }
+        const english = names.find((n) => /^[^א-ת]+$/.test(n));
+        if (english === undefined) return undefined;
+        return parseItunesSearch(await this.getJsonAsync(itunesSearchUrl({ ...song, artist: english }, 'global')), song);
     }
 
     private save(): void {
