@@ -94,13 +94,20 @@ jobs:
                   emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
                   script: bash .github/smoke/run.sh
 
+            # Not softprops/action-gh-release: it uploads all files at once, and one that never got an
+            # answer failed the whole run without a message.
             - name: Publish screenshots
               if: always()
-              uses: softprops/action-gh-release@v2
-              with:
-                  tag_name: smoke-test
-                  name: Smoke test results
-                  body: Screenshots and logs from the latest emulator test.
-                  prerelease: true
-                  make_latest: false
-                  files: out/*
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+              run: |
+                  gh release view smoke-test > /dev/null 2>&1 || gh release create smoke-test --prerelease --latest=false \
+                    --title "Smoke test results" --notes "Screenshots and logs from the latest emulator test."
+                  for try in 1 2 3; do
+                    timeout 180 gh release upload smoke-test out/* --clobber && exit 0
+                    echo "Upload $try didn't finish, trying again"
+                    sleep 10
+                  done
+                  echo "::error::The screenshots could not be published. The app test itself is the step above."
+                  exit 1
