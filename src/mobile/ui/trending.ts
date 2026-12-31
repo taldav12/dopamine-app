@@ -15,6 +15,25 @@ export interface ChartSong {
     move: TrendingMove;
     /** Set on the shelf's songs: already in the library. */
     owned?: boolean;
+    /** Other spellings of the artists ("Osher Cohen"), so a Hebrew name also matches a tag or a shop in English. */
+    also?: string;
+}
+
+/** Every name a chart song's artists go by. */
+function songArtists(song: ChartSong): string[] {
+    return [...splitArtists(song.artist), ...splitArtists(song.also ?? '')];
+}
+
+/**
+ * Who else to search for when a song isn't found as the chart writes it: the first of several
+ * artists on their own, then the artists' English names ("עדן חסון ואגם בוחבוט" gives
+ * "עדן חסון", "Eden Hason", "Agam Buhbut").
+ */
+export function otherArtistNames(song: ChartSong): string[] {
+    const names = (song.also ?? '').split(', ').filter((n) => n !== '');
+    const english = names.filter((n) => !/[א-ת]/.test(n)).slice(0, 2);
+    const first = names[0] !== undefined && !english.includes(names[0]) ? [names[0]] : [];
+    return [...first, ...english];
 }
 
 export interface LibrarySong {
@@ -136,7 +155,6 @@ export function parseWikipediaYearEnd(html: string): ChartSong[] {
 }
 
 export function kworbUrl(region: TrendingRegion, period: TrendingPeriod = 'day', year: number = new Date().getFullYear()): string {
-    // There's no year list for Israel; its all-time totals stand in.
     // There's no year list for a country; its all-time weekly chart totals stand in.
     if (period === 'year') return region === 'global' ? `https://kworb.net/spotify/songs_${year}.html` : `https://kworb.net/spotify/country/${region}_weekly_totals.html`;
     return `https://kworb.net/spotify/country/${region}_${period === 'week' ? 'weekly' : 'daily'}.html`;
@@ -292,7 +310,7 @@ export function libraryIndex(songs: LibrarySong[]): Map<string, Set<string>> {
 export function isInLibrary(song: ChartSong, index: Map<string, Set<string>>): boolean {
     const artists = index.get(normalizeTitle(song.title));
     if (!artists) return false;
-    return splitArtists(song.artist).some((a) => artists.has(a));
+    return songArtists(song).some((a) => artists.has(a));
 }
 
 /** The first `count` chart songs that aren't in the library, keeping their chart order. */
@@ -308,7 +326,7 @@ export function markOwned(chart: ChartSong[], index: Map<string, Set<string>>, c
 /** The library song a chart song matched (same title, an artist in common), to play it. */
 export function findOwned<T extends LibrarySong>(song: ChartSong, songs: T[]): T | undefined {
     const title = normalizeTitle(song.title);
-    const artists = new Set(splitArtists(song.artist));
+    const artists = new Set(songArtists(song));
     return songs.find((s) => normalizeTitle(s.title) === title && s.artists.some((a) => splitArtists(a).some((x) => artists.has(x))));
 }
 
@@ -349,10 +367,13 @@ function sameSong(song: ChartSong, title: string, artist: string): boolean {
     const b = normalizeTitle(song.title);
     if (!a || !b || (a !== b && !a.startsWith(`${b} `) && !b.startsWith(`${a} `))) return false;
     const theirs = splitArtists(artist);
-    const ours = splitArtists(song.artist);
+    const ours = songArtists(song);
     if (ours.some((x) => theirs.includes(x))) return true;
     const all = normalizeName(artist);
-    return ours.length > 0 && all.includes(ours[0]);
+    return [song.artist, song.also].some((names) => {
+        const main = splitArtists(names ?? '')[0];
+        return main !== undefined && all.includes(main);
+    });
 }
 
 /** The best iTunes result for the song, with a bigger cover than the 100 px one it gives. */

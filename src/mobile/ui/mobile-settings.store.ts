@@ -46,6 +46,9 @@ interface MobileSettingsData {
     trendingYear: number;
     // ... and for the US year list (Billboard Year-End Hot 100), which year (0: this year).
     trendingYearUs: number;
+    // ... and for Israel's year lists, which year (0: the newest) and whose songs.
+    trendingYearIl: number;
+    trendingSongsIl: 'he' | 'in';
     // The order of the Songs list.
     songSort: SongSort;
     // Genres put under another main genre than the tree's own.
@@ -76,6 +79,8 @@ const DEFAULTS: MobileSettingsData = {
     trendingPeriod: 'day',
     trendingYear: 0,
     trendingYearUs: 0,
+    trendingYearIl: 0,
+    trendingSongsIl: 'he',
     songSort: 'title',
     genreMoves: {},
     recapCardHidden: 0,
@@ -254,6 +259,26 @@ export class MobileSettingsStore {
 
     public set trendingYearUs(v: number) {
         this.data.trendingYearUs = v;
+        this.save();
+    }
+
+    /** 0 means the newest year there is. */
+    public get trendingYearIl(): number {
+        const y = Number(this.data.trendingYearIl);
+        return Number.isInteger(y) && y >= 1962 && y <= new Date().getFullYear() ? y : 0;
+    }
+
+    public set trendingYearIl(v: number) {
+        this.data.trendingYearIl = v;
+        this.save();
+    }
+
+    public get trendingSongsIl(): 'he' | 'in' {
+        return this.data.trendingSongsIl === 'in' ? 'in' : 'he';
+    }
+
+    public set trendingSongsIl(v: 'he' | 'in') {
+        this.data.trendingSongsIl = v;
         this.save();
     }
 

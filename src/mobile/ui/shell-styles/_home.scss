@@ -239,6 +239,39 @@
         margin: 0;
     }
 }
+/* The Hebrew / International switch slides open under the tabs, and shut again; the list moves with it. */
+.m-trend__fold {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+        grid-template-rows 0.3s cubic-bezier(0.2, 0, 0, 1),
+        opacity 0.2s,
+        visibility 0s 0.3s;
+    &.is-open {
+        grid-template-rows: 1fr;
+        opacity: 1;
+        visibility: visible;
+        transition:
+            grid-template-rows 0.3s cubic-bezier(0.2, 0, 0, 1),
+            opacity 0.25s 0.05s,
+            visibility 0s;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        &,
+        &.is-open {
+            transition: none;
+        }
+    }
+}
+.m-trend__fold-in {
+    min-height: 0;
+    overflow: hidden;
+}
+.m-seg.m-trend__songs {
+    margin: 10px 0 0;
+}
 .m-menu.m-trend__menu {
     top: 48px;
     left: auto;
@@ -373,6 +406,8 @@
     text-overflow: ellipsis;
 }
 .m-trend__title {
+    /* Hebrew titles read right to left, but line up on the left with the artist under them. */
+    text-align: left;
     font-size: 14px;
     font-weight: 600;
     color: var(--m-text);
