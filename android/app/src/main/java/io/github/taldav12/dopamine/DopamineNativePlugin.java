@@ -396,6 +396,30 @@ public class DopamineNativePlugin extends Plugin implements PlaybackService.List
         call.resolve();
     }
 
+    /**
+     * The bars on Now playing: { run, after } as in the last answer. Answers with where the song is
+     * and how loud each bar is at a number of moments, some of them still to come (see SoundLevels).
+     */
+    @PluginMethod
+    public void playerSoundLevels(PluginCall call) {
+        int run = call.getInt("run", 0);
+        long after = (long) call.getData().optDouble("after", 0);
+        main.post(() -> {
+            SoundLevels.Batch b = PlaybackService.soundLevels(run, after);
+            if (b == null) b = new SoundLevels.Batch();
+            JSArray times = new JSArray();
+            for (double t : b.timesMs) times.put((Object) t);
+            JSObject r = new JSObject();
+            r.put("now", b.nowMs);
+            r.put("moving", b.moving);
+            r.put("run", b.run);
+            r.put("last", b.last);
+            r.put("times", times);
+            r.put("levels", Base64.encodeToString(b.levels, Base64.NO_WRAP));
+            call.resolve(r);
+        });
+    }
+
     /** Crossfade: { seconds, keepAlbums }. seconds 0 turns it off. */
     @PluginMethod
     public void playerSetCrossfade(PluginCall call) {

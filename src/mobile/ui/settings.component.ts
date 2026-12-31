@@ -15,6 +15,7 @@ import { BackupFile, BackupSummary, formatBytes, summarizeBackup } from './backu
 import { CAR_MAX_TABS, CAR_TAB_TITLES, CAR_TABS, CarTab } from './car-library';
 import { CarLibraryService } from './car-library.service';
 import { FavoritesKeeperService } from './favorites-keeper.service';
+import { prefersLessMotion } from './glide';
 import { IconComponent } from './icon.component';
 import { SheetDirective } from './sheet.directive';
 
@@ -92,6 +93,21 @@ import { SheetDirective } from './sheet.directive';
                         class="m-switch"
                         [checked]="mobile.artColors"
                         (change)="mobile.artColors = $any($event.target).checked"
+                    />
+                </label>
+                <label class="m-set">
+                    <i icon="bars"></i>
+                    <div class="m-set__text">
+                        <div>Bars that move with the music</div>
+                        <div class="m-set__sub">
+                            {{ lessMotion ? "Hidden while your phone's animations are off" : 'On Now playing. Tap the cover to show or hide them' }}
+                        </div>
+                    </div>
+                    <input
+                        type="checkbox"
+                        class="m-switch"
+                        [checked]="mobile.visualizer"
+                        (change)="mobile.visualizer = $any($event.target).checked"
                     />
                 </label>
             </div>
@@ -387,6 +403,7 @@ import { SheetDirective } from './sheet.directive';
     `,
 })
 export class MobileSettingsComponent implements OnInit, OnDestroy {
+    public readonly lessMotion: boolean = prefersLessMotion();
     @Output() public toast: EventEmitter<string> = new EventEmitter();
     public readonly carTabs: CarTab[] = CAR_TABS;
     public readonly carMaxTabs: number = CAR_MAX_TABS;

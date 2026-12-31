@@ -83,12 +83,37 @@
     align-items: center;
     justify-content: center;
     padding: 8px 28px;
+    // The bars under the cover: the cover moves up for them, and gets smaller only where it's tight.
+    flex-direction: column;
+    container-type: size;
+    --bars: 0px;
+    --bars-gap: 0px;
+    &.has-bars {
+        --bars: min(64px, 16cqh);
+        --bars-gap: min(20px, 5cqh);
+    }
 }
 .m-np__art {
-    width: min(100%, 52vh);
+    flex-shrink: 0;
+    width: min(100%, 52vh, 100cqh - var(--bars) - var(--bars-gap));
+    transition: width 0.3s ease;
     border-radius: 12px;
     overflow: hidden;
     box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    &.is-covered {
+        visibility: hidden;
+    }
+}
+.m-np__bars {
+    flex-shrink: 0;
+    // As wide as the cover.
+    width: min(100%, 52vh, 100cqh - var(--bars) - var(--bars-gap));
+    height: var(--bars);
+    margin-top: var(--bars-gap);
+    color: var(--m-accent);
+    transition:
+        height 0.3s ease,
+        margin-top 0.3s ease;
     &.is-covered {
         visibility: hidden;
     }

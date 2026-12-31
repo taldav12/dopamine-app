@@ -21,6 +21,7 @@ import { MobileHeartButtonComponent } from './heart-button.component';
 import { IconComponent } from './icon.component';
 import { MobileQueueListComponent } from './queue-list.component';
 import { dragDownToClose } from './drag-down';
+import { SoundBarsComponent } from './sound-bars.component';
 import { TrackMenuRequest } from './track-list.component';
 
 type Panel = 'cover' | 'lyrics' | 'queue';
@@ -29,7 +30,7 @@ type Panel = 'cover' | 'lyrics' | 'queue';
 @Component({
     selector: 'app-mobile-now-playing',
     standalone: true,
-    imports: [IconComponent, MobileAlbumArtComponent, MobileHeartButtonComponent, MobileQueueListComponent],
+    imports: [IconComponent, MobileAlbumArtComponent, MobileHeartButtonComponent, MobileQueueListComponent, SoundBarsComponent],
     template: `
         <div class="m-np" [class.m-np--art]="!!art" [style]="artStyle">
             <div class="m-np__top">
@@ -49,8 +50,14 @@ type Panel = 'cover' | 'lyrics' | 'queue';
             </div>
 
             @if (track; as t) {
-                <div class="m-np__body">
-                    <app-mobile-album-art class="m-np__art" [class.is-covered]="panelSettled" [track]="t" [size]="800" [fadeMs]="blendMs"></app-mobile-album-art>
+                <div class="m-np__body" [class.has-bars]="showBars">
+                    <app-mobile-album-art class="m-np__art" [class.is-covered]="panelSettled" [track]="t" [size]="800" [fadeMs]="blendMs" (click)="toggleBars()"></app-mobile-album-art>
+                    <app-sound-bars
+                        class="m-np__bars"
+                        [class.is-covered]="panelSettled"
+                        [active]="showBars && !panelSettled"
+                        [playing]="playback.canPause"
+                    ></app-sound-bars>
                     @if (shownPanel !== 'cover') {
                         <div class="m-np__panel">
                             @if (shownPanel === 'lyrics') {
@@ -291,6 +298,16 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
         }
     }
 
+    /** The bars under the cover. They're motion and nothing else, so not on a phone that asks for less of it. */
+    public get showBars(): boolean {
+        return this.mobileSettings.visualizer && !prefersLessMotion();
+    }
+
+    /** Tap the cover to show or hide the bars. */
+    public toggleBars(): void {
+        if (!prefersLessMotion()) this.mobileSettings.visualizer = !this.mobileSettings.visualizer;
+    }
+
     /** Where the playing song is in the queue (-1 when it isn't). */
     public get queueIndex(): number {
         const queue = this.playback.queuedTracks;
@@ -444,6 +461,7 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
         const host = this.host.nativeElement;
         const panel = host.querySelector<HTMLElement>('.m-np__panel')?.firstElementChild as HTMLElement | null | undefined;
         const cover = host.querySelector<HTMLElement>('.m-np__art');
+        const bars = host.querySelector<HTMLElement>('.m-np__bars');
         const fade = prefersLessMotion();
         const height = panel?.offsetHeight ?? 0;
         const parts: Array<[HTMLElement, Look]> = [];
@@ -460,6 +478,7 @@ export class MobileNowPlayingComponent implements OnInit, AfterViewInit, OnDestr
                 (up) => ({ opacity: Math.max(0, 1 - up * 1.6), ...(fade ? {} : { transform: `scale(${1 - 0.08 * up})` }) }),
             ]);
         }
+        if (bars && this.showBars) parts.push([bars, (up) => ({ opacity: Math.max(0, 1 - up * 1.6) })]);
         this.zone.runOutsideAngular(() => {
             this.panelGlide = glide(parts, from, to, to === 1 ? 380 : 260, () => this.zone.run(done));
         });

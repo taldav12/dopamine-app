@@ -105,6 +105,8 @@ public class PlaybackService extends MediaLibraryService {
         float songLevel = 1f;
         /** Its part in a crossfade, 0 to 1. */
         float blendLevel = 1f;
+        /** What's heard from it, for the bars on Now playing. */
+        final SoundLevels levels = new SoundLevels();
     }
 
     /** The deck with the playing song, the one everything here is about; `player` is its player. */
@@ -234,6 +236,13 @@ public class PlaybackService extends MediaLibraryService {
     private static final int MAX_UNPLAYABLE = 10;
     private int unplayableInARow = 0;
 
+    /** For the bars on Now playing: how the playing song sounds from now on (main thread only). */
+    @Nullable
+    static SoundLevels.Batch soundLevels(int seenRun, long after) {
+        if (instance == null || instance.deck == null) return null;
+        return instance.deck.levels.read(seenRun, after, SystemClock.elapsedRealtime());
+    }
+
     static boolean hasAppListener() {
         return listener != null;
     }
@@ -279,15 +288,16 @@ public class PlaybackService extends MediaLibraryService {
         DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)
             .setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING);
-        // The audio chain gets the mono mixer (see MonoAudioProcessor), which only mixes while switched on.
+        // The audio chain gets the mono mixer (see MonoAudioProcessor), which only mixes while switched on,
+        // and SoundTap in front, which watches the sound go by for the bars on Now playing.
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this) {
             @Override
             protected AudioSink buildAudioSink(android.content.Context context, boolean enableFloatOutput, boolean enableAudioTrackPlaybackParams) {
-                return new DefaultAudioSink.Builder(context)
+                return new SoundTap(new DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .setAudioProcessors(new AudioProcessor[] {new MonoAudioProcessor()})
-                    .build();
+                    .build(), d.levels);
             }
         };
         ExoPlayer exo = new ExoPlayer.Builder(this, renderers)
