@@ -30,7 +30,7 @@
         <div class="m-tabs m-tabs--fit" role="group" aria-label="Chart period">
             <div class="m-tabs__row">
                 @for (p of periods; track p.id) {
-                    @if (p.id === 'year' && yearMenu) {
+                    @if (p.id === 'year') {
                         <button
                             class="m-tabs__tab m-trend__opener"
                             [class.is-on]="period === 'year'"
@@ -60,6 +60,14 @@
             </div>
         }
     </div>
+    @if (songsSwitch) {
+        <div class="m-seg m-trend__songs" role="group" aria-label="Songs">
+            <span class="m-seg__pill" [style.transform]="songs === 'in' ? 'translateX(100%)' : 'none'"></span>
+            @for (o of israelSongs; track o.id) {
+                <button [class.is-on]="songs === o.id" [attr.aria-pressed]="songs === o.id" (click)="setSongs(o.id)">{{ o.label }}</button>
+            }
+        </div>
+    }
 </div>
 @if (view.songs.length > 0) {
     <div class="m-trend">
@@ -108,7 +116,7 @@
             </div>
         }
     </div>
-    <div class="m-trend__foot">Songs with the library icon are already yours: tap to play them. Tap the others to hear 30 seconds. Updates once a day.</div>
+    <div class="m-trend__foot">Songs with the library icon are already yours: tap to play them. Tap the others to hear 30 seconds. {{ songsSwitch ? 'Radio charts, from Hebrew Wikipedia.' : 'Updates once a day.' }}</div>
 } @else {
     <div class="m-trend m-trend--empty">
         <i [icon]="loading ? 'spinner' : 'wifi'"></i>

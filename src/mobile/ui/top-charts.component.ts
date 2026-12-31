@@ -4,6 +4,7 @@ import { merge } from 'rxjs';
 import { TrackModel } from '../../app/services/track/track-model';
 import { MobileChartTileComponent } from './chart-tile.component';
 import { IconComponent } from './icon.component';
+import { IsraelSongs } from './israel-charts';
 import { billboardYears, ChartSong, TRENDING_COUNT, TrendingPeriod, TrendingRegion, trendingYears } from './trending';
 import { TrendingPreviewService } from './trending-preview.service';
 import { TrendingService, TrendingView } from './trending.service';
@@ -154,17 +155,41 @@ export class MobileTopChartsComponent {
     private readonly worldYears = trendingYears();
     private readonly usYears = billboardYears();
 
-    /** Worldwide: kworb's lists back to 2005–09. US: Billboard's Year-End Hot 100 back to 1960. */
+    private israelYearsMemo?: { key: string; years: { year: number; label: string }[] };
+
+    /** Worldwide: kworb's lists back to 2005–09. US: Billboard's Year-End Hot 100 back to 1960. Israel: the radio charts. */
     public get years(): { year: number; label: string }[] {
+        if (this.charts.region === 'il') {
+            const years = this.charts.israelYears;
+            const key = years.join();
+            if (this.israelYearsMemo?.key !== key) this.israelYearsMemo = { key, years: years.map((year) => ({ year, label: String(year) })) };
+            return this.israelYearsMemo!.years;
+        }
         return this.charts.region === 'us' ? this.usYears : this.worldYears;
     }
 
     /** Which of the shelf's two lists is open. */
     public menu?: 'region' | 'year';
 
-    /** On Global and US, the Year tab opens a year list (like the stats tab); Israel only has all-time. */
-    public get yearMenu(): boolean {
-        return this.charts.region !== 'il';
+    public readonly israelSongs: { id: IsraelSongs; label: string }[] = [
+        { id: 'he', label: 'Hebrew' },
+        { id: 'in', label: 'International' },
+    ];
+
+    /** Israel's year charts come in two; the switch is only there for those. */
+    public get songsSwitch(): boolean {
+        return this.charts.region === 'il' && this.charts.period === 'year';
+    }
+
+    public get songs(): IsraelSongs {
+        return this.charts.israelSongs;
+    }
+
+    public setSongs(v: IsraelSongs): void {
+        if (v === this.charts.israelSongs) return;
+        this.charts.israelSongs = v;
+        this.charts.page = 0;
+        this.previews.stop();
     }
 
     /** The Year tab's label once Year is on: the picked year. */

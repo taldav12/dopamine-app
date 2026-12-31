@@ -222,7 +222,11 @@ export class TrendingPreviewService {
     }
 
     private async fromDeezerAsync(song: ChartSong): Promise<SongPreview | undefined> {
-        return parseDeezerSearch(await this.getJsonAsync(deezerSearchUrl(song)), song);
+        const found = parseDeezerSearch(await this.getJsonAsync(deezerSearchUrl(song)), song);
+        if (found || !song.also) return found;
+        // "עדן חסון ואגם בוחבוט" finds nothing as one name: ask for the first of them, or its English spelling.
+        const first = { ...song, artist: song.also.split(', ')[0] };
+        return parseDeezerSearch(await this.getJsonAsync(deezerSearchUrl(first)), song);
     }
 
     private save(): void {

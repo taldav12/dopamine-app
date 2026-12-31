@@ -239,6 +239,9 @@
         margin: 0;
     }
 }
+.m-seg.m-trend__songs {
+    margin: 10px 0 0;
+}
 .m-menu.m-trend__menu {
     top: 48px;
     left: auto;
@@ -373,6 +376,8 @@
     text-overflow: ellipsis;
 }
 .m-trend__title {
+    /* Hebrew titles read right to left, but line up on the left with the artist under them. */
+    text-align: left;
     font-size: 14px;
     font-weight: 600;
     color: var(--m-text);

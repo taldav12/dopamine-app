@@ -6,6 +6,7 @@ import { OnlinePolicy } from '../../app/common/io/online-policy';
 import { dayKey } from './mixes';
 import { MobileLibraryService } from './mobile-library.service';
 import { MobileSettingsStore } from './mobile-settings.store';
+import { IsraelCharts, israelPageUrl, IsraelSongs, israelSongs, IsraelYear, israelYears, nearestYear, parseIsraelYear } from './israel-charts';
 import {
     billboardYearEndUrl,
     BILLBOARD_SITE_FIRST_YEAR,
@@ -31,6 +32,10 @@ import {
 const vfs = require('../shims/vfs');
 
 const FILE = '/dopamine/trending.json';
+/** Israel's yearly charts up to when the app was built; they don't change any more. */
+const ISRAEL_FILE = 'assets/charts/israel.json';
+/** Israel's years published since, read from Wikipedia. */
+const ISRAEL_NEW_FILE = '/dopamine/israel-years.json';
 /** Kept from each chart, so there are enough left after taking out the songs you have. */
 const KEEP = 200;
 /** After a failed try, wait this long before the next one. */
@@ -69,6 +74,10 @@ export class TrendingService {
     private lastTry: Record<ChartKey, number> = {};
     private loading = new Set<ChartKey>();
     private memo?: { key: string; view: TrendingView };
+    private israel?: IsraelCharts;
+    private israelLoading?: Promise<void>;
+    /** The day Wikipedia was last asked for a new year. */
+    private israelAsked: string = '';
     /** Which ten of the chart's songs are on screen: 0 is 1–10, 9 is 91–100. */
     public page: number = 0;
     private changedSubject: Subject<void> = new Subject();
@@ -113,10 +122,17 @@ export class TrendingService {
 
     /** The picked year for the chosen region's year list (worldwide or US); 0 is this year. */
     public get year(): number {
+        if (this.region === 'il') return nearestYear(this.israelYears, this.settings.trendingYearIl);
         return this.region === 'us' ? this.settings.trendingYearUs : this.settings.trendingYear;
     }
 
     public set year(y: number) {
+        if (this.region === 'il') {
+            // The newest year stays the newest one when the next is published.
+            this.settings.trendingYearIl = y === this.israelYears[0] ? 0 : y;
+            this.changedSubject.next();
+            return;
+        }
         const v = y === new Date().getFullYear() ? 0 : y;
         if (v === this.year) return;
         if (this.region === 'us') this.settings.trendingYearUs = v;
@@ -125,9 +141,24 @@ export class TrendingService {
         void this.refreshIfStaleAsync();
     }
 
-    /** Year lists come per year worldwide (kworb) and for the US (Billboard); Israel only has all-time totals. */
-    public get canPickYear(): boolean {
-        return this.period === 'year' && (this.region === 'global' || this.region === 'us');
+    /** Israel's year charts: Hebrew songs, or international ones. */
+    public get israelSongs(): IsraelSongs {
+        return this.settings.trendingSongsIl;
+    }
+
+    public set israelSongs(v: IsraelSongs) {
+        if (v === this.settings.trendingSongsIl) return;
+        this.settings.trendingSongsIl = v;
+        this.changedSubject.next();
+    }
+
+    /** The years there's an Israeli chart for, newest first; empty until the charts are read. */
+    public get israelYears(): number[] {
+        return this.israel ? israelYears(this.israel[this.israelSongs]) : [];
+    }
+
+    private get isIsraelYear(): boolean {
+        return this.region === 'il' && this.period === 'year';
     }
 
     private get key(): ChartKey {
@@ -135,17 +166,19 @@ export class TrendingService {
         // The US year list is Billboard's now; "us|year" was the all-time Spotify totals, and
         // "|bb<y>" lists could hold another year's songs (Billboard swaps years it has no page for).
         if (this.period === 'year' && this.region === 'us') return `${base}|bby${this.year}`;
-        return this.canPickYear && this.year > 0 ? `${base}|${this.year}` : base;
+        if (this.isIsraelYear) return `${base}|${this.israelSongs}|${this.year}`;
+        return this.period === 'year' && this.year > 0 ? `${base}|${this.year}` : base;
     }
 
     public get isLoading(): boolean {
-        return this.loading.has(this.key);
+        return this.isIsraelYear ? this.israelLoading !== undefined : this.loading.has(this.key);
     }
 
     /** The shelf's songs for the chosen chart. Cheap to call on every screen update. */
     public get view(): TrendingView {
         const region = this.region;
         const period = this.period;
+        if (this.isIsraelYear) return this.israelView();
         const chart = this.saved[this.key];
         const key = `${this.key}|${region}|${chart?.fetchedAt ?? 0}|${this.library.version}|${dayKey(Date.now())}`;
         if (this.memo?.key === key) return this.memo.view;
@@ -157,8 +190,6 @@ export class TrendingService {
             let label: string;
             if (period === 'year' && region === 'us') {
                 label = `Billboard Year-End Hot 100 · ${chart.year ?? new Date(chart.fetchedAt).getFullYear()}`;
-            } else if (period === 'year' && region !== 'global') {
-                label = `All-time, ${where} · most streamed on the weekly chart`;
             } else if (period === 'year') {
                 label = `Biggest songs released in ${trendingYearLabel(chart.year ?? new Date(chart.fetchedAt).getFullYear())} · worldwide`;
             } else if (period === 'week') {
@@ -174,6 +205,87 @@ export class TrendingService {
         }
         this.memo = { key, view };
         return view;
+    }
+
+    private israelView(): TrendingView {
+        const year = this.year;
+        const chart = this.israel?.[this.israelSongs][year];
+        // Not remembered while the charts are still being read.
+        if (!chart) return { songs: [], note: '', stale: false };
+        const key = `${this.key}|${this.library.version}`;
+        if (this.memo?.key === key) return this.memo.view;
+        const index = libraryIndex(this.library.tracks.map((t) => ({ title: t.rawTitle || t.title, artists: t.rawArtists })));
+        const view = { songs: markOwned(israelSongs(chart), index, TRENDING_MAX), note: `${chart[0]} yearly chart · ${year}`, stale: false };
+        this.memo = { key, view };
+        return view;
+    }
+
+    /** Reads the charts that came with the app, then once a day asks Wikipedia for years that are missing. */
+    private async loadIsraelAsync(): Promise<void> {
+        await this.readIsraelOnceAsync();
+        const today = dayKey(Date.now());
+        if (!this.israel || this.israelAsked === today) return;
+        this.israelAsked = today;
+        if (!(await OnlinePolicy.isAllowedAsync())) {
+            this.israelAsked = '';
+            return;
+        }
+        let found = false;
+        for (const songs of ['he', 'in'] as IsraelSongs[]) {
+            const charts = this.israel[songs];
+            const missing: number[] = [];
+            for (let y = israelYears(charts)[0] + 1; y <= new Date().getFullYear(); y++) missing.push(y);
+            if (missing.length === 0) continue;
+            const wiki = await this.getTextAsync(israelPageUrl(songs));
+            for (const y of wiki ? missing : []) {
+                const chart = parseIsraelYear(wiki!, songs, y, this.israel.names);
+                if (!chart) continue;
+                charts[y] = chart;
+                this.saveIsraelYear(songs, y, chart);
+                found = true;
+            }
+        }
+        if (found) this.changedSubject.next();
+    }
+
+    private async readIsraelOnceAsync(): Promise<void> {
+        if (this.israel) return;
+        this.israelLoading ??= this.readIsraelAsync().finally(() => {
+            this.israelLoading = undefined;
+            this.changedSubject.next();
+        });
+        await this.israelLoading;
+    }
+
+    private async readIsraelAsync(): Promise<void> {
+        try {
+            const answer = await fetch(ISRAEL_FILE);
+            if (!answer.ok) return;
+            const charts = (await answer.json()) as IsraelCharts;
+            const newer = this.savedIsraelYears();
+            this.israel = { names: charts.names, he: { ...newer.he, ...charts.he }, in: { ...newer.in, ...charts.in } };
+        } catch {
+            // Tried again the next time the shelf is shown.
+        }
+    }
+
+    private savedIsraelYears(): Record<IsraelSongs, Record<string, IsraelYear>> {
+        try {
+            if (vfs.exists(ISRAEL_NEW_FILE)) return { he: {}, in: {}, ...JSON.parse(vfs.readFile(ISRAEL_NEW_FILE, 'utf-8')) };
+        } catch {
+            // Read from Wikipedia again.
+        }
+        return { he: {}, in: {} };
+    }
+
+    private saveIsraelYear(songs: IsraelSongs, year: number, chart: IsraelYear): void {
+        const all = this.savedIsraelYears();
+        all[songs][year] = chart;
+        try {
+            vfs.writeFile(ISRAEL_NEW_FILE, JSON.stringify(all));
+        } catch {
+            // Still shown until the app closes.
+        }
     }
 
     /** The library song a shelf song stands for, when it's one you have. */
@@ -195,10 +307,13 @@ export class TrendingService {
 
     /** Loads today's chart once a day, when online lookups are allowed. */
     public async refreshIfStaleAsync(): Promise<void> {
+        if (this.isIsraelYear) return this.loadIsraelAsync();
+        // The Year tab lists the years before you pick one.
+        if (this.region === 'il') void this.readIsraelOnceAsync();
         const region = this.region;
         const period = this.period;
         const key = this.key;
-        const year = this.canPickYear ? this.year : 0;
+        const year = period === 'year' ? this.year : 0;
         const now = Date.now();
         if (this.saved[key]?.day === dayKey(now) || this.loading.has(key)) return;
         if (now - (this.lastTry[key] ?? 0) < RETRY_AFTER_MS) return;
@@ -211,7 +326,7 @@ export class TrendingService {
                 period === 'year' && region === 'us'
                     ? await this.yearFromBillboardAsync(year)
                     : period === 'year'
-                    ? await this.yearFromKworbAsync(region, year)
+                    ? await this.yearFromKworbAsync(year)
                     : ((await this.fromKworbAsync(region, period)) ?? (period === 'day' ? await this.fromLastFmAsync(region) : undefined));
             if (chart) {
                 this.saved[key] = chart;
@@ -253,13 +368,13 @@ export class TrendingService {
 
     /**
      * The picked year's biggest songs. For this year (0), early in January, when there are hardly
-     * any yet, last year's. For a country, which has no year list, the all-time totals.
+     * any yet, last year's.
      */
-    private async yearFromKworbAsync(region: TrendingRegion, picked: number = 0): Promise<SavedChart | undefined> {
+    private async yearFromKworbAsync(picked: number): Promise<SavedChart | undefined> {
         const thisYear = new Date().getFullYear();
-        const years = region !== 'global' ? [thisYear] : picked > 0 ? [picked] : [thisYear, thisYear - 1];
+        const years = picked > 0 ? [picked] : [thisYear, thisYear - 1];
         for (const year of years) {
-            const html = await this.getTextAsync(kworbUrl(region, 'year', year));
+            const html = await this.getTextAsync(kworbUrl('global', 'year', year));
             const songs = html ? parseKworbYear(html) : [];
             if (songs.length >= 50) return { day: dayKey(Date.now()), fetchedAt: Date.now(), source: 'spotify', songs: songs.slice(0, KEEP), year };
         }
