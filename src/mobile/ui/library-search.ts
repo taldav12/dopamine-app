@@ -1,4 +1,8 @@
 /** Searching the library: what counts as a match, and which matches come first. */
+import { soundQuery, soundScore } from './hebrew-sounds';
+
+/** Matches by sound come after all others. */
+const BY_SOUND = 1000;
 
 /** Lower case, without accents, Hebrew vowel points or quote marks, so "beyonce" finds "Beyoncé" and "dont" finds "Don't". */
 export function searchText(text: string | undefined): string {
@@ -36,13 +40,22 @@ export function searchScore(fields: SearchFields, query: string): number | undef
     return undefined;
 }
 
-/** The items that match, best first; equally good ones keep the order they came in. */
+/**
+ * The items that match, best first; equally good ones keep the order they came in.
+ * Hebrew names are also found by how they sound in English letters.
+ */
 export function searchItems<T>(items: readonly T[], fieldsOf: (item: T) => SearchFields, query: string): T[] {
     const q = searchText(query);
     if (!q) return [];
+    const sounds = soundQuery(q);
     const hits: Array<{ item: T; score: number }> = [];
     for (const item of items) {
-        const score = searchScore(fieldsOf(item), q);
+        const fields = fieldsOf(item);
+        let score = searchScore(fields, q);
+        if (score === undefined && sounds) {
+            const bySound = soundScore(fields, sounds);
+            if (bySound !== undefined) score = BY_SOUND + bySound;
+        }
         if (score !== undefined) hits.push({ item, score });
     }
     return hits.sort((a, b) => a.score - b.score).map((h) => h.item);
