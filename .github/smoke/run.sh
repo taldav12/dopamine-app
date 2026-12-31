@@ -202,6 +202,8 @@ nearEnd() {
 adb shell am force-stop $PKG; sleep 2
 adb shell am start -n $PKG/.MainActivity; sleep 12
 tap 360 786 3
+# Clear of the bottom bar.
+adb shell input swipe $(px 200) $(px 600) $(px 200) $(px 528) 1500; sleep 2
 tap 200 670 3
 shot 17-crossfade-setting
 tap 154 786 3
@@ -213,7 +215,7 @@ nearEnd album
 adb shell input keyevent KEYCODE_BACK; sleep 2
 tap 360 786 3
 # Further down than the screen shows, behind the player.
-adb shell input swipe $(px 200) $(px 650) $(px 200) $(px 350) 1500; sleep 2
+adb shell input swipe $(px 200) $(px 650) $(px 200) $(px 286) 1500; sleep 2
 tap 200 512 3
 shot 17b-crossfade-albums-too
 tap 180 725 3
@@ -221,6 +223,27 @@ nearEnd blend
 nearEnd pause
 adb shell input keyevent KEYCODE_BACK; sleep 2
 adb logcat -d -s SmokeTest:I DopaminePlayer:I AndroidRuntime:E > $OUT/crossfade.txt || true
+
+# The bars that move with the music. They need the phone's animations, which this emulator starts
+# without. The test songs are single tones, so one or two bars stand up, others for each song.
+adb shell settings put global animator_duration_scale 1
+adb shell am force-stop $PKG; sleep 2
+adb shell am start -n $PKG/.MainActivity; sleep 12
+tap 154 786 3
+tap 141 86 3
+tap 303 212 4
+tap 368 410 4
+tap 180 725 4
+frame() { adb exec-out screencap -p > $OUT/19-bars-$1.png; }
+frame playing
+adb shell cmd media_session dispatch next; sleep 3; frame next-song
+tap 312 626 3; frame seeked
+adb shell cmd media_session dispatch pause; sleep 3; frame paused
+adb shell cmd media_session dispatch play; sleep 3; frame playing-again
+tap 200 240 2; frame off
+tap 200 240 3; frame on-again
+adb shell input keyevent KEYCODE_BACK; sleep 2
+adb shell settings put global animator_duration_scale 0
 
 # Sideways, then with Android's largest text
 adb shell settings put system accelerometer_rotation 0

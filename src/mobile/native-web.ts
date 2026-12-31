@@ -1,5 +1,5 @@
 import { WebPlugin } from '@capacitor/core';
-import { MediaTrack, NowPlayingInfo, SleepTimerMode, SleepTimerState, SongFileDetails, WidgetState } from './native';
+import { MediaTrack, NowPlayingInfo, SleepTimerMode, SleepTimerState, SongFileDetails, SoundLevelsBatch, WidgetState } from './native';
 
 // Browser stand-in for the Android plugin, used to run and test the app outside a phone.
 // It reports a small fake music library and simulates playback with a clock.
@@ -283,6 +283,24 @@ export class DopamineNativeWeb extends WebPlugin {
 
     public async playerSetMono(): Promise<void> {
         // The browser stand-in plays nothing, so there is nothing to mix down.
+    }
+
+    // Nothing sounds here, so the bars get a made-up beat: 30 pictures a second, half a second ahead.
+    public async playerSoundLevels(o: { run: number; after: number }): Promise<SoundLevelsBatch> {
+        const now = performance.now();
+        const last = Math.floor(((now + 500) * 30) / 1000);
+        const times: number[] = [];
+        let levels = '';
+        for (let n = Math.max(o.after, last - 30) + 1; n <= last; n++) {
+            const seconds = n / 30;
+            const kick = Math.exp(-((seconds * 2) % 1) * 4);
+            times.push(seconds * 1000);
+            for (let b = 0; b < 32; b++) {
+                const tune = 0.45 + 0.2 * Math.sin(seconds * 2.3 + b * 1.7) + 0.15 * Math.sin(seconds * 5.1 - b * 0.9);
+                levels += String.fromCharCode(Math.round(255 * Math.min(1, tune + 0.5 * kick * Math.exp(-b / 7))));
+            }
+        }
+        return { now, moving: this.isPlaying, run: 1, last, times, levels: btoa(levels) };
     }
 
     public async playerSetCrossfade(): Promise<void> {

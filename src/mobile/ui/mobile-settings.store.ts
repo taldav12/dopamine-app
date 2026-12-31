@@ -23,6 +23,8 @@ interface MobileSettingsData {
     songVolumeBadges: boolean;
     // Now playing takes its colors from the album cover.
     artColors: boolean;
+    // Bars under the cover on Now playing that move with the music.
+    visualizer: boolean;
     // Mono audio: the same sound in both ears, for when you wear one earbud.
     monoAudio: boolean;
     // Crossfade: the end of a song blends into the next one, for this many seconds.
@@ -66,6 +68,7 @@ const DEFAULTS: MobileSettingsData = {
     widgetOpacity: 95,
     songVolumeBadges: true,
     artColors: true,
+    visualizer: true,
     monoAudio: false,
     crossfade: false,
     crossfadeSeconds: 5,
@@ -154,6 +157,15 @@ export class MobileSettingsStore {
 
     public set artColors(v: boolean) {
         this.data.artColors = v;
+        this.save();
+    }
+
+    public get visualizer(): boolean {
+        return this.data.visualizer ?? true;
+    }
+
+    public set visualizer(v: boolean) {
+        this.data.visualizer = v;
         this.save();
     }
 

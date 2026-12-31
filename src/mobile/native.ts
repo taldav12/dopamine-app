@@ -101,6 +101,22 @@ export interface SleepTimerState {
     finished?: boolean;
 }
 
+/** How the playing song sounds, for the bars on Now playing. All times are on one clock, in ms. */
+export interface SoundLevelsBatch {
+    /** Where the song is now, negative when that isn't known. */
+    now: number;
+    /** Whether the song is moving on (not paused). */
+    moving: boolean;
+    /** Another number after a jump: pictures from before it are never heard. */
+    run: number;
+    /** The number of the newest picture. */
+    last: number;
+    /** When each picture is heard; most are still to come. */
+    times: number[];
+    /** Base64: 32 bytes for each time, low notes first, 0 (silent) to 255. */
+    levels: string;
+}
+
 export interface DopamineNativePlugin {
     checkAudioPermission(): Promise<{ granted: boolean }>;
     requestAudioPermission(): Promise<{ granted: boolean }>;
@@ -125,6 +141,8 @@ export interface DopamineNativePlugin {
     playerSetSongVolumes(options: { volumes: Record<string, number> }): Promise<void>;
     /** Mono audio: both ears get the same mix (for one earbud). Remembered by the player. */
     playerSetMono(options: { enabled: boolean }): Promise<void>;
+    /** The bars on Now playing: the pictures after `after` (`last` of the answer before), and `run` as it was then. */
+    playerSoundLevels(options: { run: number; after: number }): Promise<SoundLevelsBatch>;
     /** Crossfade: how long songs blend into each other (0: off), and whether albums are left alone. Remembered by the player. */
     playerSetCrossfade(options: { seconds: number; keepAlbums: boolean }): Promise<void>;
     playerPlay(): Promise<void>;
