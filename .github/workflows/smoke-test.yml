@@ -83,6 +83,19 @@ jobs:
                   PY
                   ls -la songs
 
+            # Now and then Google cuts one of these downloads off. The action below would download them itself,
+            # but it doesn't try again.
+            - name: Download the emulator
+              run: |
+                  for try in 1 2 3; do
+                    yes | timeout 240 "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+                      emulator 'system-images;android-34;default;x86_64' --channel=0 > /dev/null && exit 0
+                    echo "Download $try didn't finish, trying again"
+                    sleep 10
+                  done
+                  echo "::error::The emulator could not be downloaded from Google, so the app was not tested."
+                  exit 1
+
             - name: Run on emulator
               uses: reactivecircus/android-emulator-runner@v2
               with:
@@ -97,7 +110,8 @@ jobs:
             # Not softprops/action-gh-release: it uploads all files at once, and one that never got an
             # answer failed the whole run without a message.
             - name: Publish screenshots
-              if: always()
+              # After a failure only if the test got far enough to make any.
+              if: success() || hashFiles('out/*') != ''
               env:
                   GH_TOKEN: ${{ github.token }}
                   GH_REPO: ${{ github.repository }}
