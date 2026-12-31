@@ -60,14 +60,17 @@
             </div>
         }
     </div>
-    @if (songsSwitch) {
-        <div class="m-seg m-trend__songs" role="group" aria-label="Songs">
-            <span class="m-seg__pill" [style.transform]="songs === 'in' ? 'translateX(100%)' : 'none'"></span>
-            @for (o of israelSongs; track o.id) {
-                <button [class.is-on]="songs === o.id" [attr.aria-pressed]="songs === o.id" (click)="setSongs(o.id)">{{ o.label }}</button>
-            }
+    <!-- Always here, so it can slide open and shut. -->
+    <div class="m-trend__fold" [class.is-open]="songsSwitch" [attr.inert]="songsSwitch ? null : ''">
+        <div class="m-trend__fold-in">
+            <div class="m-seg m-trend__songs" role="group" aria-label="Songs">
+                <span class="m-seg__pill" [style.transform]="songs === 'in' ? 'translateX(100%)' : 'none'"></span>
+                @for (o of israelSongs; track o.id) {
+                    <button [class.is-on]="songs === o.id" [attr.aria-pressed]="songs === o.id" (click)="setSongs(o.id)">{{ o.label }}</button>
+                }
+            </div>
         </div>
-    }
+    </div>
 </div>
 @if (view.songs.length > 0) {
     <div class="m-trend">
